@@ -220,7 +220,7 @@ test("owners can publish and withdraw a public recipe without losing owner acces
       await expect(profilePage).toHaveURL(/\/account\/creator-profile$/);
       const name = `Private publisher ${Date.now()}`;
       await profilePage.getByLabel("Public name").fill(name);
-      expect(await profilePage.getByLabel("Profile visibility").inputValue()).toBe("private");
+      await expect(profilePage.getByLabel("Profile visibility")).toHaveValue("private");
       publisherProfileTouched = true;
       await profilePage.getByRole("button", { name: "Save profile" }).click();
       await expect(profilePage.getByRole("status")).toContainText("Creator profile saved.");

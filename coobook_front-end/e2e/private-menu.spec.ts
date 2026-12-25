@@ -110,6 +110,9 @@ test("ordinary owners create, order, reopen, and cook from private menus while o
     await firstEntry.getByLabel("Note", { exact: true }).fill("Serve first.");
     await firstEntry.getByLabel("Serving note", { exact: true }).fill("Two portions.");
     await firstEntry.getByRole("button", { name: "Add recipe to menu" }).click();
+    // Adding the first course clears the picker, so wait for that before using it again.
+    await expect(creator.page.getByText("Serve first.")).toBeVisible();
+    await expect(firstEntry).toBeHidden();
 
     await picker.fill("Private menu recipe");
     await creator.page.getByRole("button", { name: new RegExp(`Add Private menu recipe`) }).click();

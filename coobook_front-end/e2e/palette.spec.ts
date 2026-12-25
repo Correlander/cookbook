@@ -30,8 +30,10 @@ const publicConfig = (palette: unknown) => ({
 })
 
 test('static document begins with garden colors before the shared config request resolves', async ({ page }) => {
+  let sendConfig!: () => void
+  const configHeld = new Promise<void>((resolve) => { sendConfig = resolve })
   await page.route('**/api/public/config', async (route) => {
-    await new Promise((resolve) => setTimeout(resolve, 250))
+    await configHeld
     await route.fulfill({ json: publicConfig('plum') })
   })
   const staticResponse = await page.request.get('/')
@@ -41,6 +43,7 @@ test('static document begins with garden colors before the shared config request
   await page.goto('/')
   expect(await page.locator('html').getAttribute('data-palette')).toBeNull()
   expect(await page.locator('html').evaluate((root) => getComputedStyle(root).getPropertyValue('--green').trim())).toBe('#214b3c')
+  sendConfig()
   await expect(page.locator('html')).toHaveAttribute('data-palette', 'plum')
   await expect(page.locator('html')).toHaveCSS('--green', '#56375f')
 })

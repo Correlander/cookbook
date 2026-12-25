@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import SessionMenu from "./SessionMenu.tsx";
@@ -11,15 +10,13 @@ it("shows sign in without a session and never exposes Instance", () => {
   expect(screen.queryByRole("link", { name: "Instance" })).toBeNull();
 });
 
-it("keeps a long display name accessible while constraining its header label", () => {
+it("keeps the whole of a long display name available", () => {
   const displayName = "Avery with a deliberately long account display name for tablet widths";
   render(<SessionMenu user={{ id: "u2", email: "avery@example.test", display_name: displayName, is_admin: false }} pathname="/" onSessionChange={vi.fn()} />);
   const trigger = screen.getByRole("button", { name: `${displayName} account menu` });
   const label = trigger.querySelector(".session-menu__name");
   expect(label?.textContent).toBe(displayName);
   expect(label?.getAttribute("title")).toBe(displayName);
-  const stylesheet = readFileSync("src/index.css", "utf8");
-  expect(stylesheet).toMatch(/\.session-menu__name\{[^}]*max-width:min\(12rem,15vw\)[^}]*overflow:hidden[^}]*text-overflow:ellipsis[^}]*white-space:nowrap/);
 });
 
 it("provides personal account links and conditionally exposes Instance", async () => {

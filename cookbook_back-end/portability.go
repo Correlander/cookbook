@@ -1445,7 +1445,7 @@ func validatePortableBundle(bundle portableBundle) error {
 			}
 			imageRefs[r.ImageFile] = true
 		}
-		if r.ID == "" || len(r.ID) > 80 || recipes[r.ID] || len(r.CreatorName) > 200 || len(r.SourceRecipeID) > 80 {
+		if r.ID == "" || len(r.ID) > 80 || recipes[r.ID] || len(r.CreatorName) > 200 || len(r.SourceRecipeID) > maxSourceRecipeBytes {
 			return errors.New("invalid recipe")
 		}
 		input := recipeInput{

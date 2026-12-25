@@ -21,7 +21,7 @@ This stops Cookbook, copies everything, and starts it again if it was running. T
 
 This checks the archive, stops Cookbook, and **replaces** the current database, photos and keys. It doesn't back up what it replaces, so make a backup first if you might want it. Then it checks the result, and starts Cookbook again if it was running.
 
-If something fails after the replacement has started, Cookbook stays stopped so you can look. Older databases are upgraded when the server starts.
+If something fails after the replacement has started, Cookbook stays stopped so you can look.
 
 Practice a restore on a spare machine before you need one.
 
@@ -34,14 +34,6 @@ Practice a restore on a spare machine before you need one.
 ## What the check proves
 
 The archive has a manifest with a fingerprint of every file. This catches damage, missing files, and a database paired with the wrong keys. It **doesn't** prove that nobody tampered with the archive, because someone who can change the files can change the manifest too.
-
-## Older archives
-
-| Archive | Restores? |
-|---|---|
-| Version 3 (current) | Yes |
-| Version 2, before actor records were included | Yes, if the database has no Person actors |
-| Older, with no keys inside | Only with `--accept-federation-key-loss`. Recipes and photos return, but the server gets a new federation key and other servers must approve it again |
 
 ## Checking a database by hand
 

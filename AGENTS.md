@@ -47,8 +47,7 @@ To sign in, set `COOKBOOK_EMAIL_COMMAND` to a script that saves its input, which
 5. **Recipe writes are one transaction.** Edits go through `commitRecipeMutation`: version check, recipe, revision, cookbook links, federation queue. Don't change recipe content without adding a revision, and don't drop the version check.
 6. **Inside a transaction, query through `tx`, not `db`.** The pool has one connection, so using `db` while a transaction or open `rows` holds it will deadlock.
 7. **Private responses are `no-store`.** Reading something you can't access returns `404 not_found`, not 403, so its existence doesn't leak.
-8. **Old export files must still import.** A new exported field needs a new archive version; see [docs/export-format.md](docs/export-format.md).
-9. **The site is static and has a strict content security policy.** No inline scripts, no third-party hosts, no user data at build time. Don't hand-edit CSP hashes; the build generates them.
+8. **The site is static and has a strict content security policy.** No inline scripts, no third-party hosts, no user data at build time. Don't hand-edit CSP hashes; the build generates them.
 
 ## Common changes
 
@@ -62,6 +61,7 @@ To sign in, set `COOKBOOK_EMAIL_COMMAND` to a script that saves its input, which
 
 ## Keep it simple
 
+- **Nothing has been released.** Don't write support for older versions: no upgrade paths, old file formats, fallbacks for older servers, or documentation of how things used to work. Replace the old way and delete it.
 - Do the change asked for. Don't add a feature flag, capability check, compatibility path, or new state unless asked.
 - Look for an existing helper, then the standard library or an existing dependency, before writing your own. Ask before adding a dependency.
 - Don't extend or remove federation, snapshots, or Person actors unless the task names them.

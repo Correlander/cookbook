@@ -14,7 +14,7 @@ How to install Cookbook on a server and look after it. The examples use `docker 
 
 Compose runs two containers. `frontend` is Caddy: it serves the built pages and passes `/api` requests on. `cookbook` is the Go program. Only Caddy is reachable, and only from the same machine, which is why you need a reverse proxy.
 
-Everything worth keeping is in the `cookbook-data` volume: the database, `media/` and `secrets/`. `docker compose down` keeps it. Database upgrades run by themselves when a new version starts, so [make a backup](backup-and-recovery.md) before updating.
+Everything worth keeping is in the `cookbook-data` volume: the database, `media/` and `secrets/`. `docker compose down` keeps it. [Back it up](backup-and-recovery.md) before updating.
 
 ## Settings
 

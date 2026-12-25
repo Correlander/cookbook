@@ -290,11 +290,15 @@ it("does not choose an anonymous detail endpoint after a transient session error
 });
 
 it("discards a pending same-recipe edit when the detail page changes actors", async () => {
+  let signedOut = false;
   window.history.replaceState(null, "", "/recipe?id=recipe-1");
   const pendingUpdate = deferred<Response>();
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url === "/api/auth/me") return Promise.resolve(jsonResponse(user));
+    if (url === "/api/auth/logout") signedOut = true;
+    if (url === "/api/auth/logout") return Promise.resolve(jsonResponse({}));
+    if (url === "/api/auth/me")
+      return Promise.resolve(signedOut ? jsonResponse({}, 401) : jsonResponse(user));
     if (url === "/api/recipes/recipe-1" && init?.method === "PUT")
       return pendingUpdate.promise;
     if (url === "/api/recipes/recipe-1") return Promise.resolve(jsonResponse(recipe));
@@ -320,12 +324,15 @@ it("discards a pending same-recipe edit when the detail page changes actors", as
     )).toBe(true),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  fireEvent.click(screen.getByRole("button", { name: /account menu$/i }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("heading", { name: "Recipe unavailable" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Edit recipe" })).toBeNull();
-  expect(
-    fetchMock.mock.calls.filter(([url]) => String(url) === "/api/public/recipes/recipe-1"),
-  ).toHaveLength(1);
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url) === "/api/public/recipes/recipe-1"),
+    ).toHaveLength(1),
+  );
 
   await act(async () => {
     pendingUpdate.resolve(jsonResponse({ ...recipe, title: "Actor A's update" }));

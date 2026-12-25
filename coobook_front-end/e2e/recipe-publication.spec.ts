@@ -106,22 +106,15 @@ test("owners can publish and withdraw a public recipe without losing owner acces
       const recipeForm = page.getByRole("dialog", { name: "Add a recipe" });
       await page.getByLabel("Title").fill(`Publication proof ${Date.now()}`);
       title = await page.getByLabel("Title").inputValue();
-      await page.getByLabel("Ingredients (name | quantity | notes per line)").fill(
+      await page.getByLabel("Ingredient 1", { exact: true }).fill(
         "Synthetic tomatoes",
       );
       await page.getByLabel("Step 1", { exact: true }).fill("Slice the tomatoes.");
-      const creatorCredit = recipeForm.getByLabel("Creator credit");
-      await expect(creatorCredit).toBeVisible();
-      await expect(creatorCredit).toBeEnabled();
-      await creatorCredit.selectOption("local_profile");
-      await expect(
-        recipeForm.getByText(/private profile with an empty name is created if needed/i),
-      ).toBeVisible();
-      await page.getByLabel("Visibility").selectOption("public");
+      await expect(recipeForm.getByLabel("Whose recipe is it?")).toHaveValue("local_profile");
+      // Stay unnamed, so publishing below still needs a completed profile.
+      await recipeForm.getByLabel("Your name on recipes").fill("");
+      await page.getByLabel("Who can see it?").selectOption("public_unpublished");
       await page.getByRole("checkbox", { name: /anyone can read/i }).check();
-      await page
-        .getByRole("checkbox", { name: /not appear in anonymous browsing/i })
-        .check();
       const createResponsePromise = page.waitForResponse(
         (response) =>
           response.request().method() === "POST" &&

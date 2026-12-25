@@ -20,12 +20,10 @@ test("owner sees retention eligibility and API refuses a private recipe version"
     await page.getByRole("button", { name: "Add a recipe" }).last().click();
     const recipeForm = page.getByRole("dialog", { name: "Add a recipe" });
     await recipeForm.getByLabel("Title").fill(title);
-    await recipeForm.getByLabel("Ingredients (name | quantity | notes per line)").fill(
+    await recipeForm.getByLabel("Ingredient 1", { exact: true }).fill(
       "Synthetic beans",
     );
     await recipeForm.getByLabel("Step 1", { exact: true }).fill("Rinse the beans.");
-    await recipeForm.getByLabel("Visibility").selectOption("private");
-    await recipeForm.getByLabel("Creator credit").selectOption("local_profile");
 
     const createResponsePromise = page.waitForResponse(
       (response) =>

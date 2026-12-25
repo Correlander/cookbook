@@ -93,7 +93,6 @@ function HomeApp({ pathname }: { pathname: string }) {
     state: sessionState,
     currentUser,
     refreshSession,
-    clearSession,
   } = useAppSession();
   const { state: publicConfigState, retry: retryPublicConfig } =
     usePublicAuthConfig();
@@ -113,16 +112,8 @@ function HomeApp({ pathname }: { pathname: string }) {
       setEditRecipe(null);
       setEditActorID(null);
     }
+    if (!formActorID) setCreateOpen(false);
   }, [editActorID, editRecipe, formActorID]);
-  function handleSignedOut() {
-    clearSession();
-    setCreateOpen(false);
-    setEditRecipe(null);
-    setEditActorID(null);
-    setSelected(null);
-    setSelectedRemote(null);
-    setAuthOpen(false);
-  }
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (pathname === "/" || pathname === "/auth/confirm")
@@ -388,7 +379,6 @@ function HomeApp({ pathname }: { pathname: string }) {
             setEditRecipe(null);
             setEditActorID(null);
           }}
-          onSignedOut={handleSignedOut}
           onCreated={(recipe) => {
             if (currentUserIDRef.current !== formActorID) return;
             feed.addRecipe(recipe);

@@ -226,6 +226,8 @@ func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case len(parts) == 2 && parts[0] == "account" && parts[1] == "creator-profile":
 		h.creatorProfileSelf(w, r)
+	case len(parts) == 2 && parts[0] == "account" && parts[1] == "display-name":
+		h.accountDisplayName(w, r)
 	case len(parts) == 2 && parts[0] == "creator-profiles":
 		h.creatorProfileByID(w, r, parts[1])
 	case len(parts) == 3 && parts[0] == "creator-profiles" && parts[2] == "recipes":

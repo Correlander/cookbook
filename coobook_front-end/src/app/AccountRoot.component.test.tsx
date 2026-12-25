@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import AccountRoot from "./AccountRoot.tsx";
 
@@ -21,4 +21,22 @@ it("offers sign-in rather than account details when anonymous", async () => {
   render(<AccountRoot />);
   expect(await screen.findByRole("heading", { name: "Sign in to continue" })).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Manage account security" })).toBeNull();
+});
+
+it("lets people change the name others see, and updates the menu", async () => {
+  let name = "adam.b1987";
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === "/api/account/display-name") {
+      name = (JSON.parse(String(init?.body)) as { display_name: string }).display_name;
+      return Promise.resolve(new Response(JSON.stringify({ display_name: name })));
+    }
+    if (String(input) === "/api/auth/me")
+      return Promise.resolve(new Response(JSON.stringify({ id: "adam", email: "adam@example.test", display_name: name })));
+    return Promise.resolve(new Response("{}", { status: 404 }));
+  }));
+  render(<AccountRoot />);
+  fireEvent.change(await screen.findByLabelText("Your name"), { target: { value: "Adam" } });
+  fireEvent.click(screen.getByRole("button", { name: "Save name" }));
+  expect(await screen.findByText("Name saved.")).toBeTruthy();
+  await waitFor(() => expect(screen.getByRole("button", { name: "Adam account menu" })).toBeTruthy());
 });

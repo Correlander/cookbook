@@ -697,15 +697,12 @@ test('email sign-in remains explicit, establishes a session, and rejects replay'
     const form = page.getByRole('dialog', { name: 'Add a recipe' })
     await form.getByLabel('Title').fill('Browser private recipe')
     await form.getByLabel('Description').fill('Created by the browser journey')
-    await form.getByLabel(/Ingredients/).fill('Flour | 1 cup | sifted')
+    await form.getByLabel('Amount 1').fill('1 cup')
+    await form.getByLabel('Ingredient 1', { exact: true }).fill('Flour')
+    await form.getByLabel('Note 1').fill('sifted')
     await form.locator('textarea[id^="recipe-step-"]').first().fill('Mix')
-    const creatorCredit = form.getByLabel('Creator credit')
-    await expect(creatorCredit).toBeVisible()
-    await expect(creatorCredit).toBeEnabled()
-    await creatorCredit.selectOption('local_profile')
-    await expect(
-      form.getByText(/private profile with an empty name is created if needed/i),
-    ).toBeVisible()
+    await expect(form.getByLabel('Whose recipe is it?')).toHaveValue('local_profile')
+    await form.getByLabel('Your name on recipes').fill('')
     await form.getByRole('button', { name: 'Save recipe' }).click()
     await expect(form).toBeHidden()
     const recipeCard = page.getByRole('button', { name: 'Open Browser private recipe' })
@@ -720,6 +717,7 @@ test('email sign-in remains explicit, establishes a session, and rejects replay'
   })
   await test.step('Recipe history and stale update conflict', async () => {
     await page.getByRole('button', { name: 'Open Browser private recipe updated' }).click()
+    await page.getByText('Manage recipe').click()
     await page.getByRole('button', { name: 'Version history' }).click()
     const history = page.getByLabel('Recipe version history')
     await expect(history.getByText(/Version 1: Browser private recipe/)).toBeVisible()
@@ -746,12 +744,14 @@ test('email sign-in remains explicit, establishes a session, and rejects replay'
     finally { await anonymous.close() }
   })
 
-  await test.step('Logout closes the editor', async () => {
+  await test.step('Closing the editor and signing out', async () => {
     await page.getByRole('button', { name: 'Edit recipe' }).click()
+    await page.getByRole('dialog', { name: 'Edit recipe' }).getByRole('button', { name: 'Close' }).click()
+    await openAccountMenu(page)
     await page.getByRole('button', { name: 'Sign out' }).click()
     await expect.poll(async () => (await page.request.get('/api/auth/me')).status()).toBe(401)
     const editDialog = page.getByRole('dialog', { name: 'Edit recipe' })
-    await expect(editDialog, 'signing out closes the auth-bound editor').toBeHidden()
+    await expect(editDialog, 'the editor stays closed after signing out').toBeHidden()
   })
   await test.step('Passkey sign-in', async () => {
     await page.getByRole('button', { name: 'Sign in', exact: true }).click()

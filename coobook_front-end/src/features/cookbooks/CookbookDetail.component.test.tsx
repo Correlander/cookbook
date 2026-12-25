@@ -144,12 +144,8 @@ it("separates collection creator from recipe credits and keeps recipe cards non-
     name: "Open Tomato soup",
   });
   expect(recipeCard.textContent).toContain("By Legacy Cook");
-  expect(recipeCard.textContent).toContain(
-    "Adapter · Recorded as a source adapter",
-  );
-  expect(recipeCard.textContent).toContain(
-    "Unverified creator claim: Recipe Adapter",
-  );
+  expect(recipeCard.textContent).toContain("Adapted by Recipe Adapter");
+  expect(recipeCard.textContent).toContain("With help from Recipe Adapter (unverified)");
   expect(recipeCard.querySelector("a")).toBeNull();
   expect(screen.queryByRole("link", { name: "Recipe Adapter" })).toBeNull();
   expect(

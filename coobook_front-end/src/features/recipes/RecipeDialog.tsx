@@ -297,7 +297,7 @@ function RecipeDialog({
         {"image" in recipe && recipe.image ? (
           <img className="recipe-dialog__image" src={recipe.image} alt="" />
         ) : (
-          <div className="recipe-dialog__placeholder" aria-hidden="true" />
+          <div className={`recipe-dialog__placeholder${presentation === "page" ? " recipe-dialog__placeholder--short" : ""}`} aria-hidden="true" />
         )}
         <div className="recipe-dialog__content">
           <span className="eyebrow">
@@ -340,12 +340,12 @@ function RecipeDialog({
               A copy of a recipe by {recipe.creator_name}.
             </p>
           )}
-          {(recipe.prep_time_minutes || recipe.cook_time_minutes) && (
+          {(recipe.prep_time_minutes > 0 || recipe.cook_time_minutes > 0) && (
             <p className="dialog-note">
               {[
-                recipe.prep_time_minutes &&
+                recipe.prep_time_minutes > 0 &&
                   `Prep ${recipe.prep_time_minutes} min`,
-                recipe.cook_time_minutes &&
+                recipe.cook_time_minutes > 0 &&
                   `Cook ${recipe.cook_time_minutes} min`,
               ]
                 .filter(Boolean)
@@ -361,85 +361,6 @@ function RecipeDialog({
               ))}
             </p>
           )}
-          {canEdit && localRecipe && (
-            <button className="text-link" onClick={() => onEdit(currentRecipe)}>
-              Edit recipe
-            </button>
-          )}
-          {localRecipe &&
-            Boolean(currentUserID) &&
-            currentRecipe.owner_id === currentUserID && (
-              <button
-                className="text-link"
-                type="button"
-                onClick={() => setPublicationOpen(true)}
-              >
-                Manage publication
-              </button>
-            )}
-          {publicationOpen &&
-            localRecipe &&
-            Boolean(currentUserID) &&
-            currentRecipe.owner_id === currentUserID && (
-              <FeatureIsland name="Recipe publication" loading="publication settings">
-                <RecipePublicationPanel
-                  recipeId={recipe.id}
-                  recipeVersion={currentRecipe.version}
-                  isOwner
-                  isRemote={false}
-                  open
-                  onClose={() => setPublicationOpen(false)}
-                />
-              </FeatureIsland>
-            )}
-          {canFork && !canDelete && (
-            <button
-              className="text-link"
-              type="button"
-              onClick={async () => {
-                try {
-                  const response = await fetch(
-                    `/api/recipes/${recipe.id}/fork`,
-                    { method: "POST" },
-                  );
-                  if (!response.ok)
-                    throw new Error("Could not save a copy of this recipe.");
-                  const copied = (await response.json()) as Recipe;
-                  if (onCopied) onCopied(copied);
-                  else {
-                    onClose();
-                    window.location.hash = "my-cookbooks";
-                  }
-                } catch (error: unknown) {
-                  setDeleteError(
-                    errorMessage(
-                      error,
-                      "Could not save a copy of this recipe.",
-                    ),
-                  );
-                }
-              }}
-            >
-              Create a copy
-            </button>
-          )}
-          <BookmarkAction
-            currentUserID={currentUserID}
-            target={bookmarkTarget}
-            bookmark={savedBookmark}
-            onChange={(nextBookmark, created, removed) => {
-              setSavedBookmark(nextBookmark ?? undefined);
-              onBookmarkChange?.(nextBookmark, created, removed);
-            }}
-          />
-          {!isRemote && (
-            <a
-              className="text-link"
-              href={`/recipe?id=${encodeURIComponent(recipe.id)}`}
-            >
-              Open recipe page
-            </a>
-          )}
           {recipe.steps?.length > 0 && (
             <button
               className="button button--green"
@@ -448,99 +369,6 @@ function RecipeDialog({
             >
               Start cooking mode
             </button>
-          )}
-          {canEdit && (
-            <button
-              className="text-link"
-              onClick={() => setHistoryOpen((value) => !value)}
-            >
-              Version history
-            </button>
-          )}
-          {canDelete && (
-            <button
-              className="text-link"
-              type="button"
-              disabled={deleting}
-              onClick={moveToTrash}
-            >
-              {deleting ? "Moving…" : "Move to trash"}
-            </button>
-          )}
-          {canDelete && (
-            <form
-              className="ownership-transfer"
-              onSubmit={async (event) => {
-                event.preventDefault();
-                setTransferError("");
-                if (
-                  !window.confirm(
-                    `Transfer ownership of “${recipe.title}” to ${transferEmail}? This cannot be undone from this screen.`,
-                  )
-                )
-                  return;
-                setTransferring(true);
-                try {
-                  const response = await fetch(
-                    `/api/recipes/${recipe.id}/transfer`,
-                    {
-                      method: "POST",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({ email: transferEmail }),
-                    },
-                  );
-                  if (!response.ok) {
-                    if (response.status === 400)
-                      throw new Error(
-                        "Enter an email for an existing account.",
-                      );
-                    throw await apiFailure(
-                      response,
-                      "Could not transfer ownership.",
-                    );
-                  }
-                  onTransfer(recipe.id);
-                } catch (error: unknown) {
-                  setTransferError(
-                    errorMessage(error, "Could not transfer ownership."),
-                  );
-                } finally {
-                  setTransferring(false);
-                }
-              }}
-            >
-              <label htmlFor="transfer-owner-email">
-                Transfer ownership to an existing account
-              </label>
-              <input
-                id="transfer-owner-email"
-                type="email"
-                autoComplete="off"
-                value={transferEmail}
-                onChange={(event) => setTransferEmail(event.target.value)}
-                required
-              />
-              <button
-                className="text-link"
-                type="submit"
-                disabled={transferring}
-              >
-                {transferring ? "Transferring…" : "Transfer recipe"}
-              </button>
-              {transferError && (
-                <p className="form-message" role="alert">
-                  {transferError}
-                </p>
-              )}
-            </form>
-          )}
-          {deleteError && (
-            <p className="form-message" role="alert">
-              {deleteError}
-            </p>
-          )}
-          {historyOpen && localRecipe && (
-            <RecipeHistory recipe={currentRecipe} onRestored={onRestored} />
           )}
           {recipe.servings > 0 && (
             <div className="servings-control">
@@ -582,13 +410,192 @@ function RecipeDialog({
               </ol>
             </div>
           </div>
-          <p className="dialog-note">
-            {isRemote && "source_origin" in recipe
-              ? isPrivateSnapshot
+          <div className="recipe-actions">
+            {canEdit && localRecipe && (
+              <button className="text-link" onClick={() => onEdit(currentRecipe)}>
+                Edit recipe
+              </button>
+            )}
+            {canFork && !canDelete && (
+              <button
+                className="text-link"
+                type="button"
+                onClick={async () => {
+                  try {
+                    const response = await fetch(
+                      `/api/recipes/${recipe.id}/fork`,
+                      { method: "POST" },
+                    );
+                    if (!response.ok)
+                      throw new Error("Could not save a copy of this recipe.");
+                    const copied = (await response.json()) as Recipe;
+                    if (onCopied) onCopied(copied);
+                    else {
+                      onClose();
+                      window.location.hash = "my-cookbooks";
+                    }
+                  } catch (error: unknown) {
+                    setDeleteError(
+                      errorMessage(
+                        error,
+                        "Could not save a copy of this recipe.",
+                      ),
+                    );
+                  }
+                }}
+              >
+                Create a copy
+              </button>
+            )}
+            <BookmarkAction
+              currentUserID={currentUserID}
+              target={bookmarkTarget}
+              bookmark={savedBookmark}
+              onChange={(nextBookmark, created, removed) => {
+                setSavedBookmark(nextBookmark ?? undefined);
+                onBookmarkChange?.(nextBookmark, created, removed);
+              }}
+            />
+            {!isRemote && presentation === "dialog" && (
+              <a
+                className="text-link"
+                href={`/recipe?id=${encodeURIComponent(recipe.id)}`}
+              >
+                Open recipe page
+              </a>
+            )}
+          </div>
+          {localRecipe && (canEdit || canDelete || (currentUserID && currentRecipe.owner_id === currentUserID)) && (
+            <details className="recipe-manage">
+              <summary>Manage recipe</summary>
+              {localRecipe &&
+                Boolean(currentUserID) &&
+                currentRecipe.owner_id === currentUserID && (
+                  <button
+                    className="text-link"
+                    type="button"
+                    onClick={() => setPublicationOpen(true)}
+                  >
+                    Manage publication
+                  </button>
+                )}
+              {canEdit && (
+                <button
+                  className="text-link"
+                  onClick={() => setHistoryOpen((value) => !value)}
+                >
+                  Version history
+                </button>
+              )}
+              {canDelete && (
+                <button
+                  className="text-link"
+                  type="button"
+                  disabled={deleting}
+                  onClick={moveToTrash}
+                >
+                  {deleting ? "Moving…" : "Move to trash"}
+                </button>
+              )}
+              {canDelete && (
+                <form
+                  className="ownership-transfer"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    setTransferError("");
+                    if (
+                      !window.confirm(
+                        `Transfer ownership of “${recipe.title}” to ${transferEmail}? This cannot be undone from this screen.`,
+                      )
+                    )
+                      return;
+                    setTransferring(true);
+                    try {
+                      const response = await fetch(
+                        `/api/recipes/${recipe.id}/transfer`,
+                        {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ email: transferEmail }),
+                        },
+                      );
+                      if (!response.ok) {
+                        if (response.status === 400)
+                          throw new Error(
+                            "Enter an email for an existing account.",
+                          );
+                        throw await apiFailure(
+                          response,
+                          "Could not transfer ownership.",
+                        );
+                      }
+                      onTransfer(recipe.id);
+                    } catch (error: unknown) {
+                      setTransferError(
+                        errorMessage(error, "Could not transfer ownership."),
+                      );
+                    } finally {
+                      setTransferring(false);
+                    }
+                  }}
+                >
+                  <label htmlFor="transfer-owner-email">
+                    Transfer ownership to an existing account
+                  </label>
+                  <input
+                    id="transfer-owner-email"
+                    type="email"
+                    autoComplete="off"
+                    value={transferEmail}
+                    onChange={(event) => setTransferEmail(event.target.value)}
+                    required
+                  />
+                  <button
+                    className="text-link"
+                    type="submit"
+                    disabled={transferring}
+                  >
+                    {transferring ? "Transferring…" : "Transfer recipe"}
+                  </button>
+                  {transferError && (
+                    <p className="form-message" role="alert">
+                      {transferError}
+                    </p>
+                  )}
+                </form>
+              )}
+            </details>
+          )}
+          {publicationOpen &&
+            localRecipe &&
+            Boolean(currentUserID) &&
+            currentRecipe.owner_id === currentUserID && (
+              <FeatureIsland name="Recipe publication" loading="publication settings">
+                <RecipePublicationPanel
+                  recipeId={recipe.id}
+                  recipeVersion={currentRecipe.version}
+                  isOwner
+                  isRemote={false}
+                  open
+                  onClose={() => setPublicationOpen(false)}
+                />
+              </FeatureIsland>
+            )}
+          {deleteError && (
+            <p className="form-message" role="alert">
+              {deleteError}
+            </p>
+          )}
+          {historyOpen && localRecipe && (
+            <RecipeHistory recipe={currentRecipe} onRestored={onRestored} />
+          )}
+          {isRemote && "source_origin" in recipe && (
+            <p className="dialog-note">
+              {isPrivateSnapshot
                 ? `From ${recipe.source_origin}. This personal copy is read-only.`
-                : `Reference from ${recipe.source_origin}. Its origin or cached version may become unavailable.`
-              : "Recipe details from this Cookbook instance."}
-          </p>
+                : `Reference from ${recipe.source_origin}. Its origin or cached version may become unavailable.`}
+            </p>
+          )}
         </div>
         {cookingOpen && (
           <FeatureIsland name="Cooking mode" loading="cooking mode">

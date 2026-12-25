@@ -22,7 +22,7 @@ function RecipeDetailPage() {
 }
 
 function RecipeDetailSession() {
-  const { state, currentUser, refreshSession, clearSession } = useAppSession();
+  const { state, currentUser, refreshSession } = useAppSession();
   const [target, setTarget] = useState<DetailTarget>(null);
   const [recipe, setRecipe] = useState<RecipeDetailRead | RemoteRecipe | FrozenRemoteRecipe | null>(null);
   const [bookmark, setBookmark] = useState<RecipeBookmarkView | undefined>();
@@ -167,7 +167,6 @@ function RecipeDetailSession() {
             user={currentUser}
             recipe={localRecipe}
             onClose={() => setEditOpen(false)}
-            onSignedOut={clearSession}
             onCreated={() => {}}
             onUpdated={(updated) => {
               setRecipe(updated);

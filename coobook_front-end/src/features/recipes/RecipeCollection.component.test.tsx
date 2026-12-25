@@ -10,6 +10,7 @@ import {
 import { afterEach, describe, expect, it, vi } from "vitest";
 import RecipeCollection from "./RecipeCollection.tsx";
 import useRecipeFeed from "./useRecipeFeed.ts";
+import type { RecipeFeed } from "./useRecipeFeed.ts";
 
 afterEach(() => {
   cleanup();
@@ -345,7 +346,7 @@ describe("RecipeCollection", () => {
       expect(status.textContent).toBe("No recipes are available."),
     );
     expect(
-      screen.getByText("No recipes match “”. Try another search."),
+      screen.getByText("No recipes here yet."),
     ).toBeTruthy();
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
   });
@@ -418,11 +419,29 @@ it("describes the signed-in recipe list as local Cookbook content, not Library m
   render(<Harness initialSignedIn />);
   expect(screen.getByText("On this Cookbook")).toBeTruthy();
   expect(screen.queryByText("From your kitchen")).toBeNull();
-  expect(screen.getByRole("heading", { name: "Recipes you can access" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Recipes" })).toBeTruthy();
 });
 
 it("labels the anonymous recipe list as public local content", () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse([])));
   render(<Harness />);
   expect(screen.getByText("Public on this Cookbook")).toBeTruthy();
+});
+
+it("previews a few recipes with a link to the rest, but shows every search result", () => {
+  const items = Array.from({ length: 10 }, (_, index) => ({ id: String(index), title: `Recipe ${index}` }));
+  const feed = { items, loading: false, hasMore: false } as unknown as RecipeFeed;
+  const props = {
+    signedIn: true,
+    feed,
+    seeAllHref: "/discover",
+    onOpenRecipe: () => {},
+    renderRecipe: (recipe: { id: string; title: string }) => <p key={recipe.id}>{recipe.title}</p>,
+  };
+  const { rerender } = render(<RecipeCollection {...props} query="" />);
+  expect(screen.getAllByText(/^Recipe \d$/)).toHaveLength(8);
+  expect(screen.getByRole("link", { name: "See all recipes" }).getAttribute("href")).toBe("/discover");
+  rerender(<RecipeCollection {...props} query="recipe" />);
+  expect(screen.getAllByText(/^Recipe \d$/)).toHaveLength(10);
+  expect(screen.queryByRole("link", { name: "See all recipes" })).toBeNull();
 });

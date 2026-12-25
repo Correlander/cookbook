@@ -134,7 +134,7 @@ it("loads an authenticated exact remote snapshot, keeps it read-only, and checks
   expect(screen.getByText("Reference from https://peer.example. Its origin or cached version may become unavailable.")).toBeTruthy();
   expect(await screen.findByRole("button", { name: "Remove from Library" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit recipe" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Move to trash" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Move to trash", hidden: true })).toBeNull();
   expect(screen.queryByRole("button", { name: "Create a copy" })).toBeNull();
   expect(calls).toContain(`/api/library/recipes/remote?remote_object_uri=${encodeURIComponent(uri)}`);
   expect(calls).toContain(`/api/library/bookmarks/status?remote_object_uri=${encodeURIComponent(uri)}`);
@@ -290,11 +290,15 @@ it("does not choose an anonymous detail endpoint after a transient session error
 });
 
 it("discards a pending same-recipe edit when the detail page changes actors", async () => {
+  let signedOut = false;
   window.history.replaceState(null, "", "/recipe?id=recipe-1");
   const pendingUpdate = deferred<Response>();
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url === "/api/auth/me") return Promise.resolve(jsonResponse(user));
+    if (url === "/api/auth/logout") signedOut = true;
+    if (url === "/api/auth/logout") return Promise.resolve(jsonResponse({}));
+    if (url === "/api/auth/me")
+      return Promise.resolve(signedOut ? jsonResponse({}, 401) : jsonResponse(user));
     if (url === "/api/recipes/recipe-1" && init?.method === "PUT")
       return pendingUpdate.promise;
     if (url === "/api/recipes/recipe-1") return Promise.resolve(jsonResponse(recipe));
@@ -320,12 +324,15 @@ it("discards a pending same-recipe edit when the detail page changes actors", as
     )).toBe(true),
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  fireEvent.click(screen.getByRole("button", { name: /account menu$/i }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("heading", { name: "Recipe unavailable" })).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Edit recipe" })).toBeNull();
-  expect(
-    fetchMock.mock.calls.filter(([url]) => String(url) === "/api/public/recipes/recipe-1"),
-  ).toHaveLength(1);
+  await waitFor(() =>
+    expect(
+      fetchMock.mock.calls.filter(([url]) => String(url) === "/api/public/recipes/recipe-1"),
+    ).toHaveLength(1),
+  );
 
   await act(async () => {
     pendingUpdate.resolve(jsonResponse({ ...recipe, title: "Actor A's update" }));

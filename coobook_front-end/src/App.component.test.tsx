@@ -121,8 +121,8 @@ it("shows authenticated typed credits in Home cards as plain text and links them
 
   const card = await screen.findByRole("button", { name: "Open Tomato soup" });
   expect(card.textContent).toContain("By Legacy Cook");
-  expect(card.textContent).toContain("Creator · Self-reported when added");
-  expect(card.textContent).toContain("Unverified creator claim: Avery Cook");
+  expect(card.textContent).toContain("By Avery Cook");
+  expect(card.textContent).toContain("With help from Avery Cook (unverified)");
   expect(card.querySelector("a")).toBeNull();
 
   fireEvent.click(card);
@@ -316,7 +316,7 @@ it("preserves hidden cookbook references when an editor cannot manage sharing", 
   );
   fireEvent.click(screen.getByRole("button", { name: "Edit recipe" }));
   await screen.findByRole("dialog", { name: "Edit recipe" });
-  expect(screen.queryByLabelText("Add to cookbooks")).toBeNull();
+  expect(screen.queryByRole("group", { name: "Add to cookbooks" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Title"), {
     target: { value: "Apple tart" },
   });
@@ -388,9 +388,9 @@ it("shows cookbook sharing only when the API grants sharing management", async (
     await screen.findByRole("button", { name: "Open Apple pie" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Edit recipe" }));
-  expect(await screen.findByLabelText("Add to cookbooks")).toBeTruthy();
+  expect(await screen.findByRole("group", { name: "Add to cookbooks" })).toBeTruthy();
   expect(
-    await screen.findByRole("option", { name: "Family favorites" }),
+    await screen.findByRole("checkbox", { name: "Family favorites" }),
   ).toBeTruthy();
 });
 
@@ -441,6 +441,7 @@ it("loads publication settings only after the canonical owner opens the panel", 
   fireEvent.click(
     await screen.findByRole("button", { name: "Open Apple pie" }),
   );
+  fireEvent.click(screen.getByText("Manage recipe"));
   expect(
     screen.getByRole("button", { name: "Manage publication" }),
   ).toBeTruthy();
@@ -505,7 +506,7 @@ it("hides publication controls from an editor who is not the recipe owner", asyn
     await screen.findByRole("button", { name: "Open Apple pie" }),
   );
   expect(
-    screen.queryByRole("button", { name: "Manage publication" }),
+    screen.queryByRole("button", { name: "Manage publication", hidden: true }),
   ).toBeNull();
   expect(
     fetchMock.mock.calls.some(([input]) =>
@@ -553,7 +554,7 @@ it("hides publication controls from guests even when a projection has an owner i
     await screen.findByRole("button", { name: "Open Apple pie" }),
   );
   expect(
-    screen.queryByRole("button", { name: "Manage publication" }),
+    screen.queryByRole("button", { name: "Manage publication", hidden: true }),
   ).toBeNull();
   expect(
     fetchMock.mock.calls.some(([input]) =>
@@ -604,7 +605,7 @@ it("does not show or fetch publication settings for a remote recipe", async () =
     await screen.findByRole("button", { name: "Open Remote soup" }),
   );
   expect(
-    screen.queryByRole("button", { name: "Manage publication" }),
+    screen.queryByRole("button", { name: "Manage publication", hidden: true }),
   ).toBeNull();
   expect(
     fetchMock.mock.calls.some(([input]) =>
@@ -650,12 +651,12 @@ it("sends explicit safe initial publication fields and public access confirmatio
     target: { value: "Summer salad" },
   });
   fireEvent.change(
-    screen.getByLabelText("Ingredients (name | quantity | notes per line)"),
+    screen.getByLabelText("Ingredient 1"),
     {
       target: { value: "Tomatoes" },
     },
   );
-  fireEvent.change(await screen.findByLabelText("Creator credit"), {
+  fireEvent.change(await screen.findByLabelText("Whose recipe is it?"), {
     target: { value: "unknown" },
   });
   fireEvent.change(screen.getByLabelText("Step 1"), {
@@ -710,18 +711,18 @@ it("requires public-access confirmation and retains form values after a denied c
     target: { value: "Summer salad" },
   });
   fireEvent.change(
-    screen.getByLabelText("Ingredients (name | quantity | notes per line)"),
+    screen.getByLabelText("Ingredient 1"),
     {
       target: { value: "Tomatoes" },
     },
   );
-  fireEvent.change(await screen.findByLabelText("Creator credit"), {
+  fireEvent.change(await screen.findByLabelText("Whose recipe is it?"), {
     target: { value: "unknown" },
   });
   fireEvent.change(screen.getByLabelText("Step 1"), {
     target: { value: "Mix and serve." },
   });
-  fireEvent.change(screen.getByLabelText("Visibility"), {
+  fireEvent.change(screen.getByLabelText("Who can see it?"), {
     target: { value: "public" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save recipe" }));
@@ -731,9 +732,6 @@ it("requires public-access confirmation and retains form values after a denied c
   expect(fetchMock).not.toHaveBeenCalledWith("/api/recipes", expect.anything());
 
   fireEvent.click(screen.getByRole("checkbox", { name: /anyone can read/i }));
-  fireEvent.click(
-    screen.getByRole("checkbox", { name: /not appear in anonymous/i }),
-  );
   fireEvent.click(screen.getByRole("button", { name: "Save recipe" }));
   expect(
     await screen.findByText(/publishing requires public visibility/i),
@@ -741,7 +739,7 @@ it("requires public-access confirmation and retains form values after a denied c
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
     "Summer salad",
   );
-  expect((screen.getByLabelText("Visibility") as HTMLSelectElement).value).toBe(
+  expect((screen.getByLabelText("Who can see it?") as HTMLSelectElement).value).toBe(
     "public",
   );
 });
@@ -799,21 +797,21 @@ it("ignores an actor A create completion after session refresh switches the form
   fireEvent.click(
     (await screen.findAllByRole("button", { name: "Add a recipe" }))[0],
   );
-  await screen.findByRole("combobox", { name: "Creator credit" });
+  await screen.findByRole("combobox", { name: "Whose recipe is it?" });
   fireEvent.change(screen.getByLabelText("Title"), {
     target: { value: "Actor A draft" },
   });
   fireEvent.change(
-    screen.getByLabelText("Ingredients (name | quantity | notes per line)"),
+    screen.getByLabelText("Ingredient 1"),
     { target: { value: "Tomato" } },
   );
   fireEvent.change(screen.getByLabelText("Step 1"), {
     target: { value: "Cook." },
   });
-  fireEvent.change(screen.getByLabelText("Creator credit"), {
+  fireEvent.change(screen.getByLabelText("Whose recipe is it?"), {
     target: { value: "name_claim" },
   });
-  fireEvent.change(screen.getByLabelText("Creator name (unverified)"), {
+  fireEvent.change(screen.getByLabelText("Their name"), {
     target: { value: "A private claim" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save recipe" }));
@@ -831,10 +829,10 @@ it("ignores an actor A create completion after session refresh switches the form
     await screen.findByRole("heading", { name: "Welcome back, Cook B." }),
   ).toBeTruthy();
   const actorBChoice = await screen.findByRole("combobox", {
-    name: "Creator credit",
+    name: "Whose recipe is it?",
   });
   await waitFor(() => expect(profileChecks).toBe(2));
-  expect((actorBChoice as HTMLSelectElement).value).toBe("");
+  expect((actorBChoice as HTMLSelectElement).value).toBe("local_profile");
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
 
   await act(async () => {
@@ -851,7 +849,7 @@ it("ignores an actor A create completion after session refresh switches the form
     );
     await pendingCreate;
   });
-  expect(screen.getByRole("combobox", { name: "Creator credit" })).toBeTruthy();
+  expect(screen.getByRole("combobox", { name: "Whose recipe is it?" })).toBeTruthy();
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
   expect(
     screen.queryByRole("button", { name: "Open Actor A draft" }),
@@ -936,7 +934,7 @@ it("discards a same-recipe actor A image upload completion after Home switches t
   fireEvent.change(screen.getByLabelText("Title"), {
     target: { value: "Actor A edited pie" },
   });
-  fireEvent.change(screen.getByLabelText(/Recipe photo/), {
+  fireEvent.change(screen.getByLabelText(/^Photo/), {
     target: { files: [new File(["image"], "pie.png", { type: "image/png" })] },
   });
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
@@ -1028,7 +1026,7 @@ it("sends only local-access confirmation on a visibility-expanding update", asyn
     await screen.findByRole("button", { name: "Open Apple pie" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "Edit recipe" }));
-  fireEvent.change(screen.getByLabelText("Visibility"), {
+  fireEvent.change(screen.getByLabelText("Who can see it?"), {
     target: { value: "public" },
   });
   fireEvent.click(screen.getByRole("checkbox", { name: /anyone can read/i }));
@@ -1360,6 +1358,7 @@ it("does not offer first-passkey setup when passkeys are disabled", async () => 
 });
 
 it("closes auth-bound dialogs on sign-out so public sign-in can open", async () => {
+  let signedOut = false;
   const recipe = {
     id: "recipe-1",
     owner_id: "another-user",
@@ -1384,6 +1383,8 @@ it("closes auth-bound dialogs on sign-out so public sign-in can open", async () 
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
+      if (url === "/api/auth/me" && signedOut)
+        return Promise.resolve(jsonResponse({}, 401));
       if (url === "/api/auth/me")
         return Promise.resolve(
           jsonResponse({
@@ -1398,7 +1399,10 @@ it("closes auth-bound dialogs on sign-out so public sign-in can open", async () 
         return Promise.resolve(jsonResponse([recipe]));
       if (url === "/api/public/remote-recipes?limit=24&offset=0")
         return Promise.resolve(jsonResponse([]));
-      if (url === "/api/auth/logout") return Promise.resolve(jsonResponse({}));
+      if (url === "/api/auth/logout") {
+        signedOut = true;
+        return Promise.resolve(jsonResponse({}));
+      }
       return Promise.resolve(jsonResponse({}, 404));
     }),
   );
@@ -1411,7 +1415,7 @@ it("closes auth-bound dialogs on sign-out so public sign-in can open", async () 
   expect(
     await screen.findByRole("dialog", { name: "Edit recipe" }),
   ).toBeTruthy();
-  expect(screen.queryByLabelText("Add to cookbooks")).toBeNull();
+  expect(screen.queryByRole("group", { name: "Add to cookbooks" })).toBeNull();
   expect(
     (screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement)
       .disabled,
@@ -1420,7 +1424,8 @@ it("closes auth-bound dialogs on sign-out so public sign-in can open", async () 
     screen.getByText(/does not confirm safe cookbook sharing permissions/i),
   ).toBeTruthy();
 
-  fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
+  fireEvent.click(screen.getByRole("button", { name: /account menu$/i }));
+  fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
   await waitFor(() =>
     expect(screen.queryByRole("dialog", { name: "Edit recipe" })).toBeNull(),
   );
@@ -1590,8 +1595,8 @@ it("keeps both legacy cookbook anchors on the same useful section through sessio
   const myCookbooksAnchor = document.getElementById("my-cookbooks");
   expect(cookbookSection).toBeTruthy();
   expect(myCookbooksAnchor).toBeTruthy();
-  expect(cookbookSection?.textContent).toContain("Cookbooks you can access");
-  expect(myCookbooksAnchor?.textContent).toContain("Cookbooks you can access");
+  expect(cookbookSection?.textContent).toContain("Cookbooks");
+  expect(myCookbooksAnchor?.textContent).toContain("Cookbooks");
   expect(screen.getByRole("button", { name: "Create cookbook" })).toBeTruthy();
 
   expect(
@@ -1600,8 +1605,8 @@ it("keeps both legacy cookbook anchors on the same useful section through sessio
   expect(screen.getByText("My kitchen book")).toBeTruthy();
   expect(document.getElementById("cookbooks")).toBe(cookbookSection);
   expect(document.getElementById("my-cookbooks")).toBe(myCookbooksAnchor);
-  expect(cookbookSection?.textContent).toContain("Cookbooks you can access");
-  expect(myCookbooksAnchor?.textContent).toContain("Cookbooks you can access");
+  expect(cookbookSection?.textContent).toContain("Cookbooks");
+  expect(myCookbooksAnchor?.textContent).toContain("Cookbooks");
   expect(calls).toContain("/api/cookbooks?limit=24&offset=0");
   expect(calls.some((url) => url.startsWith("/api/public/cookbooks"))).toBe(
     false,

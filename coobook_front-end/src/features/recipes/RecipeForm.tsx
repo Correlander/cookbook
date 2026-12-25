@@ -2,7 +2,7 @@ import { lazy, useEffect, useRef, useState } from "react";
 import FeatureIsland from "../../components/FeatureIsland.tsx";
 import type {
   Cookbook,
-  InitialPublicationInput,
+  CreatorProfile,
   Recipe,
   RecipeCreatePayload,
   RecipeWritePayload,
@@ -13,9 +13,19 @@ import { createStep, recipeSteps } from "../../steps.ts";
 import useModalFocus from "../../useModalFocus.ts";
 import Icon from "./RecipeIcon.tsx";
 import type { RecipeCreatorAttribution } from "../../apiModels";
-import { CreatorProfileRequestError, getMyCreatorProfile } from "../creator/creatorProfileApi.ts";
-import CreatorAttributionFields from "../creator/CreatorAttributionFields.tsx";
+import {
+  CreatorProfileRequestError,
+  getMyCreatorProfile,
+  saveSelfCreatorProfile,
+} from "../creator/creatorProfileApi.ts";
 import PublisherProfileSetupGuidance from "../creator/PublisherProfileSetupGuidance.tsx";
+import usePublicAuthConfig from "../auth/usePublicAuthConfig.ts";
+import IngredientListEditor from "./IngredientListEditor.tsx";
+import RecipeBylineFields from "./RecipeBylineFields.tsx";
+import { createIngredientRow, ingredientRowsToPayload } from "./ingredients.ts";
+
+/** One choice in the form; the API stores it as visibility plus publication state. */
+type Audience = Recipe["visibility"] | "public_unpublished";
 
 const StepListEditor = lazy(() => import("../../StepListEditor.tsx"));
 
@@ -25,7 +35,6 @@ interface RecipeFormProps {
   onClose: () => void;
   onCreated: (recipe: Recipe) => void;
   onUpdated: (recipe: Recipe) => void;
-  onSignedOut: () => void;
 }
 
 function RecipeForm({
@@ -34,7 +43,6 @@ function RecipeForm({
   onClose,
   onCreated,
   onUpdated,
-  onSignedOut,
 }: RecipeFormProps) {
   return (
     <RecipeFormInstance
@@ -48,7 +56,6 @@ function RecipeForm({
       onClose={onClose}
       onCreated={onCreated}
       onUpdated={onUpdated}
-      onSignedOut={onSignedOut}
     />
   );
 }
@@ -59,18 +66,24 @@ function RecipeFormInstance({
   onClose,
   onCreated,
   onUpdated,
-  onSignedOut,
 }: RecipeFormProps) {
   const dialogRef = useRef(null);
-  useModalFocus(dialogRef, onClose);
+  const hasUnsavedChanges = useRef(false);
+  function closeForm() {
+    if (
+      hasUnsavedChanges.current &&
+      !window.confirm("Close without saving this recipe? Your changes will be lost.")
+    )
+      return;
+    onClose();
+  }
+  useModalFocus(dialogRef, closeForm);
   const [title, setTitle] = useState(recipe?.title || ""),
     [description, setDescription] = useState(recipe?.description || ""),
-    [ingredients, setIngredients] = useState(
-      (recipe?.ingredients || [])
-        .map((item) =>
-          [item.name, item.quantity || "", item.notes || ""].join(" | "),
-        )
-        .join("\n"),
+    [ingredients, setIngredients] = useState(() =>
+      recipe?.ingredients?.length
+        ? recipe.ingredients.map(createIngredientRow)
+        : [createIngredientRow()],
     ),
     [steps, setSteps] = useState<ReturnType<typeof createStep>[]>(() =>
       recipe?.steps?.length
@@ -81,13 +94,10 @@ function RecipeFormInstance({
     [prepTime, setPrepTime] = useState(String(recipe?.prep_time_minutes || "")),
     [cookTime, setCookTime] = useState(String(recipe?.cook_time_minutes || "")),
     [tags, setTags] = useState((recipe?.tags || []).join(", ")),
-    [visibility, setVisibility] = useState(recipe?.visibility || "private"),
-    [initialPublicationState, setInitialPublicationState] = useState<
-      InitialPublicationInput["publication_state"]
-    >("unpublished"),
+    [audience, setAudience] = useState<Audience>(
+      recipe?.visibility || "private",
+    ),
     [publicAccessConfirmed, setPublicAccessConfirmed] = useState(false),
-    [unpublishedPublicAcknowledged, setUnpublishedPublicAcknowledged] =
-      useState(false),
     [cookbooks, setCookbooks] = useState<Cookbook[]>([]),
     [cookbookIDs, setCookbookIDs] = useState<string[]>(
       recipe?.cookbook_ids || [],
@@ -100,9 +110,17 @@ function RecipeFormInstance({
     [publisherProfileRequired, setPublisherProfileRequired] = useState(false),
     [saving, setSaving] = useState(false);
   const [creatorSupport, setCreatorSupport] = useState<"checking" | "ready" | "unsupported" | "error">(recipe ? "ready" : "checking");
-  const [creatorChoice, setCreatorChoice] = useState<RecipeCreatorAttribution["kind"] | "">("");
+  const [creatorChoice, setCreatorChoice] = useState<RecipeCreatorAttribution["kind"]>("local_profile");
+  const [creatorProfile, setCreatorProfile] = useState<CreatorProfile | null>(null);
+  const [ownName, setOwnName] = useState(user?.display_name ?? "");
   const [creatorName, setCreatorName] = useState("");
   const [legacyCreationConfirmed, setLegacyCreationConfirmed] = useState(false);
+  const { state: publicConfigState } = usePublicAuthConfig();
+  const instanceIsPrivate =
+    publicConfigState.status === "ready" &&
+    !publicConfigState.config.public_instance;
+  const visibility: Recipe["visibility"] =
+    audience === "public_unpublished" ? "public" : audience;
   const operationGeneration = useRef(0);
   const supportCheckGeneration = useRef(0);
   const sharingCapabilityKnown =
@@ -113,6 +131,7 @@ function RecipeFormInstance({
     (!sharingCapabilityKnown && recipe.owner_id === user?.id);
   const legacySharingSafetyBlocked =
     Boolean(recipe && !sharingCapabilityKnown && !canManageCookbookSharing);
+  const ownedCookbooks = cookbooks.filter((book) => book.owner_id === user?.id);
   useEffect(
     () => () => {
       operationGeneration.current += 1;
@@ -132,9 +151,10 @@ function RecipeFormInstance({
     let active = true;
     const generation = ++supportCheckGeneration.current;
     setCreatorSupport("checking");
-    void getMyCreatorProfile().then(() => {
-      if (active && generation === supportCheckGeneration.current)
-        setCreatorSupport("ready");
+    void getMyCreatorProfile().then(({ profile }) => {
+      if (!active || generation !== supportCheckGeneration.current) return;
+      setCreatorProfile(profile);
+      setCreatorSupport("ready");
     }).catch((cause: unknown) => {
       if (!active || generation !== supportCheckGeneration.current) return;
       if (cause instanceof CreatorProfileRequestError && cause.status === 404) setCreatorSupport("unsupported");
@@ -151,8 +171,9 @@ function RecipeFormInstance({
     const generation = ++supportCheckGeneration.current;
     setCreatorSupport("checking");
     try {
-      await getMyCreatorProfile();
+      const { profile } = await getMyCreatorProfile();
       if (generation !== supportCheckGeneration.current) return;
+      setCreatorProfile(profile);
       setCreatorSupport("ready");
     } catch (cause) {
       if (generation !== supportCheckGeneration.current) return;
@@ -177,17 +198,13 @@ function RecipeFormInstance({
       setError("Could not check creator-profile support. Retry the check before saving.");
       return;
     }
-    if (!recipe && creatorSupport === "ready" && !creatorChoice) {
-      setError("Choose who created this recipe before saving.");
-      return;
-    }
     if (!recipe && creatorSupport === "unsupported" && !legacyCreationConfirmed) {
       setError("Confirm that you understand the legacy byline disclosure before saving.");
       return;
     }
     const trimmedCreatorName = creatorName.trim();
     if (!recipe && creatorChoice === "name_claim" && (Array.from(trimmedCreatorName).length < 1 || Array.from(trimmedCreatorName).length > 80 || new TextEncoder().encode(trimmedCreatorName).length > 320)) {
-      setError("Enter a creator name of up to 80 characters.");
+      setError("Enter their name, up to 80 characters.");
       return;
     }
     const confirmsPublicAccess =
@@ -196,21 +213,35 @@ function RecipeFormInstance({
         recipe && recipe.visibility !== "public" && visibility === "public",
       );
     if (confirmsPublicAccess && !publicAccessConfirmed) {
-      setError("Confirm that anyone can read this recipe on a public instance.");
+      setError("Tick the box to confirm that anyone can read this recipe.");
       return;
     }
-    if (
-      !recipe &&
-      visibility === "public" &&
-      initialPublicationState === "unpublished" &&
-      !unpublishedPublicAcknowledged
-    ) {
-      setError("Confirm that this public recipe will stay hidden from anonymous browsing until you publish it.");
+    const ingredientPayload = ingredientRowsToPayload(ingredients);
+    if (!ingredientPayload.length) {
+      setError("Add at least one ingredient.");
       return;
     }
     setSaving(true);
     const generation = operationGeneration.current;
     try {
+      const nameToShare = ownName.trim();
+      if (
+        !recipe &&
+        creatorSupport === "ready" &&
+        creatorChoice === "local_profile" &&
+        !creatorProfile?.public_name &&
+        nameToShare
+      ) {
+        const { profile } = await saveSelfCreatorProfile({
+          public_name: nameToShare,
+          bio: creatorProfile?.bio ?? "",
+          visibility: "instance",
+        }).catch(() => {
+          throw new Error("Could not save your name, so the recipe wasn’t saved. Try again.");
+        });
+        if (generation !== operationGeneration.current) return;
+        setCreatorProfile(profile);
+      }
       const payload: Omit<RecipeWritePayload, "cookbook_ids"> &
         Partial<Pick<RecipeWritePayload, "cookbook_ids">> = {
         title,
@@ -225,15 +256,7 @@ function RecipeFormInstance({
         visibility,
         edit_policy: editorsCanEdit ? "cookbook_editors" : "owner_only",
         ...(canManageCookbookSharing ? { cookbook_ids: cookbookIDs } : {}),
-        ingredients: ingredients
-          .split("\n")
-          .map((line) => {
-            const [name, quantity = "", notes = ""] = line
-              .split("|")
-              .map((part) => part.trim());
-            return { name, quantity, notes };
-          })
-          .filter((item) => item.name),
+        ingredients: ingredientPayload,
         steps: recipeSteps(steps),
         ...(confirmsPublicAccess && publicAccessConfirmed
           ? { confirm_public_access: true }
@@ -245,11 +268,11 @@ function RecipeFormInstance({
         requestPayload = {
           ...payload,
           initial_publication: {
-            publication_state: initialPublicationState,
+            publication_state: audience === "public" ? "published" : "unpublished",
             federation_mode: "off",
             index_eligible: false,
           },
-          ...(creatorSupport === "ready" && creatorChoice
+          ...(creatorSupport === "ready"
             ? { creator_attribution: creatorChoice === "name_claim" ? { kind: "name_claim", name: trimmedCreatorName } : { kind: creatorChoice } }
             : {}),
         };
@@ -335,10 +358,10 @@ function RecipeFormInstance({
     <div
       className="dialog-backdrop"
       role="presentation"
-      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+      onMouseDown={(event) => event.target === event.currentTarget && closeForm()}
     >
       <section
-        className="signin-dialog"
+        className="signin-dialog recipe-form"
         role="dialog"
         aria-modal="true"
         aria-labelledby="recipe-form-title"
@@ -348,7 +371,7 @@ function RecipeFormInstance({
         <button
           className="icon-button dialog-close"
           aria-label="Close"
-          onClick={onClose}
+          onClick={closeForm}
         >
           <Icon name="close" />
         </button>
@@ -356,47 +379,7 @@ function RecipeFormInstance({
         <h2 id="recipe-form-title">
           {recipe ? "Edit recipe" : "Add a recipe"}
         </h2>
-        <button
-          className="text-link"
-          type="button"
-          onClick={async () => {
-            await fetch("/api/auth/logout", { method: "POST" });
-            onSignedOut();
-          }}
-        >
-          Sign out
-        </button>
-        <p>
-          Recipes are private by default. Add this recipe to any of your
-          cookbooks.
-        </p>
-        <form onSubmit={submit}>
-          {canManageCookbookSharing ? (
-            <>
-              <label htmlFor="recipe-image">
-                Recipe photo (JPEG, PNG, or WebP; max 5 MiB)
-              </label>
-              <input
-                id="recipe-image"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(event) =>
-                  setImageFile(event.target.files?.[0] || null)
-                }
-              />
-            </>
-          ) : (
-            <p className="dialog-note">
-              Only the recipe owner can change the photo.
-            </p>
-          )}
-          {recipe?.image && (
-            <img
-              className="recipe-dialog__image"
-              src={recipe.image}
-              alt="Current recipe"
-            />
-          )}
+        <form onSubmit={submit} onChange={() => { hasUnsavedChanges.current = true; }}>
           <label htmlFor="recipe-title">Title</label>
           <input
             id="recipe-title"
@@ -412,33 +395,72 @@ function RecipeFormInstance({
             onChange={(event) => setDescription(event.target.value)}
             maxLength={5000}
           />
-          <label htmlFor="recipe-servings">Servings</label>
-          <input
-            id="recipe-servings"
-            type="number"
-            min="0"
-            max="1000"
-            value={servings}
-            onChange={(event) => setServings(event.target.value)}
-          />
-          <label htmlFor="recipe-prep-time">Prep time (minutes)</label>
-          <input
-            id="recipe-prep-time"
-            type="number"
-            min="0"
-            max="1440"
-            value={prepTime}
-            onChange={(event) => setPrepTime(event.target.value)}
-          />
-          <label htmlFor="recipe-cook-time">Cook time (minutes)</label>
-          <input
-            id="recipe-cook-time"
-            type="number"
-            min="0"
-            max="1440"
-            value={cookTime}
-            onChange={(event) => setCookTime(event.target.value)}
-          />
+          <IngredientListEditor rows={ingredients} onChange={(rows) => { hasUnsavedChanges.current = true; setIngredients(rows); }} />
+          <FeatureIsland name="Recipe steps" loading="recipe step editor">
+            <StepListEditor steps={steps} onChange={setSteps} />
+          </FeatureIsland>
+          <div className="recipe-form__numbers">
+            <div>
+              <label htmlFor="recipe-servings">Servings</label>
+              <input
+                id="recipe-servings"
+                type="number"
+                min="0"
+                max="1000"
+                value={servings}
+                onChange={(event) => setServings(event.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="recipe-prep-time">Prep (minutes)</label>
+              <input
+                id="recipe-prep-time"
+                type="number"
+                min="0"
+                max="1440"
+                value={prepTime}
+                onChange={(event) => setPrepTime(event.target.value)}
+              />
+            </div>
+            <div>
+              <label htmlFor="recipe-cook-time">Cook (minutes)</label>
+              <input
+                id="recipe-cook-time"
+                type="number"
+                min="0"
+                max="1440"
+                value={cookTime}
+                onChange={(event) => setCookTime(event.target.value)}
+              />
+            </div>
+          </div>
+          {canManageCookbookSharing ? (
+            <>
+              <label htmlFor="recipe-image">
+                Photo (optional)
+              </label>
+              <input
+                id="recipe-image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) =>
+                  setImageFile(event.target.files?.[0] || null)
+                }
+              />
+              <p className="field-hint">JPEG, PNG or WebP, up to 5 MiB.</p>
+            </>
+          ) : (
+            <p className="dialog-note">
+              Only the recipe owner can change the photo.
+            </p>
+          )}
+          {recipe?.image && (
+            <img
+              className="recipe-dialog__image"
+              src={recipe.image}
+              alt="Current recipe"
+            />
+          )}
           <label htmlFor="recipe-tags">Tags (comma separated)</label>
           <input
             id="recipe-tags"
@@ -446,31 +468,6 @@ function RecipeFormInstance({
             onChange={(event) => setTags(event.target.value)}
             placeholder="weeknight, vegetarian"
           />
-          {!recipe || recipe.owner_id === user?.id ? (
-            <>
-              <label htmlFor="recipe-visibility">Visibility</label>
-              <select
-                id="recipe-visibility"
-                value={visibility}
-                onChange={(event) => {
-                  const nextVisibility = event.target.value as Recipe["visibility"];
-                  setVisibility(nextVisibility);
-                  setPublicAccessConfirmed(false);
-                  setUnpublishedPublicAcknowledged(false);
-                  if (nextVisibility !== "public")
-                    setInitialPublicationState("unpublished");
-                }}
-              >
-                <option value="private">Private</option>
-                <option value="unlisted">Unlisted</option>
-                <option value="public">Public</option>
-              </select>
-            </>
-          ) : (
-            <p className="dialog-note">
-              Only the recipe owner can change visibility.
-            </p>
-          )}
           {!recipe && (
             <fieldset className="form-choice-group">
               {creatorSupport === "checking" && <p role="status">Checking creator-credit support…</p>}
@@ -480,38 +477,15 @@ function RecipeFormInstance({
                 <p>This server does not support typed creator credit. Older servers may use your account display name as an unverified recipe byline; that byline follows this recipe’s visibility.</p>
                 <label><input type="checkbox" checked={legacyCreationConfirmed} onChange={(event) => setLegacyCreationConfirmed(event.target.checked)} /> I understand the legacy byline disclosure and want to continue</label>
               </>}
-              {creatorSupport === "ready" && <CreatorAttributionFields
-                resourceKind="recipe"
+              {creatorSupport === "ready" && <RecipeBylineFields
+                profile={creatorProfile}
                 choice={creatorChoice}
-                name={creatorName}
+                ownName={ownName}
+                otherName={creatorName}
                 onChoiceChange={(choice) => { setCreatorChoice(choice); setError(""); }}
-                onNameChange={setCreatorName}
+                onOwnNameChange={setOwnName}
+                onOtherNameChange={setCreatorName}
               />}
-            </fieldset>
-          )}
-          {!recipe && (
-            <fieldset className="form-choice-group">
-              <legend>Initial publication</legend>
-              <label htmlFor="initial-publication">Initial publication status</label>
-              <select
-                id="initial-publication"
-                value={initialPublicationState}
-                disabled={visibility !== "public"}
-                onChange={(event) =>
-                  {
-                    setInitialPublicationState(
-                      event.target.value as InitialPublicationInput["publication_state"],
-                    );
-                    setUnpublishedPublicAcknowledged(false);
-                  }
-                }
-              >
-                <option value="unpublished">Save without publishing</option>
-                <option value="published">Publish for public browsing</option>
-              </select>
-              <p className="dialog-note">
-                Publication is separate from visibility. Follower distribution and index submission remain off.
-              </p>
             </fieldset>
           )}
           {visibility === "public" && (!recipe || recipe.visibility !== "public") && (
@@ -522,50 +496,36 @@ function RecipeFormInstance({
                   checked={publicAccessConfirmed}
                   onChange={(event) => setPublicAccessConfirmed(event.target.checked)}
                 />
-                Anyone can read this recipe on a public instance.
+                I understand anyone can read this recipe{audience === "public_unpublished" ? " once I publish it" : ""}.
               </label>
               {recipe && (
                 <p className="dialog-note">
                   If follower distribution is enabled, making this recipe public can resume delivery.
                 </p>
               )}
-              {!recipe && initialPublicationState === "unpublished" && (
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={unpublishedPublicAcknowledged}
-                    onChange={(event) => setUnpublishedPublicAcknowledged(event.target.checked)}
-                  />
-                  This recipe will not appear in anonymous browsing until I publish it.
-                </label>
-              )}
             </div>
           )}
           {canManageCookbookSharing && (
-            <>
-              <label htmlFor="recipe-cookbooks">Add to cookbooks</label>
-              <select
-                id="recipe-cookbooks"
-                multiple
-                value={cookbookIDs}
-                onChange={(event) =>
-                  setCookbookIDs(
-                    Array.from(
-                      event.target.selectedOptions,
-                      (option) => option.value,
-                    ),
-                  )
-                }
-              >
-                {cookbooks
-                  .filter((book) => book.owner_id === user?.id)
-                  .map((book) => (
-                    <option key={book.id} value={book.id}>
-                      {book.title}
-                    </option>
-                  ))}
-              </select>
-              <label className="checkbox-row">
+            <fieldset className="form-choice-group">
+              <legend>Add to cookbooks</legend>
+              {ownedCookbooks.map((book) => (
+                <label className="checkbox-row" key={book.id}>
+                  <input
+                    type="checkbox"
+                    checked={cookbookIDs.includes(book.id)}
+                    onChange={(event) => {
+                      const { checked } = event.target;
+                      setCookbookIDs((current) =>
+                        checked
+                          ? [...current, book.id]
+                          : current.filter((id) => id !== book.id),
+                      );
+                    }}
+                  />
+                  {book.title}
+                </label>
+              ))}
+              <label className="checkbox-row form-choice-group__extra">
                 <input
                   type="checkbox"
                   checked={editorsCanEdit}
@@ -573,6 +533,41 @@ function RecipeFormInstance({
                 />
                 Editors of these cookbooks can edit this recipe.
               </label>
+            </fieldset>
+          )}
+          {recipe && recipe.owner_id !== user?.id ? (
+            <p className="dialog-note">
+              Only the recipe owner can change who sees it.
+            </p>
+          ) : instanceIsPrivate && audience === "private" ? (
+            <p className="field-hint">
+              Only you and people in the cookbooks you add it to can see this
+              recipe.
+            </p>
+          ) : (
+            <>
+              <label htmlFor="recipe-visibility">Who can see it?</label>
+              <select
+                id="recipe-visibility"
+                value={audience}
+                onChange={(event) => {
+                  setAudience(event.target.value as Audience);
+                  setPublicAccessConfirmed(false);
+                }}
+              >
+                <option value="private">Only me and people in its cookbooks</option>
+                <option value="unlisted">Unlisted</option>
+                {!recipe && (
+                  <option value="public_unpublished">Public, but hidden until I publish it</option>
+                )}
+                <option value="public">{recipe ? "Public" : "Anyone who visits this Cookbook"}</option>
+              </select>
+              {audience === "unlisted" && (
+                <p className="field-hint">
+                  Unlisted recipes open only for you and people in its
+                  cookbooks. A link alone doesn’t open them.
+                </p>
+              )}
             </>
           )}
           {legacySharingSafetyBlocked && (
@@ -582,18 +577,6 @@ function RecipeFormInstance({
               stay intact.
             </p>
           )}
-          <label htmlFor="recipe-ingredients">
-            Ingredients (name | quantity | notes per line)
-          </label>
-          <textarea
-            id="recipe-ingredients"
-            value={ingredients}
-            onChange={(event) => setIngredients(event.target.value)}
-            required
-          />
-          <FeatureIsland name="Recipe steps" loading="recipe step editor">
-            <StepListEditor steps={steps} onChange={setSteps} />
-          </FeatureIsland>
           <button
             className="button button--green"
             type="submit"

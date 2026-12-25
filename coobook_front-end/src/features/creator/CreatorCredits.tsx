@@ -53,6 +53,19 @@ function subjectText(attribution: CreatorAttribution, resourceKind: CreatorCredi
     : "Creator profile (name not set)";
 }
 
+function compactText(attribution: CreatorAttribution): string {
+  const verb = attribution.role === "adapter"
+    ? "Adapted by"
+    : attribution.role === "contributor"
+      ? "With help from"
+      : "By";
+  if (attribution.subject_kind === "external_claim")
+    return `${verb} ${attribution.name_claim?.trim() || "an unnamed cook"} (unverified)`;
+  const name = attribution.profile.public_name.trim();
+  if (name) return `${verb} ${name}`;
+  return `${verb} ${attribution.profile.visibility === "private" ? "you" : "an unnamed cook"}`;
+}
+
 function CreatorCreditIdentity({
   attribution,
   currentUserID,
@@ -89,11 +102,8 @@ export default function CreatorCredits({
     return (
       <span className="creator-credits creator-credits--compact">
         {attributions.map((attribution, index) => (
-          <span className="creator-credits__item" key={`${attribution.subject_kind}-${attribution.role}-${index}`}>
-            <span>{subjectText(attribution, resourceKind)}</span>
-            <span>
-              {roleLabel(attribution.role, resourceKind)} · {provenanceLabel(attribution.provenance)}
-            </span>
+          <span key={`${attribution.subject_kind}-${attribution.role}-${index}`}>
+            {compactText(attribution)}
           </span>
         ))}
       </span>

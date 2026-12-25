@@ -81,7 +81,7 @@ it("uses only the authenticated access union and owner controls for a signed-in 
   vi.stubGlobal("fetch", fetchMock);
 
   render(<CookbooksRoot />);
-  expect(await screen.findByRole("heading", { name: "Cookbooks you can access" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { name: "Cookbooks" })).toBeTruthy();
   expect(await screen.findByText("My kitchen")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Edit cookbook" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Share and manage members" })).toBeTruthy();

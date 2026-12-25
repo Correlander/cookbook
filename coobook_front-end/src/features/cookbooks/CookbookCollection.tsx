@@ -159,7 +159,7 @@ export default function CookbookCollection({
             {isPublic ? "Shared by their keepers" : "Your collection"}
           </span>
           <Heading id={headingID}>
-            {isPublic ? "Browse public cookbooks" : "Cookbooks you can access"}
+            {isPublic ? "Browse public cookbooks" : "Cookbooks"}
           </Heading>
         </div>
         {!enabled ? (

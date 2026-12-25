@@ -133,7 +133,7 @@ test("signed-in legacy cookbook hashes land on the access collection without pub
   await page.goto("/#cookbooks");
   await expect(page).toHaveURL(/\/#cookbooks$/);
   const collection = page.locator("#cookbooks");
-  await expect(collection.getByRole("heading", { name: "Cookbooks you can access" })).toBeVisible();
+  await expect(collection.getByRole("heading", { name: "Cookbooks" })).toBeVisible();
   await expect(collection.getByText("My kitchen book")).toBeVisible();
   await expect(collection.getByRole("link", { name: "Open cookbook" })).toHaveAttribute(
     "href",
@@ -143,7 +143,7 @@ test("signed-in legacy cookbook hashes land on the access collection without pub
   await page.goto("/#my-cookbooks");
   await expect(page).toHaveURL(/\/#my-cookbooks$/);
   const myCookbooksAnchor = page.locator("#my-cookbooks");
-  await expect(myCookbooksAnchor.getByRole("heading", { name: "Cookbooks you can access" })).toBeVisible();
+  await expect(myCookbooksAnchor.getByRole("heading", { name: "Cookbooks" })).toBeVisible();
   await expect(collection.getByText("My kitchen book")).toBeVisible();
   expect(requests).toContain("/api/cookbooks?limit=24&offset=0");
   expect(requests.some((path) => path.startsWith("/api/public/cookbooks"))).toBe(false);

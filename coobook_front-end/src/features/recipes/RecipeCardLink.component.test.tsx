@@ -47,7 +47,7 @@ it("shows separate legacy and typed credits as plain text inside the whole-card 
   const card = screen.getByRole("link", { name: "Open Tomato soup" });
   expect(card.getAttribute("href")).toBe("/recipe?id=recipe-1");
   expect(within(card).getByText("By Legacy Cook")).toBeTruthy();
-  expect(within(card).getByText("Avery Cook")).toBeTruthy();
-  expect(within(card).getByText("Unverified creator claim: Avery Cook")).toBeTruthy();
+  expect(within(card).getByText("By Avery Cook")).toBeTruthy();
+  expect(within(card).getByText("With help from Avery Cook (unverified)")).toBeTruthy();
   expect(card.querySelector("a")).toBeNull();
 });

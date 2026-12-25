@@ -10,6 +10,8 @@ interface RecipeCollectionProps {
   onCreateRecipe?: () => void;
   heading?: string;
   emptyMessage?: string;
+  /** Show only the first few recipes and link here for the rest. */
+  seeAllHref?: string;
   renderRecipe: (
     recipe: RecipeFeedEntry,
     onOpen: (recipe: RecipeFeedEntry) => void,
@@ -17,6 +19,8 @@ interface RecipeCollectionProps {
   addIcon?: ReactNode;
   searchIcon?: ReactNode;
 }
+
+const PREVIEW_SIZE = 8;
 
 export default function RecipeCollection({
   signedIn,
@@ -26,12 +30,16 @@ export default function RecipeCollection({
   onCreateRecipe,
   heading,
   emptyMessage,
+  seeAllHref,
   renderRecipe,
   addIcon,
   searchIcon,
 }: RecipeCollectionProps) {
   const [announcement, setAnnouncement] = useState("");
   const normalizedQuery = query.trim();
+  const isPreview = Boolean(seeAllHref) && !normalizedQuery;
+  const recipes = isPreview ? feed.items.slice(0, PREVIEW_SIZE) : feed.items;
+  const hasHiddenRecipes = isPreview && (feed.hasMore || feed.items.length > PREVIEW_SIZE);
 
   useEffect(() => {
     const message = feed.loading
@@ -60,7 +68,7 @@ export default function RecipeCollection({
           <span className="eyebrow">
             {signedIn ? "On this Cookbook" : "Public on this Cookbook"}
           </span>
-          <h2>{heading ?? (signedIn ? "Recipes you can access" : "Find your next favorite")}</h2>
+          <h2>{heading ?? (signedIn ? "Recipes" : "Find your next favorite")}</h2>
         </div>
         {signedIn && onCreateRecipe && (
           <button className="text-link" onClick={onCreateRecipe}>
@@ -77,14 +85,19 @@ export default function RecipeCollection({
       ) : feed.items.length ? (
         <>
           <div className="recipe-grid">
-            {feed.items.map((recipe) => renderRecipe(recipe, onOpenRecipe))}
+            {recipes.map((recipe) => renderRecipe(recipe, onOpenRecipe))}
           </div>
           {feed.loadMoreError && (
             <p className="form-message" role="alert">
               {feed.loadMoreError}
             </p>
           )}
-          {feed.hasMore && (
+          {hasHiddenRecipes && (
+            <a className="text-link recipe-section__all" href={seeAllHref}>
+              See all recipes
+            </a>
+          )}
+          {feed.hasMore && !isPreview && (
             <button
               className="button button--green"
               type="button"
@@ -98,7 +111,14 @@ export default function RecipeCollection({
       ) : (
         <div className="empty-state">
           {searchIcon}
-          <p>{emptyMessage ?? `No recipes match “${query}”. Try another search.`}</p>
+          <p>
+            {normalizedQuery
+              ? `No recipes match “${normalizedQuery}”. Try another search.`
+              : emptyMessage ??
+                (signedIn && onCreateRecipe
+                  ? "No recipes yet. Add the first one, and it will show up here."
+                  : "No recipes here yet.")}
+          </p>
         </div>
       )}
     </section>

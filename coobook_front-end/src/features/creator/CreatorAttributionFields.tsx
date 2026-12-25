@@ -3,7 +3,7 @@ import type { RecipeCreatorAttribution } from "../../apiModels";
 type AttributionKind = RecipeCreatorAttribution["kind"];
 
 interface CreatorAttributionFieldsProps {
-  resourceKind: "recipe" | "course" | "menu";
+  resourceKind: "course" | "menu";
   choice: AttributionKind | "";
   name: string;
   onChoiceChange: (choice: AttributionKind | "") => void;
@@ -18,9 +18,8 @@ export default function CreatorAttributionFields({
   onNameChange,
 }: CreatorAttributionFieldsProps) {
   const resource = resourceKind;
-  const id = resourceKind === "recipe" ? "creator-attribution" : `${resourceKind}-creator-attribution`;
-  const nameID = resourceKind === "recipe" ? "creator-name-claim" : `${resourceKind}-creator-name-claim`;
-  const requiresName = resourceKind === "course" || resourceKind === "menu";
+  const id = `${resourceKind}-creator-attribution`;
+  const nameID = `${resourceKind}-creator-name-claim`;
   return (
     <>
       <legend>Who created this {resource}? <span aria-hidden="true">*</span></legend>
@@ -42,7 +41,7 @@ export default function CreatorAttributionFields({
           id={nameID}
           value={name}
           maxLength={320}
-          required={requiresName}
+          required
           onChange={(event) => onNameChange(event.target.value)}
         />
         <p className="dialog-note">{resourceKind === "menu"

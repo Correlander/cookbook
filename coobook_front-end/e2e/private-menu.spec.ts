@@ -127,8 +127,8 @@ test("ordinary owners create, order, reopen, and cook from private menus while o
     await expect(firstCourse).toBeVisible();
     await expect(secondCourse).toHaveCount(1);
     await expect(firstCourse).toHaveCount(1);
-    expect(await secondCourse.evaluate((entry) => Array.from(entry.parentElement?.children ?? []).indexOf(entry))).toBe(0);
-    expect(await firstCourse.evaluate((entry) => Array.from(entry.parentElement?.children ?? []).indexOf(entry))).toBe(1);
+    await expect.poll(() => secondCourse.evaluate((entry) => Array.from(entry.parentElement?.children ?? []).indexOf(entry))).toBe(0);
+    await expect.poll(() => firstCourse.evaluate((entry) => Array.from(entry.parentElement?.children ?? []).indexOf(entry))).toBe(1);
 
     await creator.page.getByRole("button", { name: "Edit menu" }).click();
     const editMenuForm = creator.page.getByRole("dialog").locator("form");

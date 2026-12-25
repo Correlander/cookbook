@@ -44,7 +44,7 @@ Most confusion about this app comes from these.
 
 ## What happens when you save a recipe
 
-1. The form turns what you typed into structured data. Each ingredient line is split at the `|` characters into name, quantity and notes.
+1. The form collects each ingredient as an amount, a name and a note. Pasting a list splits it into one row per line. The first time you add your own recipe, it also offers to show your name to other signed-in people.
 2. The page sends it to the Go program, which checks that you are signed in and that the request came from this site.
 3. The program checks the content (has a title, isn't enormous) and checks that you may edit this recipe.
 4. It checks the **version number**. If someone else saved since you opened the form, your save is refused, so you can't silently overwrite their work.

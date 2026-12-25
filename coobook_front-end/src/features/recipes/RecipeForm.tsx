@@ -27,6 +27,34 @@ import { createIngredientRow, ingredientRowsToPayload } from "./ingredients.ts";
 /** One choice in the form; the API stores it as visibility plus publication state. */
 type Audience = Recipe["visibility"] | "public_unpublished";
 
+const maxPhotoBytes = 5 * 1024 * 1024;
+
+const photoProblems: Record<string, string> = {
+  invalid_image: "This photo is damaged or larger than 5 MiB.",
+  unsupported_image_type: "This photo isn’t a JPEG, PNG or WebP.",
+  invalid_image_dimensions: "This photo has too many pixels. Try a smaller copy.",
+  media_unavailable: "This Cookbook can’t store photos right now.",
+};
+
+async function uploadPhoto(
+  recipeID: string,
+  file: File,
+): Promise<{ image: string; version: number }> {
+  const formData = new FormData();
+  formData.append("image", file);
+  const response = await fetch(`/api/recipes/${recipeID}/image`, {
+    method: "PUT",
+    body: formData,
+  });
+  if (!response.ok) {
+    const failure = (await response.json().catch(() => null)) as {
+      error?: string;
+    } | null;
+    throw new Error(failure?.error);
+  }
+  return (await response.json()) as { image: string; version: number };
+}
+
 const StepListEditor = lazy(() => import("../../StepListEditor.tsx"));
 
 interface RecipeFormProps {
@@ -62,20 +90,32 @@ function RecipeForm({
 
 function RecipeFormInstance({
   user,
-  recipe,
+  recipe: initialRecipe,
   onClose,
   onCreated,
   onUpdated,
 }: RecipeFormProps) {
   const dialogRef = useRef(null);
   const hasUnsavedChanges = useRef(false);
+  // Set when the recipe saved but its photo didn't, so trying again edits that
+  // recipe instead of adding a second one.
+  const [savedRecipe, setSavedRecipe] = useState<Recipe | null>(null);
+  const recipe = savedRecipe ?? initialRecipe;
+  function finish(saved: Recipe) {
+    if (initialRecipe) onUpdated(saved);
+    else onCreated(saved);
+  }
   function closeForm() {
     if (
       hasUnsavedChanges.current &&
-      !window.confirm("Close without saving this recipe? Your changes will be lost.")
+      !window.confirm(savedRecipe
+          ? "Close without saving your latest changes?"
+          : "Close without saving this recipe? Your changes will be lost.",
+      )
     )
       return;
-    onClose();
+    if (savedRecipe) finish(savedRecipe);
+    else onClose();
   }
   useModalFocus(dialogRef, closeForm);
   const [title, setTitle] = useState(recipe?.title || ""),
@@ -106,6 +146,7 @@ function RecipeFormInstance({
       recipe?.edit_policy === "cookbook_editors",
     ),
     [imageFile, setImageFile] = useState<File | null>(null),
+    [photoTooLarge, setPhotoTooLarge] = useState(false),
     [error, setError] = useState(""),
     [publisherProfileRequired, setPublisherProfileRequired] = useState(false),
     [saving, setSaving] = useState(false);
@@ -323,22 +364,21 @@ function RecipeFormInstance({
       let saved = (await response.json()) as Recipe;
       if (generation !== operationGeneration.current) return;
       if (imageFile) {
-        const formData = new FormData();
-        formData.append("image", imageFile);
-        const imageResponse = await fetch(`/api/recipes/${saved.id}/image`, {
-          method: "PUT",
-          body: formData,
-        });
-        if (generation !== operationGeneration.current) return;
-        if (!imageResponse.ok) {
-          if (!recipe && generation === operationGeneration.current)
-            onCreated(saved);
-          throw new Error("Recipe saved, but its image could not be uploaded.");
-        }
-        const imageResult = (await imageResponse.json()) as {
-          image: string;
-          version: number;
-        };
+        const uploadedTo = saved;
+        const imageResult = await uploadPhoto(saved.id, imageFile).catch(
+          (cause: unknown) => {
+            if (generation === operationGeneration.current) {
+              setSavedRecipe(uploadedTo);
+              setAudience(uploadedTo.visibility);
+              setPublicAccessConfirmed(false);
+              hasUnsavedChanges.current = false;
+            }
+            const problem = photoProblems[errorMessage(cause, "")];
+            throw new Error(
+              `Your recipe is saved, but the photo couldn’t be added. ${problem ? `${problem} ` : ""}Try again, choose another photo, or close this form to keep the recipe as it is.`,
+            );
+          },
+        );
         if (generation !== operationGeneration.current) return;
         saved = {
           ...saved,
@@ -347,8 +387,7 @@ function RecipeFormInstance({
         };
       }
       if (generation !== operationGeneration.current) return;
-      if (recipe) onUpdated(saved);
-      else onCreated(saved);
+      finish(saved);
     } catch (err: unknown) {
       if (generation === operationGeneration.current)
         setError(errorMessage(err, "Could not save this recipe."));
@@ -445,11 +484,21 @@ function RecipeFormInstance({
                 id="recipe-image"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                onChange={(event) =>
-                  setImageFile(event.target.files?.[0] || null)
-                }
+                onChange={(event) => {
+                  const file = event.target.files?.[0] ?? null;
+                  const tooLarge = Boolean(file && file.size > maxPhotoBytes);
+                  setPhotoTooLarge(tooLarge);
+                  setImageFile(tooLarge ? null : file);
+                  if (tooLarge) event.target.value = "";
+                }}
               />
-              <p className="field-hint">JPEG, PNG or WebP, up to 5 MiB.</p>
+              {photoTooLarge ? (
+                <p className="form-message" role="alert">
+                  That photo is larger than 5 MiB. Choose a smaller one.
+                </p>
+              ) : (
+                <p className="field-hint">JPEG, PNG or WebP, up to 5 MiB.</p>
+              )}
             </>
           ) : (
             <p className="dialog-note">

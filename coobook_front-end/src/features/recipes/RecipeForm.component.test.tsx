@@ -640,3 +640,102 @@ it("asks before closing a form with unsaved changes", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+it("keeps a new recipe open when its photo fails, then retries on the same recipe", async () => {
+  const requests: string[] = [];
+  let retryPayload: Record<string, unknown> | undefined;
+  let photoAttempts = 0;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === "/api/account/creator-profile")
+        return Promise.resolve(response({ profile: { ...profile, public_name: "Cook" } }));
+      if (url === "/api/cookbooks") return Promise.resolve(response([]));
+      if (url.startsWith("/api/recipes")) requests.push(`${init?.method} ${url}`);
+      if (url === "/api/recipes") return Promise.resolve(response(recipe, 201));
+      if (url === "/api/recipes/r1") {
+        retryPayload = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return Promise.resolve(response({ ...recipe, version: 2 }));
+      }
+      if (url === "/api/recipes/r1/image") {
+        photoAttempts += 1;
+        return photoAttempts === 1
+          ? Promise.resolve(response({ error: "unsupported_image_type" }, 400))
+          : Promise.resolve(response({ image: "/api/recipes/r1/image", version: 3 }));
+      }
+      return Promise.resolve(response({}, 404));
+    }),
+  );
+  const onCreated = vi.fn();
+  const onUpdated = vi.fn();
+  render(
+    <RecipeForm user={user} recipe={null} onClose={vi.fn()} onCreated={onCreated} onUpdated={onUpdated} />,
+  );
+  await screen.findByRole("combobox", { name: "Whose recipe is it?" });
+  await completeRequiredFields();
+  fireEvent.change(screen.getByLabelText(/^Photo/), {
+    target: { files: [new File(["x"], "soup.png", { type: "image/png" })] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save recipe" }));
+
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain("Your recipe is saved, but the photo couldn’t be added.");
+  expect(alert.textContent).toContain("isn’t a JPEG, PNG or WebP");
+  expect(onCreated).not.toHaveBeenCalled();
+
+  fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
+  await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(1));
+  expect(onCreated.mock.calls[0][0]).toMatchObject({ id: "r1", version: 3 });
+  expect(onUpdated).not.toHaveBeenCalled();
+  expect(retryPayload).toMatchObject({ version: 1 });
+  expect(retryPayload).not.toHaveProperty("creator_attribution");
+  expect(requests).toEqual([
+    "POST /api/recipes",
+    "PUT /api/recipes/r1/image",
+    "PUT /api/recipes/r1",
+    "PUT /api/recipes/r1/image",
+  ]);
+});
+
+it("keeps the saved edit when the photo can't be sent and the form is closed", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/cookbooks") return Promise.resolve(response([]));
+      if (url === "/api/recipes/r1")
+        return Promise.resolve(response({ ...recipe, title: "Better soup", version: 2 }));
+      if (url === "/api/recipes/r1/image")
+        return Promise.reject(new TypeError("Failed to fetch"));
+      return Promise.resolve(response({}, 404));
+    }),
+  );
+  const onClose = vi.fn();
+  const onUpdated = vi.fn();
+  render(
+    <RecipeForm user={user} recipe={recipe} onClose={onClose} onCreated={vi.fn()} onUpdated={onUpdated} />,
+  );
+  await screen.findByLabelText("Step 1");
+  fireEvent.change(screen.getByLabelText(/^Photo/), {
+    target: { files: [new File(["x"], "soup.png", { type: "image/png" })] },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Your recipe is saved");
+
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(onUpdated).toHaveBeenCalledWith(
+    expect.objectContaining({ title: "Better soup", version: 2 }),
+  );
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+it("says straight away that a photo is too large", async () => {
+  mount(vi.fn(() => Promise.resolve(response([]))), recipe);
+  const file = new File(["x"], "huge.jpg", { type: "image/jpeg" });
+  Object.defineProperty(file, "size", { value: 5 * 1024 * 1024 + 1 });
+  fireEvent.change(await screen.findByLabelText(/^Photo/), {
+    target: { files: [file] },
+  });
+  expect(screen.getByRole("alert").textContent).toContain("larger than 5 MiB");
+});

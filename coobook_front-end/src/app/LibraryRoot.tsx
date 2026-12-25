@@ -279,7 +279,7 @@ function LibraryPageView() {
                   <ViewSwitcher label="Library type" value={type === "menus" && !menuApiEnabled ? "recipes" : type} options={libraryTypeOptions.filter((option) => option.value !== "courses" || showCourses).filter((option) => option.value !== "menus" || menuApiEnabled)} onChange={selectType} />
                   {type !== "courses" && <a className="text-link" href={`/create?type=${type}`}>Create {type === "recipes" ? "recipe" : type === "menus" ? "menu" : "cookbook"}</a>}
                 </div>
-                {type === "recipes" && <div className="library-search"><label htmlFor="library-recipe-search">Search your recipes</label><input id="library-recipe-search" type="search" value={query} onChange={(event) => updateQuery(event.currentTarget.value)} placeholder="Title, description, or tag" autoComplete="off" /></div>}
+                {type === "recipes" && <div className="library-search"><label htmlFor="library-recipe-search">Search your recipes</label><input id="library-recipe-search" type="search" value={query} onChange={(event) => updateQuery(event.currentTarget.value)} placeholder="Recipe name, ingredient or tag" autoComplete="off" /></div>}
                 {notice?.actorID === state.currentUser.id && <Toast actorID={state.currentUser.id} message={notice.message} revision={noticeRevision.current} onDismiss={() => setNotice(null)} />}
                 {mutationError && <p role="alert" className="form-message">{mutationError}</p>}
                 {loading && !activePage && <p role="status">Loading your {type} Library{activeQuery ? ` for “${activeQuery}”` : ""}…</p>}

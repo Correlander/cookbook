@@ -57,7 +57,7 @@ func libraryRecipeEntriesQuery(actorID, instanceID, query string, includeProject
 			(SELECT b.id FROM recipe_bookmarks b WHERE b.user_id=? AND b.target_kind='local' AND b.local_instance_id=? AND b.local_recipe_id=r.id) AS bookmark_id
 		FROM recipes r JOIN instance_settings s ON s.id=1
 		WHERE r.deleted_at IS NULL AND (r.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m JOIN cookbook_recipes cr ON cr.cookbook_id=m.cookbook_id WHERE cr.recipe_id=r.id AND m.user_id=?) OR EXISTS(SELECT 1 FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id WHERE cr.recipe_id=r.id AND c.owner_id=?) OR EXISTS(SELECT 1 FROM recipe_bookmarks b WHERE b.user_id=? AND b.target_kind='local' AND b.local_instance_id=? AND b.local_recipe_id=r.id)) AND ` + recipeActorReadPredicate + `
-			AND (?='' OR instr(lower(r.title||' '||r.description||' '||r.tags_json),lower(?))>0)
+			AND ` + recipeSearchPredicate + `
 	)`
 	args := []any{actorID, actorID, actorID, actorID, actorID, instanceID, actorID, actorID, actorID, actorID, instanceID, actorID, actorID, query, query}
 	if includeProjectedRemote {

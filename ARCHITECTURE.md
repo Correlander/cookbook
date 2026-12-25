@@ -1,5 +1,7 @@
 # Cookbook architecture
 
+New here? Start with [How Cookbook works](docs/how-it-works.md), a plain-language guide. This document is the detailed engineering reference.
+
 This document separates shipped behavior from the approved target direction. Planned capabilities are not claims of shipped behavior. See the [roadmap](docs/roadmap.md) and [recipe publication guide](docs/recipe-publication.md).
 
 ## Current implementation

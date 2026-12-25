@@ -51,7 +51,7 @@ Most confusion about this app comes from these.
 5. It then writes everything as **one all-or-nothing step**, called a transaction: the recipe, a full copy for the version history, which cookbooks it belongs to, and any message queued for other servers. If one part fails, none of it is saved.
 6. The page shows the saved recipe that the program sends back.
 
-A photo is uploaded separately, after the recipe is saved. That is why a new recipe with a photo starts at version 2, and why a photo can fail while the recipe is safe.
+A photo is uploaded separately, after the recipe is saved. That is why a new recipe with a photo starts at version 2, and why a photo can fail while the recipe is safe. When that happens the form stays open and says so, and trying again adds the photo to the same recipe.
 
 ## What happens when you share a recipe
 

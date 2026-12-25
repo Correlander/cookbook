@@ -49,7 +49,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
   const [entryDraft, setEntryDraft] = useState<EntryDraft>(EMPTY_DRAFT);
   const [addingRecipe, setAddingRecipe] = useState<MenuRecipeOption | null>(null);
   const [addDraft, setAddDraft] = useState<EntryDraft>(EMPTY_DRAFT);
-  const [planning, setPlanning] = useState(false);
+  const [planning, setPlanning] = useState<"cook" | "shop" | null>(null);
 
   useEffect(() => {
     const identity = identityKey;
@@ -68,7 +68,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     setEntryDraft(EMPTY_DRAFT);
     setAddingRecipe(null);
     setAddDraft(EMPTY_DRAFT);
-    setPlanning(false);
+    setPlanning(null);
     if (!actorID || !menuID) {
       setLoading(false);
       setError("Sign in to view this private menu.");
@@ -269,8 +269,11 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
       {hasConflict && <button className="button" type="button" onClick={() => void reload()} disabled={pending}>Reload latest menu</button>}
       {notice && <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{notice}</p>}
       {menu.entries.some((entry) => entry.available) && (planning
-        ? <MealPlan key={identityKey} actorID={actorID} menuID={menu.id} title={menu.title} entries={menu.entries} />
-        : <button className="button button--green" type="button" onClick={() => setPlanning(true)}>Cook this meal</button>)}
+        ? <MealPlan key={identityKey} actorID={actorID} menuID={menu.id} title={menu.title} entries={menu.entries} startShopping={planning === "shop"} />
+        : <div className="course-actions">
+            <button className="button button--green" type="button" onClick={() => setPlanning("cook")}>Cook this meal</button>
+            <button className="button button--light" type="button" onClick={() => setPlanning("shop")}>Shopping list</button>
+          </div>)}
       <section aria-labelledby="menu-entries-heading">
         <h2 id="menu-entries-heading">Recipes</h2>
         {menu.entries.length === 0 && <p>This menu has no recipes yet.</p>}

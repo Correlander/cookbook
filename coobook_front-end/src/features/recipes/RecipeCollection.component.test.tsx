@@ -14,6 +14,7 @@ import type { RecipeFeed } from "./useRecipeFeed.ts";
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -386,29 +387,29 @@ describe("RecipeCollection", () => {
     await waitFor(() => expect(status.textContent).toBe("1 recipe loaded."));
     const search = screen.getByRole("textbox", { name: "Search recipes" });
 
+    // Fake the clock from here, so a slow machine can't change what is announced when.
+    vi.useFakeTimers();
+    const passTime = (milliseconds: number) =>
+      act(() => vi.advanceTimersByTimeAsync(milliseconds));
     fireEvent.change(search, { target: { value: "o" } });
     fireEvent.change(search, { target: { value: "ol" } });
     fireEvent.change(search, { target: { value: "old" } });
-    await waitFor(() =>
-      expect(requests).toContain("/api/public/recipes?limit=24&offset=0&q=old"),
-    );
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await passTime(450);
+    expect(requests).toContain("/api/public/recipes?limit=24&offset=0&q=old");
     expect(status.textContent).toBe("1 recipe loaded.");
 
     fireEvent.change(search, { target: { value: "new" } });
-    await screen.findByRole("button", { name: "New recipe" });
-    await new Promise((resolve) => setTimeout(resolve, 200));
+    await passTime(399);
+    expect(screen.getByRole("button", { name: "New recipe" })).toBeTruthy();
     expect(status.textContent).toBe("1 recipe loaded.");
-    await waitFor(() =>
-      expect(status.textContent).toBe("1 recipe found for new."),
-    );
+    await passTime(600);
+    expect(status.textContent).toBe("1 recipe found for new.");
     expect(status.textContent).not.toContain("old");
 
     await act(async () => {
       oldQuery.resolve(jsonResponse([{ id: 3, title: "Old recipe" }]));
-      await new Promise((resolve) => setTimeout(resolve, 0));
     });
-    await new Promise((resolve) => setTimeout(resolve, 450));
+    await passTime(1000);
     expect(status.textContent).toBe("1 recipe found for new.");
     expect(screen.queryByRole("button", { name: "Old recipe" })).toBeNull();
   });

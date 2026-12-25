@@ -106,7 +106,7 @@ export default function CourseDetail({
         <span className="eyebrow">{course.visibility} course · Owner: {course.owner_name}</span>
         <Heading id="course-title-heading">{course.title}</Heading>
         {course.description && <p>{course.description}</p>}
-        {course.creator_name && <p>Unverified creator name: {course.creator_name}</p>}
+        {course.creator_name && <p>By {course.creator_name} (unverified)</p>}
         <CreatorCredits attributions={course.creator_attributions} resourceKind="course" currentUserID={currentUserID} />
         {currentUserID && <CourseBookmarkAction courseID={course.id} title={course.title} currentUserID={currentUserID} />}
         <a className="text-link" href={`/course?id=${encodeURIComponent(course.id)}`}>Open course page</a>

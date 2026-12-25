@@ -33,33 +33,37 @@ function installFetch(...responses: Response[]) {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-it("requires an explicit creator choice before creating and sends the selected unknown choice", async () => {
+it("credits the cook unless they say otherwise", async () => {
   const saved = vi.fn();
   const fetchMock = installFetch(jsonResponse(menu(1), 201));
   render(<MenuForm menu={null} onClose={vi.fn()} onSaved={saved} />);
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "  Simple meals  " } });
   fireEvent.change(screen.getByLabelText("Note"), { target: { value: "Prep ahead" } });
   fireEvent.click(screen.getByRole("button", { name: "Create menu" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Choose who created this menu before saving.");
-  expect(fetchMock).not.toHaveBeenCalled();
-
-  fireEvent.change(screen.getByRole("combobox", { name: "Creator credit" }), { target: { value: "unknown" } });
-  fireEvent.click(screen.getByRole("button", { name: "Create menu" }));
   await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ version: 1 })));
   expect(fetchMock).toHaveBeenCalledWith("/api/menus", expect.objectContaining({ method: "POST" }));
   expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({
     title: "Simple meals",
     note: "Prep ahead",
-    creator_attribution: { kind: "unknown" },
+    creator_attribution: { kind: "local_profile" },
   });
+
+  cleanup();
+  const unknownFetch = installFetch(jsonResponse(menu(1), 201));
+  render(<MenuForm menu={null} onClose={vi.fn()} onSaved={vi.fn()} />);
+  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Simple meals" } });
+  fireEvent.change(screen.getByLabelText("Whose menu is it?"), { target: { value: "unknown" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create menu" }));
+  await waitFor(() => expect(unknownFetch).toHaveBeenCalledOnce());
+  expect(JSON.parse(String(unknownFetch.mock.calls[0]?.[1]?.body))).toMatchObject({ creator_attribution: { kind: "unknown" } });
 });
 
 it("sends an explicit unverified name claim and validates the backend character and byte limits", async () => {
   const fetchMock = installFetch(jsonResponse(menu(1), 201));
   render(<MenuForm menu={null} onClose={vi.fn()} onSaved={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "A" } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Creator credit" }), { target: { value: "name_claim" } });
-  fireEvent.change(screen.getByLabelText("Creator name (unverified)"), { target: { value: "  A cook  " } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Whose menu is it?" }), { target: { value: "name_claim" } });
+  fireEvent.change(screen.getByLabelText("Their name"), { target: { value: "  A cook  " } });
   fireEvent.click(screen.getByRole("button", { name: "Create menu" }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalledOnce());
   expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
@@ -70,7 +74,7 @@ it("sends an explicit unverified name claim and validates the backend character 
   const invalidFetch = installFetch(jsonResponse(menu(1), 201));
   render(<MenuForm menu={null} onClose={vi.fn()} onSaved={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "x".repeat(161) } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Creator credit" }), { target: { value: "local_profile" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Whose menu is it?" }), { target: { value: "local_profile" } });
   fireEvent.click(screen.getByRole("button", { name: "Create menu" }));
   expect((await screen.findByRole("alert")).textContent).toContain("up to 160 characters");
   expect(invalidFetch).not.toHaveBeenCalled();
@@ -79,8 +83,8 @@ it("sends an explicit unverified name claim and validates the backend character 
   const invalidNameFetch = installFetch(jsonResponse(menu(1), 201));
   render(<MenuForm menu={null} onClose={vi.fn()} onSaved={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "A" } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Creator credit" }), { target: { value: "name_claim" } });
-  fireEvent.change(screen.getByLabelText("Creator name (unverified)"), { target: { value: "x".repeat(81) } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Whose menu is it?" }), { target: { value: "name_claim" } });
+  fireEvent.change(screen.getByLabelText("Their name"), { target: { value: "x".repeat(81) } });
   fireEvent.click(screen.getByRole("button", { name: "Create menu" }));
   expect((await screen.findByRole("alert")).textContent).toContain("up to 80 characters");
   expect(invalidNameFetch).not.toHaveBeenCalled();
@@ -90,7 +94,7 @@ it("edits metadata with the current version and never submits creator fields", a
   const fetchMock = installFetch(jsonResponse(menu(3)));
   const saved = vi.fn();
   render(<MenuForm menu={menu()} onClose={vi.fn()} onSaved={saved} />);
-  expect(screen.queryByRole("combobox", { name: "Creator credit" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Whose menu is it?" })).toBeNull();
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Updated meals" } });
   fireEvent.click(screen.getByRole("button", { name: "Save menu" }));
   await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ version: 3 })));

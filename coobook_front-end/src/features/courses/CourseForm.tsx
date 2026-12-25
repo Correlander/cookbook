@@ -26,19 +26,15 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
   const { state: configState } = usePublicAuthConfig();
   const attributionEnabled = !course && configState.status === "ready" && configState.config.course_creator_attribution === true;
   const configChecking = !course && configState.status === "loading";
-  const [creatorChoice, setCreatorChoice] = useState<CourseCreatorAttribution["kind"] | "">("");
+  const [creatorChoice, setCreatorChoice] = useState<CourseCreatorAttribution["kind"]>("local_profile");
   const [creatorName, setCreatorName] = useState("");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!course && attributionEnabled && !creatorChoice) {
-      setError("Choose who created this course before saving.");
-      return;
-    }
     const trimmedCreatorName = creatorName.trim();
     if (attributionEnabled && creatorChoice === "name_claim" &&
         (Array.from(trimmedCreatorName).length < 1 || Array.from(trimmedCreatorName).length > 80 || new TextEncoder().encode(trimmedCreatorName).length > 320)) {
-      setError("Enter a creator name of up to 80 characters.");
+      setError("Enter their name, up to 80 characters.");
       return;
     }
     setSaving(true);
@@ -54,7 +50,7 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
             title,
             description,
             visibility,
-            ...(!course && attributionEnabled && creatorChoice
+            ...(!course && attributionEnabled
               ? { creator_attribution: creatorChoice === "name_claim" ? { kind: "name_claim", name: trimmedCreatorName } : { kind: creatorChoice } }
               : {}),
           }),
@@ -137,7 +133,7 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
             Public courses can be read anonymously only when public browsing is
             enabled for this instance.
           </p>
-          {attributionEnabled && <fieldset className="form-choice-group">
+          {attributionEnabled && (
             <CreatorAttributionFields
               resourceKind="course"
               choice={creatorChoice}
@@ -145,8 +141,8 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
               onChoiceChange={(choice) => { setCreatorChoice(choice); setError(""); }}
               onNameChange={setCreatorName}
             />
-          </fieldset>}
-          {configChecking && <p role="status">Checking creator-credit support…</p>}
+          )}
+          {configChecking && <p role="status">Checking this Cookbook’s settings…</p>}
           <button
             className="button button--green"
             type="submit"

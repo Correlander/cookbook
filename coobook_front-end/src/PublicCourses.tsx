@@ -47,7 +47,7 @@ export default function PublicCourses() {
             <h3><a href={`/course?id=${encodeURIComponent(course.id)}`}>{course.title}</a></h3>
             {course.description && <p>{course.description}</p>}
             <p className="course-owner">Owner: {course.owner_name}</p>
-            {course.creator_name && <p>Unverified creator name: {course.creator_name}</p>}
+            {course.creator_name && <p>By {course.creator_name} (unverified)</p>}
             <CreatorCredits attributions={course.creator_attributions} resourceKind="course" currentUserID={currentUser?.id ?? null} />
             <button
               className="text-link"

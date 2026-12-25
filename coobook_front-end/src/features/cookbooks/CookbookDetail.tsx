@@ -226,7 +226,7 @@ export default function CookbookDetail({
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search this cookbook…"
+            placeholder="Recipe name or ingredient"
           />
         </label>
         <label>

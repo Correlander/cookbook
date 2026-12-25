@@ -260,6 +260,21 @@ test("owners can publish and withdraw a public recipe without losing owner acces
       expect(anonymousPolicyRequests).toEqual([]);
     });
 
+    await test.step("Give other recipe apps the published recipe from its link", async () => {
+      await anonPage.goto(`/recipe?id=${recipeId}`);
+      await expect(anonPage.getByRole("heading", { name: title, exact: true })).toBeVisible();
+      // An app reads the page as it is sent, without running its scripts.
+      const sent = await (await anonPage.request.get(`/recipe?id=${recipeId}`)).text();
+      const data = /<script type="application\/ld\+json">(.*?)<\/script>/.exec(sent)?.[1];
+      expect(JSON.parse(data ?? "null")).toMatchObject({
+        "@type": "Recipe",
+        name: title,
+        url: `${baseURL}/recipe?id=${recipeId}`,
+        recipeIngredient: ["Synthetic tomatoes"],
+        recipeInstructions: [{ "@type": "HowToStep", text: "Slice the tomatoes." }],
+      });
+    });
+
     await test.step("Withdraw and preserve owner access", async () => {
       await page.getByLabel("Public browsing status").selectOption("withdrawn");
       await page
@@ -282,6 +297,9 @@ test("owners can publish and withdraw a public recipe without losing owner acces
         (await anonPage.request.get("/api/public/recipes?limit=24&offset=0")).status(),
       ).toBe(200);
       expect((await page.request.get(`/api/recipes/${recipeId}`)).status()).toBe(200);
+      const ownersPage = await page.request.get(`/recipe?id=${recipeId}`);
+      expect(ownersPage.status()).toBe(200);
+      expect(await ownersPage.text()).not.toContain("ld+json");
     });
   } catch (error) {
     primaryFailure = error;

@@ -15,4 +15,6 @@ html_handling = "none"
 
 This directory is a template/documentation only. Configure `GO_API_ORIGIN_HOST` as an HTTPS origin hostname reachable through a same-zone DNS name or same-zone CNAME alias. Configure no secrets in the static build. Do not deploy until the owner has reviewed domain, origin, access, and cost implications. This repository contains no account identifiers, credentials, DNS configuration, or production endpoint.
 
+The Worker template does not put schema.org data in public recipe pages, as the Caddy host does. Recipe links still open, but other recipe apps can't import from them.
+
 Cloudflare configuration and proxy resources are optional and are not created by the local Compose setup. The local integration proof uses the Caddy static host and Go API on one origin.

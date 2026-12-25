@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -41,16 +42,7 @@ func (h publicRecipeDetailHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		writePublicRecipeDetailError(w, r, http.StatusNotFound, "not_found")
 		return
 	}
-	tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		writePublicRecipeDetailError(w, r, http.StatusInternalServerError, "storage_error")
-		return
-	}
-	defer tx.Rollback()
-
-	// Empty account identity deliberately makes the shared query enforce the
-	// anonymous public policy, even when the request carries a valid cookie.
-	item, err := readRecipeDetail(r.Context(), tx, ContentActor{}, recipeID)
+	view, err := readPublicRecipe(r.Context(), h.db, recipeID)
 	if errors.Is(err, errRecipeDetailNotFound) || errors.Is(err, errRecipeDetailDenied) {
 		writePublicRecipeDetailError(w, r, http.StatusNotFound, "not_found")
 		return
@@ -59,23 +51,35 @@ func (h publicRecipeDetailHandler) ServeHTTP(w http.ResponseWriter, r *http.Requ
 		writePublicRecipeDetailError(w, r, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	if err := tx.Commit(); err != nil {
-		writePublicRecipeDetailError(w, r, http.StatusInternalServerError, "storage_error")
-		return
-	}
-	view := publicRecipeDetail{
-		ID: item.ID, CreatorName: item.CreatorName, Title: item.Title,
-		Description: item.Description, Ingredients: item.Ingredients, Steps: item.Steps,
-		Servings: item.Servings, PrepTime: item.PrepTime, CookTime: item.CookTime,
-		Tags: item.Tags, Version: item.Version, CreatedAt: item.CreatedAt,
-		UpdatedAt: item.UpdatedAt, Image: item.Image,
-	}
 	if r.Method == http.MethodHead {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
 		return
 	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+// readPublicRecipe reads a recipe as a signed-out visitor would, whoever asks.
+func readPublicRecipe(ctx context.Context, db *sql.DB, recipeID string) (publicRecipeDetail, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return publicRecipeDetail{}, err
+	}
+	defer tx.Rollback()
+
+	// Empty account identity deliberately makes the shared query enforce the
+	// anonymous public policy, even when the request carries a valid cookie.
+	item, err := readRecipeDetail(ctx, tx, ContentActor{}, recipeID)
+	if err != nil {
+		return publicRecipeDetail{}, err
+	}
+	return publicRecipeDetail{
+		ID: item.ID, CreatorName: item.CreatorName, Title: item.Title,
+		Description: item.Description, Ingredients: item.Ingredients, Steps: item.Steps,
+		Servings: item.Servings, PrepTime: item.PrepTime, CookTime: item.CookTime,
+		Tags: item.Tags, Version: item.Version, CreatedAt: item.CreatedAt,
+		UpdatedAt: item.UpdatedAt, Image: item.Image,
+	}, tx.Commit()
 }
 
 func validPublicRecipeDetailID(value string) bool {

@@ -17,6 +17,21 @@
 	}
 	@hashed path /_astro/*
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
+	# Put a public recipe's data in its page, where other recipe apps look for it.
+	# Caddy also runs what it includes as a template. The marker has a "<" in it
+	# because the API never sends one from recipe text (recipe_page_data.go).
+	@recipe path /recipe /recipe.html
+	templates @recipe {
+		between "<!--{" "}-->"
+	}
 	try_files {path} {path}.html
 	file_server
+
+	# If the API is down, still serve the page, which explains what is wrong.
+	handle_errors {
+		rewrite @recipe /recipe.html
+		file_server @recipe {
+			status 200
+		}
+	}
 }

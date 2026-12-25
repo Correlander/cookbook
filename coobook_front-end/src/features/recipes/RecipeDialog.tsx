@@ -14,6 +14,7 @@ import useModalFocus from "../../useModalFocus.ts";
 import BookmarkAction from "../library/BookmarkAction.tsx";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
 import Icon from "./RecipeIcon.tsx";
+import ShareRecipe from "./ShareRecipe.tsx";
 import type { RemoteRecipe } from "./recipeUiTypes.ts";
 
 export type FrozenRemoteRecipe = Omit<RemoteRecipe, "sequence"> & { sequence?: number };
@@ -497,6 +498,7 @@ function RecipeDialog({
                 onBookmarkChange?.(nextBookmark, created, removed);
               }}
             />}
+            {!isRemote && !followedFrom && <ShareRecipe key={recipe.id} recipeID={recipe.id} />}
             {!isRemote && presentation === "dialog" && (
               <a
                 className="text-link"

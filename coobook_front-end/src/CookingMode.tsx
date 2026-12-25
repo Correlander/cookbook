@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CookingRecipe } from "./apiModels";
+import { stepTiming } from "./steps.ts";
 
 interface CookingModeProps {
   recipe: CookingRecipe;
@@ -108,6 +109,9 @@ export default function CookingMode({ recipe, onClose }: CookingModeProps) {
             <h3 id="step-heading" aria-live="polite" aria-atomic="true">
               {steps[step]?.text}
             </h3>
+            {steps[step] && stepTiming(steps[step]) && (
+              <p>{stepTiming(steps[step])}</p>
+            )}
             <nav className="cooking-controls" aria-label="Cooking steps">
               <button
                 type="button"

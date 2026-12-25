@@ -1,19 +1,21 @@
 import { useEffect, useState } from "react";
 import type { MenuEntry, MenuEntryView, RecipeIngredient, RecipeStep } from "../../apiModels";
 import { scaleQuantity } from "../../quantity.ts";
+import { formatMinutes } from "../../steps.ts";
 import { fetchRecipeDetail } from "../recipes/recipeDetailApi.ts";
 import type { RecipeDetailRead } from "../recipes/recipeDetailApi.ts";
 import MealCooking from "./MealCooking.tsx";
 import {
+  busyMoments,
   clockValue,
   formatClock,
-  formatMinutes,
   loadMealPlan,
   MAX_DISH_MINUTES,
   mealPlanKey,
   nextClockTime,
   planDishes,
   saveMealPlan,
+  stepMinutes,
 } from "./mealTiming.ts";
 import type { MealPlanState } from "./mealTiming.ts";
 
@@ -85,12 +87,14 @@ export default function MealPlan({ actorID, menuID, title, entries }: MealPlanPr
   const dishes = available.flatMap((entry) => {
     const recipe = recipes[entry.recipe.id];
     if (!recipe || recipe === "failed") return [];
-    const recipeMinutes = (recipe.prep_time_minutes || 0) + (recipe.cook_time_minutes || 0);
+    const timedSteps = stepMinutes(recipe.steps || []);
+    const recipeMinutes = timedSteps || (recipe.prep_time_minutes || 0) + (recipe.cook_time_minutes || 0);
     const factor = plan.people && recipe.servings > 0 ? plan.people / recipe.servings : 1;
     return [{
       id: entry.id,
       name: entry.label || recipe.title,
       recipe,
+      stepsTimed: timedSteps > 0,
       needsMinutes: recipeMinutes === 0,
       minutes: recipeMinutes || plan.minutes[entry.id] || 0,
       ingredients: (recipe.ingredients || []).map((item) => ({ ...item, quantity: scaleQuantity(item.quantity ?? "", factor) })),
@@ -105,6 +109,8 @@ export default function MealPlan({ actorID, menuID, title, entries }: MealPlanPr
     ...dishes.find((dish) => dish.id === id)!,
     startAt: plan.serveAt === null ? null : startAt,
   }));
+  const busy = busyMoments(planned.flatMap(({ name, startAt, steps, stepsTimed }) => startAt !== null && stepsTimed ? [{ name, startAt, steps }] : []));
+  const unchecked = dishes.filter((dish) => !dish.stepsTimed);
   const untimed = dishes.filter((dish) => dish.needsMinutes);
   const unscaled = dishes.filter((dish) => !dish.scaled);
   const longest = Math.max(0, ...dishes.map((dish) => dish.minutes));
@@ -181,6 +187,20 @@ export default function MealPlan({ actorID, menuID, title, entries }: MealPlanPr
             ))}
             {dishes.length > 0 && <li className="meal-plan__serve"><strong>{formatClock(plan.serveAt, now)}</strong><span>Eat</span></li>}
           </ol>
+          {busy.length > 0 && (
+            <div className="meal-plan__late">
+              <p>You’ll be needed in more than one place:</p>
+              <ul>
+                {busy.map((moment) => (
+                  <li key={moment.from}>{formatClock(moment.from, now)} to {formatClock(moment.to, now)}: {moment.dishes.join(" and ")}</li>
+                ))}
+              </ul>
+              <p>Get a helper, or start one of them early.</p>
+            </div>
+          )}
+          {dishes.length > 1 && unchecked.length > 0 && (
+            <p>To see when two dishes need you at once, add minutes to every step of {unchecked.map((dish) => dish.name).join(", ")}.</p>
+          )}
         </>
       )}
       {unscaled.length > 0 && (

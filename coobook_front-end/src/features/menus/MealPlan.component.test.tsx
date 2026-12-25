@@ -6,6 +6,8 @@ import MealPlan from "./MealPlan.tsx";
 const recipes: Record<string, unknown> = {
   chicken: { id: "chicken", title: "Roast chicken", servings: 4, prep_time_minutes: 20, cook_time_minutes: 90, ingredients: [{ name: "chicken thighs", quantity: "8" }], steps: [{ text: "Season it." }, { text: "Roast it." }] },
   salad: { id: "salad", title: "Salad", servings: 0, prep_time_minutes: 15, cook_time_minutes: 0, ingredients: [{ name: "lettuce", quantity: "1" }], steps: [{ text: "Toss it." }] },
+  greens: { id: "greens", title: "Greens", servings: 2, prep_time_minutes: 5, cook_time_minutes: 5, ingredients: [], steps: [{ text: "Trim.", minutes: 10 }, { text: "Fry.", minutes: 5 }] },
+  steak: { id: "steak", title: "Steak", servings: 2, prep_time_minutes: 0, cook_time_minutes: 0, ingredients: [], steps: [{ text: "Sear.", minutes: 8 }, { text: "Rest.", minutes: 7, hands_off: true }] },
   bread: { id: "bread", title: "Bread", servings: 0, prep_time_minutes: 0, cook_time_minutes: 0, ingredients: [], steps: [] },
 };
 
@@ -92,4 +94,13 @@ it("says which recipes are left out and retries a failed load", async () => {
   failing.clear();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});
+
+it("warns when two dishes need the cook at once, using step times", async () => {
+  plan([entry("greens", 0), entry("steak", 1), entry("salad", 2)]);
+  await screen.findByRole("button", { name: "Start cooking" });
+  fireEvent.change(screen.getByLabelText("Eat at"), { target: { value: "18:30" } });
+  expect(startList().slice(0, 2)).toEqual(["6:15 PMGreens15 min", "6:15 PMSteak15 min"]);
+  expect(screen.getByText(/ to .*: Greens and Steak$/).textContent?.replaceAll("\u202f", " ")).toBe("6:15 PM to 6:23 PM: Greens and Steak");
+  expect(screen.getByText("To see when two dishes need you at once, add minutes to every step of Salad.")).toBeTruthy();
 });

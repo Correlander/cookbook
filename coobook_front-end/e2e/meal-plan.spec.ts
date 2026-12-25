@@ -15,16 +15,18 @@ test("an owner plans a meal backwards from dinner and cooks every dish on one ph
   };
   const menu = await post("/api/menus", { title: "Sunday dinner", note: "" });
   let version = menu.version;
+  const recipeIDs: Record<string, string> = {};
   for (const dish of [
     { title: "Green salad", servings: 4, prep: 15, cook: 0, ingredients: [{ name: "lettuce", quantity: "1" }], steps: ["Wash and dry the leaves.", "Dress just before serving."] },
     { title: "Roast chicken", servings: 4, prep: 20, cook: 90, ingredients: [{ name: "chicken thighs", quantity: "8" }], steps: ["Heat the oven to 200°C and season the chicken.", "Roast until the juices run clear."] },
-    { title: "Crispy potatoes", servings: 4, prep: 15, cook: 45, ingredients: [{ name: "potatoes", quantity: "800 g" }], steps: ["Cut and oil the potatoes.", "Roast, turning once."] },
+    { title: "Crispy potatoes", servings: 4, prep: 15, cook: 45, ingredients: [{ name: "potatoes", quantity: "800 g" }], steps: ["Cut and oil the potatoes.", "Roast, turning once.", "Salt and plate."] },
   ]) {
     const recipe = await post("/api/recipes", {
       title: dish.title, description: "", servings: dish.servings, prep_time_minutes: dish.prep, cook_time_minutes: dish.cook,
       tags: [], visibility: "private", edit_policy: "owner_only", cookbook_ids: [], ingredients: dish.ingredients,
       steps: dish.steps.map((text) => ({ text })),
     });
+    recipeIDs[dish.title] = recipe.id;
     version = (await post(`/api/menus/${menu.id}/entries`, { recipe_id: recipe.id, label: "", note: "", serving_note: "", version })).version;
   }
 
@@ -35,6 +37,29 @@ test("an owner plans a meal backwards from dinner and cooks every dish on one ph
   await page.getByLabel("People").fill("6");
   const starts = page.getByRole("list", { name: "When to start each dish" }).getByRole("listitem");
   await expect(starts).toHaveText([/4:55\sPM\s*Roast chicken/, /5:45\sPM\s*Crispy potatoes/, /6:30\sPM\s*Green salad/, /6:45\sPM\s*Eat/]);
+
+  await expect(page.getByText(/add minutes to every step of Green salad, Roast chicken, Crispy potatoes/)).toBeVisible();
+
+  // Time every step of two dishes in the recipe form. The plan then sees them clash before dinner.
+  for (const [dish, steps] of [
+    ["Green salad", [[10, false], [5, false]]],
+    ["Crispy potatoes", [[15, false], [40, true], [5, false]]],
+  ] as const) {
+    await page.goto(`/recipe?id=${recipeIDs[dish]}`);
+    await page.getByRole("button", { name: "Edit recipe" }).click();
+    const form = page.getByRole("dialog", { name: "Edit recipe" });
+    for (const [index, [minutes, handsOff]] of steps.entries()) {
+      await form.getByLabel(`Minutes for step ${index + 1} (optional)`).fill(String(minutes));
+      if (handsOff) await form.getByLabel(`Hands-off: I can walk away during step ${index + 1}`).check();
+    }
+    await form.getByRole("button", { name: "Save changes" }).click();
+    await expect(form).toBeHidden();
+  }
+  await expect(page.getByText("(40 min, hands-off)")).toBeVisible();
+  await page.goto(`/menu?id=${menu.id}`);
+  await page.getByRole("button", { name: "Cook this meal" }).click();
+  await expect(page.getByText(/6:40\sPM to 6:45\sPM: Crispy potatoes and Green salad/)).toBeVisible();
+  await expect(page.getByText(/add minutes to every step of Roast chicken\./)).toBeVisible();
 
   await page.getByRole("button", { name: "Start cooking" }).click();
   const cooking = page.getByRole("dialog", { name: "Sunday dinner" });

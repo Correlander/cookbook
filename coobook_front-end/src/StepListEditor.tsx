@@ -10,16 +10,16 @@ export default function StepListEditor({
   steps,
   onChange,
 }: StepListEditorProps) {
-  function updateStep(id: string, text: string) {
+  function updateStep(id: string, update: Partial<Step>) {
     onChange((current) =>
-      current.map((step) => (step.id === id ? { ...step, text } : step)),
+      current.map((step) => (step.id === id ? { ...step, ...update } : step)),
     );
   }
 
   function removeStep(id: string) {
     onChange((current) =>
       current.length === 1
-        ? [{ ...current[0], text: "" }]
+        ? [createStep()]
         : current.filter((step) => step.id !== id),
     );
   }
@@ -33,10 +33,39 @@ export default function StepListEditor({
           <textarea
             id={`recipe-step-${step.id}`}
             value={step.text}
-            onChange={(event) => updateStep(step.id, event.target.value)}
+            onChange={(event) => updateStep(step.id, { text: event.target.value })}
             maxLength={5000}
             required
           />
+          <div className="step-editor__timing">
+            <label>
+              Minutes (optional)
+              <input
+                type="number"
+                min="1"
+                max="1440"
+                inputMode="numeric"
+                aria-label={`Minutes for step ${index + 1} (optional)`}
+                value={step.minutes || ""}
+                onChange={(event) =>
+                  updateStep(step.id, {
+                    minutes: Number(event.target.value) || undefined,
+                  })
+                }
+              />
+            </label>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                aria-label={`Hands-off: I can walk away during step ${index + 1}`}
+                checked={step.hands_off || false}
+                onChange={(event) =>
+                  updateStep(step.id, { hands_off: event.target.checked })
+                }
+              />
+              Hands-off: I can walk away
+            </label>
+          </div>
           <div
             className="step-editor__controls"
             aria-label={`Controls for step ${index + 1}`}

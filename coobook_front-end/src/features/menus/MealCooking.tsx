@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { createPortal } from "react-dom";
 import useModalFocus from "../../useModalFocus.ts";
+import { stepTiming } from "../../steps.ts";
 import type { MealDish } from "./MealPlan.tsx";
 import { formatClock } from "./mealTiming.ts";
 
@@ -66,6 +67,7 @@ function DishCard({ dish, now, step, onStep }: { dish: MealDish; now: number; st
       <h3 id={headingID}>{dish.name}</h3>
       {dish.note && <p>{dish.note}</p>}
       {step !== undefined && !ready && <p className="meal-dish__step">{dish.steps[step]!.text}</p>}
+      {step !== undefined && !ready && stepTiming(dish.steps[step]!) && <p>{stepTiming(dish.steps[step]!)}</p>}
       {ready && dish.servingNote && <p>{dish.servingNote}</p>}
       {dish.ingredients.length > 0 && !ready && (
         <details>

@@ -72,7 +72,7 @@ test("ordinary owners create, order, reopen, and cook from private menus while o
     menuTitle = `Dinner menu ${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const menuForm = creator.page.getByRole("dialog").locator("form");
     const menuNote = menuForm.getByLabel("Note", { exact: true });
-    const creatorCredit = creator.page.getByRole("combobox", { name: "Creator credit" });
+    const creatorCredit = creator.page.getByRole("combobox", { name: "Whose menu is it?" });
     await tabTo(creator.page, menuNote);
     await expect(menuNote).toBeVisible();
     await expect(menuNote).toBeInViewport();

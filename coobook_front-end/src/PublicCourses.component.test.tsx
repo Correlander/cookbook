@@ -12,7 +12,7 @@ it("shows an Owner label and an ordinary detail link while retaining modal actio
   expect(await screen.findByRole("link", { name: "Noodles" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Noodles" }).getAttribute("href")).toBe("/course?id=c-2");
   expect(screen.getByText("Owner: Custodian")).toBeTruthy();
-  expect(screen.getByText("Unverified creator name: Claimed chef")).toBeTruthy();
+  expect(screen.getByText("By Claimed chef (unverified)")).toBeTruthy();
   expect(screen.getByText("Unverified course creator claim: Imported teacher")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Open course" })).toBeTruthy();
 });

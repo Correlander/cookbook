@@ -17,14 +17,14 @@ interface MenuFormProps {
   onReloadLatest?: () => Promise<PrivateMenu>;
 }
 
-type CreatorChoice = MenuCreatorChoice["kind"] | "";
+type CreatorChoice = MenuCreatorChoice["kind"];
 
 export default function MenuForm({ menu, onClose, onSaved, onReloadLatest }: MenuFormProps) {
   const dialogRef = useRef<HTMLElement>(null);
   useModalFocus(dialogRef, onClose);
   const [title, setTitle] = useState(menu?.title ?? "");
   const [note, setNote] = useState(menu?.note ?? "");
-  const [creatorChoice, setCreatorChoice] = useState<CreatorChoice>("");
+  const [creatorChoice, setCreatorChoice] = useState<CreatorChoice>("local_profile");
   const [creatorName, setCreatorName] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -46,12 +46,8 @@ export default function MenuForm({ menu, onClose, onSaved, onReloadLatest }: Men
       setError("Keep the menu note to 4,000 characters or fewer.");
       return;
     }
-    if (!baseMenu && !creatorChoice) {
-      setError("Choose who created this menu before saving.");
-      return;
-    }
     if (!baseMenu && creatorChoice === "name_claim" && !isValidText(normalizedCreatorName, 80, 320, true)) {
-      setError("Enter an unverified creator name of up to 80 characters.");
+      setError("Enter their name, up to 80 characters.");
       return;
     }
 
@@ -135,7 +131,7 @@ export default function MenuForm({ menu, onClose, onSaved, onReloadLatest }: Men
             aria-describedby="menu-note-help"
           />
           <p id="menu-note-help" className="dialog-note">Optional; up to 4,000 characters.</p>
-          {!baseMenu && <fieldset className="form-choice-group">
+          {!baseMenu && (
             <CreatorAttributionFields
               resourceKind="menu"
               choice={creatorChoice}
@@ -143,8 +139,8 @@ export default function MenuForm({ menu, onClose, onSaved, onReloadLatest }: Men
               onChoiceChange={(choice) => { setCreatorChoice(choice); setError(""); }}
               onNameChange={(name) => { setCreatorName(name); setError(""); }}
             />
-          </fieldset>}
-          <p className="dialog-note">Menus are private. Creator credit is a separate choice and is never inferred from who saves the menu.</p>
+          )}
+          <p className="dialog-note">Only you can see your menus.</p>
           <button className="button button--green" type="submit" disabled={saving || reloading}>
             {saving ? "Saving…" : baseMenu ? "Save menu" : "Create menu"}
           </button>
@@ -168,6 +164,5 @@ function creatorAttribution(choice: CreatorChoice, name: string): MenuCreatorCho
     case "local_profile": return { kind: "local_profile" };
     case "name_claim": return { kind: "name_claim", name };
     case "unknown": return { kind: "unknown" };
-    default: throw new Error("Choose who created this menu before saving.");
   }
 }

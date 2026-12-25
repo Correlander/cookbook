@@ -26,7 +26,7 @@ it("server-renders the static Browse shell without browser globals", () => {
   try {
     const html = renderToString(<DiscoverRoot />);
   expect(html).toContain("Browse");
-    expect(html).toContain('aria-pressed="true"');
+    expect(html).toContain('aria-current="page"');
     expect(html).toContain("Checking your session");
     expect(fetchMock).not.toHaveBeenCalled();
   } finally {
@@ -51,11 +51,11 @@ it("reads, writes and restores the selected type through the route query", async
   expect(await screen.findByRole("heading", { name: "Cookbooks" })).toBeTruthy();
   expect(screen.getByText(/everything you can open on this Cookbook/i)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /create cookbook/i })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Recipes" }));
+  fireEvent.click(screen.getByRole("link", { name: "Recipes" }));
   await waitFor(() => expect(new URLSearchParams(window.location.search).get("type")).toBe("recipes"));
   window.history.replaceState({}, "", "/discover?type=courses");
   window.dispatchEvent(new PopStateEvent("popstate"));
-  await waitFor(() => expect(screen.getByRole("button", { name: "Courses" }).getAttribute("aria-pressed")).toBe("true"));
+  await waitFor(() => expect(screen.getByRole("link", { name: "Courses" }).getAttribute("aria-current")).toBe("page"));
   expect(screen.queryByRole("button", { name: /create/i })).toBeNull();
 });
 

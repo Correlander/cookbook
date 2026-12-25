@@ -99,9 +99,9 @@ test("course attribution capability controls create claims and keeps edits immut
     await actorPage.goto("/create");
     await actorPage.getByRole("button", { name: "Course", exact: true }).click();
     const dialog = actorPage.getByRole("dialog", { name: "Create a course" });
-    await expect(dialog.getByRole("combobox", { name: "Creator credit" })).toBeVisible();
+    await expect(dialog.getByRole("combobox", { name: "Whose course is it?" })).toBeVisible();
     await dialog.getByLabel("Title").fill(`Course UI ${suffix}`);
-    await dialog.getByLabel("Creator credit").selectOption("unknown");
+    await dialog.getByLabel("Whose course is it?").selectOption("unknown");
     const browserCreate = actorPage.waitForResponse((response) => response.url().endsWith("/api/courses") && response.request().method() === "POST");
     await dialog.getByRole("button", { name: "Save course" }).click();
     const browserResponse = await phase("ui/course-create-response", () => browserCreate);

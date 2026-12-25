@@ -23,7 +23,7 @@ it("renders course owner labels, canonical links, and removable redacted referen
   }} />);
   expect(screen.getByRole("link", { name: "Open Bread" }).getAttribute("href")).toBe("/course?id=course-1");
   expect(screen.getByText("Owner: Current Custodian")).toBeTruthy();
-  expect(screen.getByText("Unverified creator name: Claimed chef")).toBeTruthy();
+  expect(screen.getByText("By Claimed chef (unverified)")).toBeTruthy();
   expect(screen.getByText("Unverified course creator claim: Imported teacher")).toBeTruthy();
   expect(document.body.textContent).not.toContain("opaque-course");
   fireEvent.click(screen.getByRole("button", { name: "Remove unavailable course reference" }));

@@ -12,7 +12,7 @@ it("labels the owner and links the existing course card to its static page", asy
   expect(await screen.findByRole("link", { name: "Pasta" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Pasta" }).getAttribute("href")).toBe("/course?id=c-1");
   expect(screen.getByText("Owner: Custodian")).toBeTruthy();
-  expect(screen.getByText("Unverified creator name: Claimed chef")).toBeTruthy();
+  expect(screen.getByText("By Claimed chef (unverified)")).toBeTruthy();
   expect(screen.getByText("Unverified course creator claim: Imported teacher")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Open course" })).toBeTruthy();
 });

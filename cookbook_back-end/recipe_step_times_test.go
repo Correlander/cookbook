@@ -42,7 +42,7 @@ func TestRecipeStepTimesAreSavedExportedAndImported(t *testing.T) {
 	}
 
 	manifest, bundle := exportPortableBookmarkManifest(t, h, "owner")
-	if bundle.Format != portableFormatV11 || !reflect.DeepEqual(bundle.Recipes[0].Steps, want) {
+	if bundle.Format != portableFormat || !reflect.DeepEqual(bundle.Recipes[0].Steps, want) {
 		t.Fatalf("export format=%q steps=%+v", bundle.Format, bundle.Recipes[0].Steps)
 	}
 	archive, err := buildPortableExportArchive(manifest, "", nil, nil)
@@ -59,15 +59,6 @@ func TestRecipeStepTimesAreSavedExportedAndImported(t *testing.T) {
 	var steps []recipeStep
 	if err := json.Unmarshal([]byte(stepsJSON), &steps); err != nil || !reflect.DeepEqual(steps, want) {
 		t.Fatalf("imported steps=%s err=%v", stepsJSON, err)
-	}
-
-	bundle.Format = portableFormatV10
-	if err := validatePortableBundle(bundle); err == nil {
-		t.Fatal("a v10 archive carried step times")
-	}
-	bundle.Recipes[0].Steps = []recipeStep{{Text: "Season."}}
-	if err := validatePortableBundle(bundle); err != nil {
-		t.Fatalf("a v10 archive without step times was rejected: %v", err)
 	}
 }
 

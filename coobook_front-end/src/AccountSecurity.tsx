@@ -247,7 +247,7 @@ export default function AccountSecurity() {
       <div className="account-portability">
         <h3>Your content and saved references</h3>
         <p>
-          Exports include owned recipes, cookbooks, courses, and lesson text, plus saved reference identities. Backends that support menu portability also include your owned private menus. Recipe links are included only when their recipes are in the same export; other links are omitted and can be relinked after import. Imports create private copies and do not include revision history. Saved course references remain references and are not mapped to copied courses.
+          Exports include owned recipes, cookbooks, courses, lesson text, and menus, plus saved reference identities. Recipe links are included only when their recipes are in the same export; other links are omitted and can be relinked after import. Imports create private copies and do not include revision history. Saved course references remain references and are not mapped to copied courses.
         </p>
         <a className="button button--green" href="/api/export">
           Download export
@@ -257,7 +257,7 @@ export default function AccountSecurity() {
           show that error without substituting another copy.
         </p>
         <label htmlFor="cookbook-import">
-          Import a Cookbook export (ZIP or legacy JSON)
+          Import a Cookbook export (ZIP)
         </label>
         <div>
           <input
@@ -280,7 +280,7 @@ export default function AccountSecurity() {
         <input
           id="cookbook-import"
           type="file"
-          accept="application/zip,.zip,application/json,.json"
+          accept="application/zip,.zip"
           disabled={importBusy}
           onChange={async (event: React.ChangeEvent<HTMLInputElement>) => {
             const file = event.target.files?.[0];

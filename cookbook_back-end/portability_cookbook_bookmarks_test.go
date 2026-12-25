@@ -1,16 +1,14 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 )
 
-func TestPortableV5ExportImportPreservesCookbookReferenceIdentityOnly(t *testing.T) {
+func TestPortableExportImportPreservesCookbookReferenceIdentityOnly(t *testing.T) {
 	db := testDatabase(t)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES
 		('reader','reader@example.test','Reader','now'),
@@ -34,12 +32,12 @@ func TestPortableV5ExportImportPreservesCookbookReferenceIdentityOnly(t *testing
 	}
 	h := apiHandler{db: db}
 	manifest, bundle := exportPortableBookmarkManifest(t, h, "reader")
-	if bundle.Format != portableFormatV11 || len(bundle.Cookbooks) != 1 {
-		t.Fatalf("v5 export format/cookbooks=%q/%d", bundle.Format, len(bundle.Cookbooks))
+	if bundle.Format != portableFormat || len(bundle.Cookbooks) != 1 {
+		t.Fatalf("export format/cookbooks=%q/%d", bundle.Format, len(bundle.Cookbooks))
 	}
 	bookmarks, err := portableCookbookBookmarksFromBundle(bundle)
 	if err != nil || len(bookmarks) != 2 {
-		t.Fatalf("v5 cookbook bookmarks=%+v err=%v manifest=%s", bookmarks, err, manifest)
+		t.Fatalf("cookbook bookmarks=%+v err=%v manifest=%s", bookmarks, err, manifest)
 	}
 	byID := make(map[string]portableCookbookBookmark)
 	for _, bookmark := range bookmarks {
@@ -67,7 +65,7 @@ func TestPortableV5ExportImportPreservesCookbookReferenceIdentityOnly(t *testing
 	archive := portableBookmarkArchive(t, bundle, nil)
 	imported := importPortableBookmarkArchive(t, h, "importer", archive)
 	if imported.Code != http.StatusCreated {
-		t.Fatalf("v5 import status=%d body=%s", imported.Code, imported.Body)
+		t.Fatalf("import status=%d body=%s", imported.Code, imported.Body)
 	}
 	var importedTarget, importedNamespace, importedTime string
 	if err := db.QueryRow(`SELECT local_cookbook_id,local_instance_id,created_at FROM cookbook_bookmarks WHERE user_id='importer' AND local_cookbook_id='source-book'`).Scan(&importedTarget, &importedNamespace, &importedTime); err != nil || importedTarget != "source-book" || importedNamespace != instanceID || importedTime != createdAt {
@@ -89,19 +87,16 @@ func TestPortableV5ExportImportPreservesCookbookReferenceIdentityOnly(t *testing
 	}
 }
 
-func TestPortableCookbookBookmarkVersionsPresenceAndValidation(t *testing.T) {
-	baseV5 := portableBundle{
-		Format: portableFormatV5, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{},
-		Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"),
-	}
-	if err := validatePortableBundle(baseV5); err != nil {
-		t.Fatalf("valid empty v5 rejected: %v", err)
+func TestPortableCookbookBookmarkValidation(t *testing.T) {
+	base := completePortableBundle(portableBundle{})
+	if err := validatePortableBundle(base); err != nil {
+		t.Fatalf("valid empty archive rejected: %v", err)
 	}
 	for _, raw := range []json.RawMessage{nil, json.RawMessage("null"), json.RawMessage("{}"), json.RawMessage(`[{"local_instance_id":"bad","local_cookbook_id":"book","created_at":"2026-11-04T00:00:00Z"}]`), json.RawMessage(`[{"local_instance_id":"` + strings.Repeat("a", 32) + `","local_cookbook_id":"book","created_at":"bad"}]`), json.RawMessage(`[{"local_instance_id":"` + strings.Repeat("a", 32) + `","local_cookbook_id":"book","created_at":"2026-11-04T00:00:00Z","title":"stale"}]`)} {
-		candidate := baseV5
+		candidate := base
 		candidate.CookbookBookmarks = raw
 		if err := validatePortableBundle(candidate); err == nil {
-			t.Errorf("invalid v5 cookbook_bookmarks accepted: %s", raw)
+			t.Errorf("invalid cookbook_bookmarks accepted: %s", raw)
 		}
 	}
 	validBookmark := portableCookbookBookmark{LocalInstanceID: strings.Repeat("a", 32), LocalCookbookID: "book", CreatedAt: "2026-11-04T00:00:00Z"}
@@ -109,39 +104,12 @@ func TestPortableCookbookBookmarkVersionsPresenceAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	baseV5.CookbookBookmarks = encodedBookmark
-	if err := validatePortableBundle(baseV5); err != nil {
-		t.Fatalf("valid v5 reference rejected: %v", err)
+	base.CookbookBookmarks = encodedBookmark
+	if err := validatePortableBundle(base); err != nil {
+		t.Fatalf("valid reference rejected: %v", err)
 	}
-	for _, format := range []string{portableFormatV4, portableFormatV3, portableFormat, legacyPortableFormat} {
-		candidate := baseV5
-		candidate.Format = format
-		candidate.CookbookBookmarks = nil
-		if format == portableFormatV3 || format == portableFormatV4 {
-			candidate.Bookmarks = []portableBookmark{}
-		}
-		if format == portableFormatV4 {
-			candidate.Attributions = []portableAttribution{}
-		}
-		if err := validatePortableBundle(candidate); err != nil {
-			t.Errorf("legacy format %s rejected without v5 field: %v", format, err)
-		}
-		candidate.CookbookBookmarks = json.RawMessage("null")
-		if err := validatePortableBundle(candidate); err == nil {
-			t.Errorf("legacy format %s accepted explicit cookbook_bookmarks null", format)
-		}
-	}
-	v4 := portableBundle{Format: portableFormatV4, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}}
-	serializedV4, err := json.Marshal(v4)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(string(serializedV4), "cookbook_bookmarks") {
-		t.Fatalf("new optional field changed v4 serialization: %s", serializedV4)
-	}
-	unknown := []byte(`{"format":"cookbook-export-v5","cookbooks":[],"recipes":[],"bookmarks":[],"attributions":[],"cookbook_bookmarks":[],"extra":true}`)
-	if _, _, err := decodePortableArchive(bytes.NewReader(unknown)); err == nil {
-		t.Fatal("v5 archive accepted unknown fields")
+	if _, err := readPortableManifest(t, strings.Replace(marshalPortableBundle(t, base), `"local_cookbook_id"`, `"title":"stale","local_cookbook_id"`, 1)); err == nil {
+		t.Fatal("archive accepted unknown cookbook bookmark fields")
 	}
 }
 
@@ -150,22 +118,20 @@ func TestPortableCookbookBookmarkImportFailureIsAtomic(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('importer','importer@example.test','Importer','now')`); err != nil {
 		t.Fatal(err)
 	}
-	bundle := portableBundle{
-		Format:    portableFormatV5,
-		Cookbooks: []portableCookbook{{ID: "copied", Title: "Copy", Visibility: "private", RecipeIDs: []string{}}},
-		Recipes:   []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{},
+	bundle := completePortableBundle(portableBundle{
+		Cookbooks:         []portableCookbook{{ID: "copied", Title: "Copy", Visibility: "private", RecipeIDs: []string{}}},
 		CookbookBookmarks: json.RawMessage(`[{"local_instance_id":"` + strings.Repeat("z", 32) + `","local_cookbook_id":"bad","created_at":"2026-11-04T00:00:00Z"}]`),
-	}
+	})
 	response := importPortableBookmarkArchive(t, apiHandler{db: db}, "importer", portableBookmarkArchive(t, bundle, nil))
 	if response.Code != http.StatusBadRequest {
 		t.Fatalf("invalid reference import status=%d body=%s", response.Code, response.Body)
 	}
 	var cookbooks, bookmarks int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbooks`).Scan(&cookbooks); err != nil || cookbooks != 0 {
-		t.Fatalf("malformed v5 import created cookbooks=%d err=%v", cookbooks, err)
+		t.Fatalf("malformed import created cookbooks=%d err=%v", cookbooks, err)
 	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_bookmarks`).Scan(&bookmarks); err != nil || bookmarks != 0 {
-		t.Fatalf("malformed v5 import created bookmarks=%d err=%v", bookmarks, err)
+		t.Fatalf("malformed import created bookmarks=%d err=%v", bookmarks, err)
 	}
 }
 
@@ -181,98 +147,56 @@ func TestPortableCookbookBookmarkDatabaseFailureRollsBackImportedCopy(t *testing
 		t.Fatal(err)
 	}
 	bookmarkJSON, _ := json.Marshal([]portableCookbookBookmark{{LocalInstanceID: instanceID, LocalCookbookID: "source-book", CreatedAt: "2026-11-04T00:00:00Z"}})
-	bundle := portableBundle{
-		Format:    portableFormatV5,
-		Cookbooks: []portableCookbook{{ID: "source-book", Title: "Copy", Visibility: "private", RecipeIDs: []string{}}},
-		Recipes:   []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: bookmarkJSON,
-	}
+	bundle := completePortableBundle(portableBundle{
+		Cookbooks:         []portableCookbook{{ID: "source-book", Title: "Copy", Visibility: "private", RecipeIDs: []string{}}},
+		CookbookBookmarks: bookmarkJSON,
+	})
 	response := importPortableBookmarkArchive(t, apiHandler{db: db}, "importer", portableBookmarkArchive(t, bundle, nil))
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("forced database failure status=%d body=%s", response.Code, response.Body)
 	}
 	var cookbooks, bookmarks int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbooks WHERE owner_id='importer'`).Scan(&cookbooks); err != nil || cookbooks != 0 {
-		t.Fatalf("failed v5 import retained copied cookbook count=%d err=%v", cookbooks, err)
+		t.Fatalf("failed import retained copied cookbook count=%d err=%v", cookbooks, err)
 	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_bookmarks WHERE user_id='importer'`).Scan(&bookmarks); err != nil || bookmarks != 0 {
-		t.Fatalf("failed v5 import retained bookmarks count=%d err=%v", bookmarks, err)
+		t.Fatalf("failed import retained bookmarks count=%d err=%v", bookmarks, err)
 	}
 }
 
-func TestPortableV9V10CookbookRecipeAssociationsAreReciprocalAndAtomic(t *testing.T) {
-	db := testDatabase(t)
-	users := []string{"valid-v9", "valid-v10", "valid-v11", "invalid-v9-recipe-side", "invalid-v9-cookbook-side", "invalid-v10-recipe-side", "invalid-v10-cookbook-side", "invalid-v11-recipe-side", "invalid-v11-cookbook-side"}
-	for _, user := range users {
-		if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES(?,?,?,'now')`, user, user+"@example.test", user); err != nil {
-			t.Fatal(err)
-		}
-	}
-	makeBundle := func(format string, bookRecipes, recipeBooks []string) portableBundle {
-		bundle := portableBundle{
-			Format:    format,
-			Cookbooks: []portableCookbook{{ID: "source-book", Title: "Source cookbook", Visibility: "private", RecipeIDs: bookRecipes}},
-			Recipes:   []portableRecipe{{ID: "source-recipe", CreatorName: "Recipe creator", Title: "Source recipe", Ingredients: []ingredient{}, Steps: []recipeStep{}, Servings: 1, Tags: []string{}, Visibility: "private", EditPolicy: "owner_only", CookbookIDs: recipeBooks}},
-			Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{},
-			CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"),
-		}
-		if portableFormatVersion(format) >= 9 {
-			courses := []portableCourse{}
-			omittedCourseLinks := 0
-			snapshots := []portableSnapshotReference{}
-			bundle.Courses, bundle.OmittedCourseRecipeLinks, bundle.SnapshotEntries = &courses, &omittedCourseLinks, &snapshots
-		}
-		if portableFormatVersion(format) >= 10 {
-			menus := []portableMenu{}
-			omittedMenuLinks := 0
-			bundle.Menus, bundle.OmittedMenuRecipeLinks = &menus, &omittedMenuLinks
-		}
-		return bundle
-	}
-
-	for _, format := range []string{portableFormatV9, portableFormatV10, portableFormatV11} {
-		validArchive := portableBookmarkArchive(t, makeBundle(format, []string{"source-recipe"}, []string{"source-book"}), nil)
-		validUser := "valid-v" + strconv.Itoa(portableFormatVersion(format))
-		validImport := importPortableBookmarkArchive(t, apiHandler{db: db}, validUser, validArchive)
-		if validImport.Code != http.StatusCreated {
-			t.Fatalf("valid %s association import failed: %d %s", format, validImport.Code, validImport.Body)
-		}
-		var relationships int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id JOIN recipes r ON r.id=cr.recipe_id WHERE c.owner_id=? AND r.owner_id=?`, validUser, validUser).Scan(&relationships); err != nil || relationships != 1 {
-			t.Fatalf("valid %s association was silently lost: count=%d err=%v", format, relationships, err)
-		}
-
-		invalidCases := []struct {
-			name        string
-			bookRecipes []string
-			recipeBooks []string
-		}{
-			{name: "recipe-side-only", recipeBooks: []string{"source-book"}},
-			{name: "cookbook-side-only", bookRecipes: []string{"source-recipe"}},
-		}
-		for _, invalid := range invalidCases {
-			direction := "recipe"
-			if invalid.name == "cookbook-side-only" {
-				direction = "cookbook"
+func TestPortableCookbookRecipeAssociationsAreReciprocalAndAtomic(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		bookRecipes []string
+		recipeBooks []string
+		status      int
+		copies      int
+	}{
+		{name: "both sides", bookRecipes: []string{"source-recipe"}, recipeBooks: []string{"source-book"}, status: http.StatusCreated, copies: 1},
+		{name: "recipe side only", recipeBooks: []string{"source-book"}, status: http.StatusBadRequest},
+		{name: "cookbook side only", bookRecipes: []string{"source-recipe"}, status: http.StatusBadRequest},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			db := testDatabase(t)
+			if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('importer','importer@example.test','Importer','now')`); err != nil {
+				t.Fatal(err)
 			}
-			user := "invalid-" + strings.TrimPrefix(format, "cookbook-export-") + "-" + direction + "-side"
-			archive := portableBookmarkArchive(t, makeBundle(format, invalid.bookRecipes, invalid.recipeBooks), nil)
-			response := importPortableBookmarkArchive(t, apiHandler{db: db}, user, archive)
-			if response.Code != http.StatusBadRequest {
-				t.Fatalf("mismatched %s %s association accepted: %d %s", format, invalid.name, response.Code, response.Body)
+			bundle := completePortableBundle(portableBundle{
+				Cookbooks: []portableCookbook{{ID: "source-book", Title: "Source cookbook", Visibility: "private", RecipeIDs: test.bookRecipes}},
+				Recipes:   []portableRecipe{{ID: "source-recipe", CreatorName: "Recipe creator", Title: "Source recipe", Ingredients: []ingredient{}, Steps: []recipeStep{}, Servings: 1, Tags: []string{}, Visibility: "private", EditPolicy: "owner_only", CookbookIDs: test.recipeBooks}},
+			})
+			response := importPortableBookmarkArchive(t, apiHandler{db: db}, "importer", portableBookmarkArchive(t, bundle, nil))
+			if response.Code != test.status {
+				t.Fatalf("import status=%d body=%s", response.Code, response.Body)
 			}
 			var cookbooks, recipes, relationships int
-			if err := db.QueryRow(`SELECT COUNT(*) FROM cookbooks WHERE owner_id=?`, user).Scan(&cookbooks); err != nil {
+			if err := db.QueryRow(`SELECT (SELECT COUNT(*) FROM cookbooks WHERE owner_id='importer'),(SELECT COUNT(*) FROM recipes WHERE owner_id='importer'),
+				(SELECT COUNT(*) FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id JOIN recipes r ON r.id=cr.recipe_id WHERE c.owner_id='importer' AND r.owner_id='importer')`).Scan(&cookbooks, &recipes, &relationships); err != nil {
 				t.Fatal(err)
 			}
-			if err := db.QueryRow(`SELECT COUNT(*) FROM recipes WHERE owner_id=?`, user).Scan(&recipes); err != nil {
-				t.Fatal(err)
+			if cookbooks != test.copies || recipes != test.copies || relationships != test.copies {
+				t.Fatalf("import left cookbooks=%d recipes=%d relationships=%d, want %d of each", cookbooks, recipes, relationships, test.copies)
 			}
-			if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id WHERE c.owner_id=?`, user).Scan(&relationships); err != nil {
-				t.Fatal(err)
-			}
-			if cookbooks != 0 || recipes != 0 || relationships != 0 {
-				t.Fatalf("invalid %s %s archive partially imported: cookbooks=%d recipes=%d relationships=%d", format, invalid.name, cookbooks, recipes, relationships)
-			}
-		}
+		})
 	}
 }

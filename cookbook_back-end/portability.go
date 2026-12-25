@@ -13,7 +13,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,16 +41,7 @@ const maxPortableCourses = 1000
 const maxPortableCourseLessons = 10000
 const maxPortableCookbookBookmarks = 10000
 const maxPortableCourseBookmarks = 10000
-const portableFormatV6 = "cookbook-export-v6"
-const portableFormatV7 = "cookbook-export-v7"
-const portableFormatV9 = "cookbook-export-v9"
-const portableFormatV10 = "cookbook-export-v10"
-const portableFormatV11 = "cookbook-export-v11"
-const portableFormatV5 = "cookbook-export-v5"
-const portableFormatV4 = "cookbook-export-v4"
-const portableFormatV3 = "cookbook-export-v3"
-const portableFormat = "cookbook-export-v2"
-const legacyPortableFormat = "cookbook-export-v1"
+const portableFormat = "cookbook-export"
 
 type portableBundle struct {
 	Format                   string                       `json:"format"`
@@ -60,13 +50,13 @@ type portableBundle struct {
 	Recipes                  []portableRecipe             `json:"recipes"`
 	Bookmarks                []portableBookmark           `json:"bookmarks"`
 	Attributions             []portableAttribution        `json:"attributions"`
-	CookbookBookmarks        json.RawMessage              `json:"cookbook_bookmarks,omitempty"`
-	CourseBookmarks          json.RawMessage              `json:"course_bookmarks,omitempty"`
-	Courses                  *[]portableCourse            `json:"courses,omitempty"`
-	OmittedCourseRecipeLinks *int                         `json:"omitted_course_recipe_links,omitempty"`
-	Menus                    *[]portableMenu              `json:"menus,omitempty"`
-	OmittedMenuRecipeLinks   *int                         `json:"omitted_menu_recipe_links,omitempty"`
-	SnapshotEntries          *[]portableSnapshotReference `json:"snapshot_entries,omitempty"`
+	CookbookBookmarks        json.RawMessage              `json:"cookbook_bookmarks"`
+	CourseBookmarks          json.RawMessage              `json:"course_bookmarks"`
+	Courses                  *[]portableCourse            `json:"courses"`
+	OmittedCourseRecipeLinks *int                         `json:"omitted_course_recipe_links"`
+	Menus                    *[]portableMenu              `json:"menus"`
+	OmittedMenuRecipeLinks   *int                         `json:"omitted_menu_recipe_links"`
+	SnapshotEntries          *[]portableSnapshotReference `json:"snapshot_entries"`
 	snapshotFiles            map[string][]byte
 }
 
@@ -106,114 +96,13 @@ type portableCourse struct {
 	ID          string                 `json:"id"`
 	Title       string                 `json:"title"`
 	Description string                 `json:"description"`
-	CreatorName *string                `json:"creator_name,omitempty"`
+	CreatorName *string                `json:"creator_name"`
 	Visibility  string                 `json:"visibility"`
 	Lessons     []portableCourseLesson `json:"lessons"`
 }
 
-// portableFormats lists every archive version in order, starting at v1.
-var portableFormats = []string{legacyPortableFormat, portableFormat, portableFormatV3, portableFormatV4, portableFormatV5, portableFormatV6, portableFormatV7, portableFormatV8, portableFormatV9, portableFormatV10, portableFormatV11}
-
-// portableFormatVersion returns the archive version, or 0 for an unknown format.
-func portableFormatVersion(format string) int {
-	return slices.Index(portableFormats, format) + 1
-}
-
-func portableFormatHasCourses(format string) bool {
-	return portableFormatVersion(format) >= 7
-}
-
-func portableFormatHasSnapshots(format string) bool {
-	return portableFormatVersion(format) >= 8
-}
-
 func validPortableCourseCreatorName(name string) bool {
 	return utf8.ValidString(name) && !strings.ContainsRune(name, '\x00') && utf8.RuneCountInString(name) <= 80 && len(name) <= 320
-}
-
-type portableRawField struct {
-	present bool
-	value   json.RawMessage
-}
-
-func (field *portableRawField) UnmarshalJSON(data []byte) error {
-	field.present = true
-	field.value = append(field.value[:0], data...)
-	return nil
-}
-
-type portableCourseVersionFields struct {
-	CreatorName portableRawField `json:"creator_name"`
-}
-
-type portableCourseListVersionField struct {
-	Courses portableRawField `json:"courses"`
-}
-
-type portableMenuVersionFields struct {
-	CreatorName portableRawField `json:"creator_name"`
-}
-
-type portableMenuListVersionField struct {
-	Menus portableRawField `json:"menus"`
-}
-
-func validatePortableMenuFieldVersion(manifest []byte, format string) error {
-	var root portableMenuListVersionField
-	if err := json.Unmarshal(manifest, &root); err != nil {
-		return err
-	}
-	if !root.Menus.present {
-		return nil
-	}
-	if portableFormatVersion(format) < 10 {
-		return errors.New("menus are only supported from v10 archives")
-	}
-	if bytes.Equal(bytes.TrimSpace(root.Menus.value), []byte("null")) {
-		return errors.New("v10 menus must be an array")
-	}
-	var values []portableMenuVersionFields
-	if err := json.Unmarshal(root.Menus.value, &values); err != nil {
-		return errors.New("invalid portable menus")
-	}
-	for _, menu := range values {
-		trimmed := bytes.TrimSpace(menu.CreatorName.value)
-		if !menu.CreatorName.present || len(trimmed) == 0 || trimmed[0] != '"' {
-			return errors.New("v10 menu is missing creator_name")
-		}
-	}
-	return nil
-}
-
-func validatePortableCourseFieldVersion(manifest []byte, format string) error {
-	var root portableCourseListVersionField
-	if err := json.Unmarshal(manifest, &root); err != nil {
-		return err
-	}
-	if !root.Courses.present {
-		return nil
-	}
-	if !portableFormatHasCourses(format) {
-		return errors.New("courses are only supported from v7 archives")
-	}
-	if bytes.Equal(bytes.TrimSpace(root.Courses.value), []byte("null")) {
-		return nil
-	}
-	var courses []portableCourseVersionFields
-	if err := json.Unmarshal(root.Courses.value, &courses); err != nil {
-		return errors.New("invalid portable courses")
-	}
-	for _, course := range courses {
-		if portableFormatVersion(format) >= 9 {
-			trimmed := bytes.TrimSpace(course.CreatorName.value)
-			if !course.CreatorName.present || len(trimmed) == 0 || trimmed[0] != '"' {
-				return errors.New("v9 or later course is missing creator_name")
-			}
-		} else if course.CreatorName.present {
-			return errors.New("creator_name is only supported from v9 archives")
-		}
-	}
-	return nil
 }
 
 type portableCourseLesson struct {
@@ -268,7 +157,7 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 	emptyMenus := []portableMenu{}
 	emptySnapshotEntries := []portableSnapshotReference{}
 	omittedMenuLinks := 0
-	bundle := portableBundle{Format: portableFormatV11, Exported: time.Now().UTC().Format(time.RFC3339Nano), Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &emptyCourses, OmittedCourseRecipeLinks: &omittedCourseLinks, Menus: &emptyMenus, OmittedMenuRecipeLinks: &omittedMenuLinks, SnapshotEntries: &emptySnapshotEntries}
+	bundle := portableBundle{Format: portableFormat, Exported: time.Now().UTC().Format(time.RFC3339Nano), Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &emptyCourses, OmittedCourseRecipeLinks: &omittedCourseLinks, Menus: &emptyMenus, OmittedMenuRecipeLinks: &omittedMenuLinks, SnapshotEntries: &emptySnapshotEntries}
 	manifestSize := 128
 	books, err := h.db.Query(`SELECT id,title,description,visibility FROM cookbooks WHERE owner_id=? ORDER BY id`, uid)
 	if err != nil {
@@ -998,40 +887,48 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 	}
 	importedCourseLessons := 0
 	courseIDs := map[string]string{}
-	if portableFormatHasCourses(bundle.Format) {
-		for _, sourceCourse := range *bundle.Courses {
-			courseID, now := newID(), timestamp()
-			creatorName := ""
-			if portableFormatVersion(bundle.Format) >= 9 {
-				creatorName = *sourceCourse.CreatorName
-			}
-			if _, err := tx.Exec(`INSERT INTO courses(id,owner_id,title,description,creator_name,visibility,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, courseID, uid, sourceCourse.Title, sourceCourse.Description, creatorName, "private", now, now); err != nil {
-				writeError(w, http.StatusInternalServerError, "storage_error")
-				return
-			}
-			courseIDs[sourceCourse.ID] = courseID
-			for index, sourceLesson := range sourceCourse.Lessons {
-				recipeID := nullableString(recipeIDs[sourceLesson.RecipeID])
-				lessonTime := timestamp()
-				if _, err := tx.Exec(`INSERT INTO course_lessons(id,course_id,title,content,recipe_id,position,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, newID(), courseID, sourceLesson.Title, sourceLesson.Content, recipeID, index, lessonTime, lessonTime); err != nil {
-					writeError(w, http.StatusInternalServerError, "storage_error")
-					return
-				}
-				importedCourseLessons++
-			}
-		}
-	}
-	menuIDs := map[string]string{}
-	if portableFormatVersion(bundle.Format) >= 10 {
-		instanceID, err := currentLibraryInstanceID(r.Context(), tx)
-		if err != nil {
+	for _, sourceCourse := range *bundle.Courses {
+		courseID, now := newID(), timestamp()
+		if _, err := tx.Exec(`INSERT INTO courses(id,owner_id,title,description,creator_name,visibility,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, courseID, uid, sourceCourse.Title, sourceCourse.Description, *sourceCourse.CreatorName, "private", now, now); err != nil {
 			writeError(w, http.StatusInternalServerError, "storage_error")
 			return
 		}
-		store := menus.Store{}
-		for _, sourceMenu := range *bundle.Menus {
-			menuID := newID()
-			if _, err := store.Create(r.Context(), tx, menus.CreateInput{ID: menuID, OwnerID: uid, Title: sourceMenu.Title, Note: sourceMenu.Note, CreatorName: sourceMenu.CreatorName, Now: timestamp()}); err != nil {
+		courseIDs[sourceCourse.ID] = courseID
+		for index, sourceLesson := range sourceCourse.Lessons {
+			recipeID := nullableString(recipeIDs[sourceLesson.RecipeID])
+			lessonTime := timestamp()
+			if _, err := tx.Exec(`INSERT INTO course_lessons(id,course_id,title,content,recipe_id,position,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)`, newID(), courseID, sourceLesson.Title, sourceLesson.Content, recipeID, index, lessonTime, lessonTime); err != nil {
+				writeError(w, http.StatusInternalServerError, "storage_error")
+				return
+			}
+			importedCourseLessons++
+		}
+	}
+	menuIDs := map[string]string{}
+	instanceID, err := currentLibraryInstanceID(r.Context(), tx)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	store := menus.Store{}
+	for _, sourceMenu := range *bundle.Menus {
+		menuID := newID()
+		if _, err := store.Create(r.Context(), tx, menus.CreateInput{ID: menuID, OwnerID: uid, Title: sourceMenu.Title, Note: sourceMenu.Note, CreatorName: *sourceMenu.CreatorName, Now: timestamp()}); err != nil {
+			if errors.Is(err, menus.ErrLimit) {
+				writeError(w, http.StatusConflict, "menu_limit_reached")
+				return
+			}
+			writeError(w, http.StatusInternalServerError, "storage_error")
+			return
+		}
+		menuIDs[sourceMenu.ID] = menuID
+		for _, sourceEntry := range sourceMenu.Entries {
+			recipeID := recipeIDs[sourceEntry.RecipeID]
+			entry := menus.EntryInput{ID: newID(), MenuID: menuID, Label: sourceEntry.Label, Note: sourceEntry.Note, ServingNote: sourceEntry.ServingNote}
+			if recipeID != "" {
+				entry.LocalInstanceID, entry.LocalRecipeID = instanceID, recipeID
+			}
+			if err := store.AddEntry(r.Context(), tx, entry); err != nil {
 				if errors.Is(err, menus.ErrLimit) {
 					writeError(w, http.StatusConflict, "menu_limit_reached")
 					return
@@ -1039,30 +936,9 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusInternalServerError, "storage_error")
 				return
 			}
-			menuIDs[sourceMenu.ID] = menuID
-			for _, sourceEntry := range sourceMenu.Entries {
-				recipeID := recipeIDs[sourceEntry.RecipeID]
-				entry := menus.EntryInput{ID: newID(), MenuID: menuID, Label: sourceEntry.Label, Note: sourceEntry.Note, ServingNote: sourceEntry.ServingNote}
-				if recipeID != "" {
-					entry.LocalInstanceID, entry.LocalRecipeID = instanceID, recipeID
-				}
-				if err := store.AddEntry(r.Context(), tx, entry); err != nil {
-					if errors.Is(err, menus.ErrLimit) {
-						writeError(w, http.StatusConflict, "menu_limit_reached")
-						return
-					}
-					writeError(w, http.StatusInternalServerError, "storage_error")
-					return
-				}
-			}
 		}
 	}
-	var importedBookmarkIDs map[portableBookmarkIdentity]string
-	if portableFormatHasSnapshots(bundle.Format) {
-		importedBookmarkIDs, err = insertPortableBookmarkImportWithIDs(r.Context(), tx, uid, bookmarkPlan)
-	} else {
-		err = insertPortableBookmarkImport(r.Context(), tx, uid, bookmarkPlan)
-	}
+	importedBookmarkIDs, err := insertPortableBookmarkImportWithIDs(r.Context(), tx, uid, bookmarkPlan)
 	if err != nil {
 		if errors.Is(err, errPortableBookmarkLimitReached) {
 			writeError(w, http.StatusConflict, "bookmark_limit_reached")
@@ -1072,39 +948,37 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	snapshotCopies := 0
-	if portableFormatHasSnapshots(bundle.Format) {
-		for index, entry := range snapshotEntries {
-			bookmark := bundle.Bookmarks[index]
-			bookmarkID := importedBookmarkIDs[portableBookmarkKey(bookmark)]
-			if bookmarkID == "" {
-				writeError(w, http.StatusConflict, "snapshot_bookmark_conflict")
+	for index, entry := range snapshotEntries {
+		bookmark := bundle.Bookmarks[index]
+		bookmarkID := importedBookmarkIDs[portableBookmarkKey(bookmark)]
+		if bookmarkID == "" {
+			writeError(w, http.StatusConflict, "snapshot_bookmark_conflict")
+			return
+		}
+		if preserveSnapshots {
+			if _, err := validatePortableSnapshotForImport(r.Context(), tx, uid, bookmarkID, bookmark, entry); err != nil {
+				writePortableSnapshotImportError(w, err)
 				return
 			}
-			if preserveSnapshots {
-				if _, err := validatePortableSnapshotForImport(r.Context(), tx, uid, bookmarkID, bookmark, entry); err != nil {
-					writePortableSnapshotImportError(w, err)
-					return
-				}
-				snapshotCopies++
-				continue
-			}
-			_, statusErr := readOwnedActiveSnapshotForExport(r.Context(), tx, uid, bookmarkID)
-			switch {
-			case errors.Is(statusErr, errRemoteSnapshotNotFound):
-				// Explicit reference-only import leaves this unpinned bookmark unchanged.
-			case statusErr == nil:
-				writeError(w, http.StatusConflict, "snapshot_already_pinned")
-				return
-			case errors.Is(statusErr, errRemoteSnapshotRestricted):
-				writeError(w, http.StatusConflict, "snapshot_restricted")
-				return
-			case errors.Is(statusErr, errRemoteSnapshotRemoved):
-				writeError(w, http.StatusConflict, "snapshot_removed")
-				return
-			default:
-				writePortableSnapshotImportError(w, statusErr)
-				return
-			}
+			snapshotCopies++
+			continue
+		}
+		_, statusErr := readOwnedActiveSnapshotForExport(r.Context(), tx, uid, bookmarkID)
+		switch {
+		case errors.Is(statusErr, errRemoteSnapshotNotFound):
+			// Explicit reference-only import leaves this unpinned bookmark unchanged.
+		case statusErr == nil:
+			writeError(w, http.StatusConflict, "snapshot_already_pinned")
+			return
+		case errors.Is(statusErr, errRemoteSnapshotRestricted):
+			writeError(w, http.StatusConflict, "snapshot_restricted")
+			return
+		case errors.Is(statusErr, errRemoteSnapshotRemoved):
+			writeError(w, http.StatusConflict, "snapshot_removed")
+			return
+		default:
+			writePortableSnapshotImportError(w, statusErr)
+			return
 		}
 	}
 	if err := insertPortableCookbookBookmarkImport(r.Context(), tx, uid, cookbookBookmarkPlan); err != nil {
@@ -1133,19 +1007,13 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 	}
 	committed = true
 	result := map[string]int{"cookbooks": len(bundle.Cookbooks), "recipes": len(bundle.Recipes), "course_bookmarks": len(courseBookmarkPlan)}
-	if portableFormatHasCourses(bundle.Format) {
-		result["courses"] = len(*bundle.Courses)
-		result["course_lessons"] = importedCourseLessons
-		result["omitted_course_recipe_links"] = *bundle.OmittedCourseRecipeLinks
-	}
-	if portableFormatVersion(bundle.Format) >= 10 {
-		result["menus"] = len(*bundle.Menus)
-		result["omitted_menu_recipe_links"] = *bundle.OmittedMenuRecipeLinks
-	}
-	if portableFormatHasSnapshots(bundle.Format) {
-		result["snapshot_copies"] = snapshotCopies
-		result["snapshot_references"] = len(snapshotEntries) - snapshotCopies
-	}
+	result["courses"] = len(*bundle.Courses)
+	result["course_lessons"] = importedCourseLessons
+	result["omitted_course_recipe_links"] = *bundle.OmittedCourseRecipeLinks
+	result["menus"] = len(*bundle.Menus)
+	result["omitted_menu_recipe_links"] = *bundle.OmittedMenuRecipeLinks
+	result["snapshot_copies"] = snapshotCopies
+	result["snapshot_references"] = len(snapshotEntries) - snapshotCopies
 	writeJSON(w, http.StatusCreated, result)
 }
 
@@ -1237,11 +1105,6 @@ func planPortableBookmarkImport(ctx context.Context, tx *sql.Tx, userID string, 
 		return nil, errPortableBookmarkLimitReached
 	}
 	return planned, nil
-}
-
-func insertPortableBookmarkImport(ctx context.Context, tx *sql.Tx, userID string, bookmarks []portableBookmark) error {
-	_, err := insertPortableBookmarkImportWithIDs(ctx, tx, userID, bookmarks)
-	return err
 }
 
 func insertPortableBookmarkImportWithIDs(ctx context.Context, tx *sql.Tx, userID string, bookmarks []portableBookmark) (map[portableBookmarkIdentity]string, error) {
@@ -1399,57 +1262,20 @@ func portableCookbookBookmarksFromBundle(bundle portableBundle) ([]portableCookb
 }
 
 func validatePortableBundle(bundle portableBundle) error {
-	if portableFormatVersion(bundle.Format) == 0 ||
-		len(bundle.Cookbooks) > 1000 || len(bundle.Recipes) > maxPortableRecipes || len(bundle.Bookmarks) > maxRecipeBookmarksPerAccount || (bundle.Courses != nil && len(*bundle.Courses) > maxPortableCourses) || (bundle.Menus != nil && len(*bundle.Menus) > maxPortableMenus) {
-		return errors.New("unsupported or oversized import")
+	if bundle.Format != portableFormat {
+		return errors.New("unsupported import format")
 	}
-	if portableFormatVersion(bundle.Format) >= 3 && bundle.Bookmarks == nil {
-		return errors.New("versioned archive is missing bookmarks")
+	if bundle.Cookbooks == nil || bundle.Recipes == nil || bundle.Bookmarks == nil || bundle.Attributions == nil || bundle.CookbookBookmarks == nil || bundle.CourseBookmarks == nil || bundle.Courses == nil || bundle.OmittedCourseRecipeLinks == nil || bundle.Menus == nil || bundle.OmittedMenuRecipeLinks == nil || bundle.SnapshotEntries == nil {
+		return errors.New("archive is missing a required field")
 	}
-	if portableFormatVersion(bundle.Format) < 3 && len(bundle.Bookmarks) != 0 {
-		return errors.New("legacy archives cannot carry bookmarks")
+	if len(bundle.Cookbooks) > 1000 || len(bundle.Recipes) > maxPortableRecipes || len(bundle.Bookmarks) > maxRecipeBookmarksPerAccount || len(*bundle.Courses) > maxPortableCourses || len(*bundle.Menus) > maxPortableMenus {
+		return errors.New("oversized import")
 	}
-	if portableFormatVersion(bundle.Format) >= 4 && bundle.Attributions == nil {
-		return errors.New("versioned archive is missing attributions")
-	}
-	if portableFormatVersion(bundle.Format) < 4 && len(bundle.Attributions) != 0 {
-		return errors.New("legacy archives cannot carry attributions")
+	if *bundle.OmittedCourseRecipeLinks < 0 || *bundle.OmittedMenuRecipeLinks < 0 {
+		return errors.New("invalid omitted-link count")
 	}
 	if _, err := portableCookbookBookmarksFromBundle(bundle); err != nil {
 		return err
-	}
-	if portableFormatVersion(bundle.Format) >= 5 && bundle.CookbookBookmarks == nil {
-		return errors.New("versioned archive is missing cookbook bookmarks")
-	}
-	if portableFormatVersion(bundle.Format) < 5 && bundle.CookbookBookmarks != nil {
-		return errors.New("cookbook bookmarks are only supported by v5 through v10 archives")
-	}
-	if portableFormatVersion(bundle.Format) >= 6 && bundle.CourseBookmarks == nil {
-		return errors.New("versioned archive is missing course bookmarks")
-	}
-	if portableFormatVersion(bundle.Format) < 6 && bundle.CourseBookmarks != nil {
-		return errors.New("course bookmarks are only supported by v6 through v10 archives")
-	}
-	if portableFormatHasCourses(bundle.Format) {
-		if bundle.Courses == nil || bundle.OmittedCourseRecipeLinks == nil || *bundle.OmittedCourseRecipeLinks < 0 {
-			return errors.New("archive is missing course data or omitted-link count")
-		}
-	} else if bundle.Courses != nil || bundle.OmittedCourseRecipeLinks != nil {
-		return errors.New("course data is only supported from v7 archives")
-	}
-	if portableFormatVersion(bundle.Format) >= 10 {
-		if bundle.Menus == nil || bundle.OmittedMenuRecipeLinks == nil || *bundle.OmittedMenuRecipeLinks < 0 {
-			return errors.New("v10 archive is missing menu data or omitted-link count")
-		}
-	} else if bundle.Menus != nil || bundle.OmittedMenuRecipeLinks != nil {
-		return errors.New("menu data is only supported from v10 archives")
-	}
-	if portableFormatHasSnapshots(bundle.Format) {
-		if bundle.SnapshotEntries == nil {
-			return errors.New("v8 or later archive is missing snapshot entries")
-		}
-	} else if bundle.SnapshotEntries != nil {
-		return errors.New("snapshot entries are only supported from v8 archives")
 	}
 	if _, err := portableCourseBookmarksFromBundle(bundle); err != nil {
 		return err
@@ -1490,9 +1316,6 @@ func validatePortableBundle(bundle portableBundle) error {
 		}
 		if err := input.validate(); err != nil {
 			return errors.New("invalid recipe")
-		}
-		if portableFormatVersion(bundle.Format) < 11 && slices.ContainsFunc(input.Steps, func(step recipeStep) bool { return step.Minutes != 0 || step.HandsOff }) {
-			return errors.New("step times are only supported from v11 archives")
 		}
 		r.Title = input.Title
 		r.Description = input.Description
@@ -1539,126 +1362,104 @@ func validatePortableBundle(bundle portableBundle) error {
 		}
 		recipeIDsByBook[b.ID] = seenRecipes
 	}
-	if portableFormatVersion(bundle.Format) >= 2 {
-		if relationshipCount != recipeRelationshipCount {
-			return errors.New("inconsistent cookbook relationships")
-		}
-		for _, recipe := range bundle.Recipes {
-			for _, bookID := range recipe.CookbookIDs {
-				if _, exists := recipeIDsByBook[bookID][recipe.ID]; !exists {
-					return errors.New("inconsistent cookbook relationships")
-				}
+	if relationshipCount != recipeRelationshipCount {
+		return errors.New("inconsistent cookbook relationships")
+	}
+	for _, recipe := range bundle.Recipes {
+		for _, bookID := range recipe.CookbookIDs {
+			if _, exists := recipeIDsByBook[bookID][recipe.ID]; !exists {
+				return errors.New("inconsistent cookbook relationships")
 			}
 		}
 	}
-	courseIDs := make(map[string]bool)
-	if bundle.Courses != nil {
-		for _, course := range *bundle.Courses {
-			courseIDs[course.ID] = true
+	courseIDs := make(map[string]bool, len(*bundle.Courses))
+	lessonIDs := make(map[string]struct{})
+	totalLessons := 0
+	for courseIndex := range *bundle.Courses {
+		item := &(*bundle.Courses)[courseIndex]
+		if !validPortableCourseID(item.ID) || !utf8.ValidString(item.Title) || !utf8.ValidString(item.Description) || !validCourseFields(item.Title, item.Description, item.Visibility) || item.Lessons == nil || item.CreatorName == nil || !validPortableCourseCreatorName(*item.CreatorName) {
+			return errors.New("invalid portable course")
 		}
+		if courseIDs[item.ID] {
+			return errors.New("duplicate portable course ID")
+		}
+		courseIDs[item.ID] = true
+		if len(item.Lessons) > maxPortableCourseLessons-totalLessons {
+			return errors.New("too many portable course lessons")
+		}
+		totalLessons += len(item.Lessons)
+		for _, lesson := range item.Lessons {
+			if !validPortableCourseID(lesson.ID) || !utf8.ValidString(lesson.Title) || !utf8.ValidString(lesson.Content) || !validLessonFields(lesson.Title, lesson.Content, lesson.Position) {
+				return errors.New("invalid portable course lesson")
+			}
+			if _, exists := lessonIDs[lesson.ID]; exists {
+				return errors.New("duplicate portable course lesson ID")
+			}
+			lessonIDs[lesson.ID] = struct{}{}
+			if lesson.RecipeID != "" && !recipes[lesson.RecipeID] {
+				return errors.New("unknown portable course recipe reference")
+			}
+		}
+	}
+	if *bundle.OmittedCourseRecipeLinks > totalLessons {
+		return errors.New("invalid omitted course recipe link count")
 	}
 	menuIDs := make(map[string]bool)
-	if bundle.Menus != nil {
-		entryIDs := make(map[string]bool)
-		totalEntries := 0
-		omittedMenuLinks := 0
-		for _, item := range *bundle.Menus {
-			if !validLibraryInstanceID(item.ID) || menuIDs[item.ID] || menus.ValidateCreate(menus.CreateInput{ID: item.ID, OwnerID: "portable", Title: item.Title, Note: item.Note, CreatorName: item.CreatorName, Now: "portable"}) != nil || item.Entries == nil || len(item.Entries) > menus.MaxEntries {
-				return errors.New("invalid portable menu")
-			}
-			menuIDs[item.ID] = true
-			totalEntries += len(item.Entries)
-			for position, entry := range item.Entries {
-				if !validLibraryInstanceID(entry.ID) || entryIDs[entry.ID] || entry.Position != position || menus.ValidateEntry(menus.EntryInput{ID: entry.ID, MenuID: item.ID, LocalInstanceID: "", LocalRecipeID: "", Label: entry.Label, Note: entry.Note, ServingNote: entry.ServingNote}) != nil || entry.RecipeID != "" && (!recipes[entry.RecipeID] || entry.RecipeLinkOmitted) {
-					return errors.New("invalid portable menu entry")
-				}
-				if entry.RecipeLinkOmitted {
-					omittedMenuLinks++
-				}
-				entryIDs[entry.ID] = true
-			}
+	entryIDs := make(map[string]bool)
+	totalEntries := 0
+	omittedMenuLinks := 0
+	for _, item := range *bundle.Menus {
+		if !validLibraryInstanceID(item.ID) || menuIDs[item.ID] || item.CreatorName == nil || menus.ValidateCreate(menus.CreateInput{ID: item.ID, OwnerID: "portable", Title: item.Title, Note: item.Note, CreatorName: *item.CreatorName, Now: "portable"}) != nil || item.Entries == nil || len(item.Entries) > menus.MaxEntries {
+			return errors.New("invalid portable menu")
 		}
-		if totalEntries > maxPortableRelationships {
-			return errors.New("too many portable menu entries")
-		}
-		if *bundle.OmittedMenuRecipeLinks != omittedMenuLinks {
-			return errors.New("invalid omitted menu recipe link count")
+		menuIDs[item.ID] = true
+		totalEntries += len(item.Entries)
+		for position, entry := range item.Entries {
+			if !validLibraryInstanceID(entry.ID) || entryIDs[entry.ID] || entry.Position != position || menus.ValidateEntry(menus.EntryInput{ID: entry.ID, MenuID: item.ID, LocalInstanceID: "", LocalRecipeID: "", Label: entry.Label, Note: entry.Note, ServingNote: entry.ServingNote}) != nil || entry.RecipeID != "" && (!recipes[entry.RecipeID] || entry.RecipeLinkOmitted) {
+				return errors.New("invalid portable menu entry")
+			}
+			if entry.RecipeLinkOmitted {
+				omittedMenuLinks++
+			}
+			entryIDs[entry.ID] = true
 		}
 	}
-	if portableFormatVersion(bundle.Format) >= 4 {
-		if len(bundle.Attributions) > maxPortableRelationships {
-			return errors.New("too many attributions")
-		}
-		seen := make(map[string]struct{}, len(bundle.Attributions))
-		for _, item := range bundle.Attributions {
-			switch item.TargetKind {
-			case "recipe", "cookbook":
-			case "course":
-				if portableFormatVersion(bundle.Format) < 9 {
-					return errors.New("invalid attribution target kind")
-				}
-			case "menu":
-				if portableFormatVersion(bundle.Format) < 10 {
-					return errors.New("invalid attribution target kind")
-				}
-			default:
-				return errors.New("invalid attribution target kind")
-			}
-			if item.TargetID == "" || len(item.TargetID) > 80 || (item.TargetKind == "recipe" && !recipes[item.TargetID]) || (item.TargetKind == "cookbook" && !books[item.TargetID]) || (item.TargetKind == "course" && !courseIDs[item.TargetID]) || (item.TargetKind == "menu" && !menuIDs[item.TargetID]) {
-				return errors.New("unknown attribution target")
-			}
-			if !validLibraryInstanceID(item.SourceInstanceID) || !validLibraryInstanceID(item.CreatorID) {
-				return errors.New("invalid attribution identity")
-			}
-			if item.Role != "creator" && item.Role != "contributor" && item.Role != "adapter" {
-				return errors.New("invalid attribution role")
-			}
-			if !utf8.ValidString(item.Provenance) || strings.ContainsRune(item.Provenance, '\x00') || len(item.Provenance) < 1 || len(item.Provenance) > 128 {
-				return errors.New("invalid attribution provenance")
-			}
-			if item.NameClaim != "" && (!utf8.ValidString(item.NameClaim) || strings.ContainsRune(item.NameClaim, '\x00') || utf8.RuneCountInString(item.NameClaim) > 80 || len(item.NameClaim) > 320) {
-				return errors.New("invalid attribution name claim")
-			}
-			key := strings.Join([]string{item.TargetKind, item.TargetID, item.SourceInstanceID, item.CreatorID, item.Role}, "\x00")
-			if _, ok := seen[key]; ok {
-				return errors.New("duplicate attribution")
-			}
-			seen[key] = struct{}{}
-		}
+	if totalEntries > maxPortableRelationships {
+		return errors.New("too many portable menu entries")
 	}
-	if portableFormatHasCourses(bundle.Format) {
-		courseIDs := make(map[string]struct{}, len(*bundle.Courses))
-		lessonIDs := make(map[string]struct{})
-		totalLessons := 0
-		for courseIndex := range *bundle.Courses {
-			item := &(*bundle.Courses)[courseIndex]
-			if !validPortableCourseID(item.ID) || !utf8.ValidString(item.Title) || !utf8.ValidString(item.Description) || !validCourseFields(item.Title, item.Description, item.Visibility) || item.Lessons == nil || portableFormatVersion(bundle.Format) >= 9 && (item.CreatorName == nil || !validPortableCourseCreatorName(*item.CreatorName)) {
-				return errors.New("invalid portable course")
-			}
-			if _, exists := courseIDs[item.ID]; exists {
-				return errors.New("duplicate portable course ID")
-			}
-			courseIDs[item.ID] = struct{}{}
-			if len(item.Lessons) > maxPortableCourseLessons-totalLessons {
-				return errors.New("too many portable course lessons")
-			}
-			totalLessons += len(item.Lessons)
-			for _, lesson := range item.Lessons {
-				if !validPortableCourseID(lesson.ID) || !utf8.ValidString(lesson.Title) || !utf8.ValidString(lesson.Content) || !validLessonFields(lesson.Title, lesson.Content, lesson.Position) {
-					return errors.New("invalid portable course lesson")
-				}
-				if _, exists := lessonIDs[lesson.ID]; exists {
-					return errors.New("duplicate portable course lesson ID")
-				}
-				lessonIDs[lesson.ID] = struct{}{}
-				if lesson.RecipeID != "" && !recipes[lesson.RecipeID] {
-					return errors.New("unknown portable course recipe reference")
-				}
-			}
+	if *bundle.OmittedMenuRecipeLinks != omittedMenuLinks {
+		return errors.New("invalid omitted menu recipe link count")
+	}
+	if len(bundle.Attributions) > maxPortableRelationships {
+		return errors.New("too many attributions")
+	}
+	seen := make(map[string]struct{}, len(bundle.Attributions))
+	for _, item := range bundle.Attributions {
+		switch item.TargetKind {
+		case "recipe", "cookbook", "course", "menu":
+		default:
+			return errors.New("invalid attribution target kind")
 		}
-		if *bundle.OmittedCourseRecipeLinks > totalLessons {
-			return errors.New("invalid omitted course recipe link count")
+		if item.TargetID == "" || len(item.TargetID) > 80 || (item.TargetKind == "recipe" && !recipes[item.TargetID]) || (item.TargetKind == "cookbook" && !books[item.TargetID]) || (item.TargetKind == "course" && !courseIDs[item.TargetID]) || (item.TargetKind == "menu" && !menuIDs[item.TargetID]) {
+			return errors.New("unknown attribution target")
 		}
+		if !validLibraryInstanceID(item.SourceInstanceID) || !validLibraryInstanceID(item.CreatorID) {
+			return errors.New("invalid attribution identity")
+		}
+		if item.Role != "creator" && item.Role != "contributor" && item.Role != "adapter" {
+			return errors.New("invalid attribution role")
+		}
+		if !utf8.ValidString(item.Provenance) || strings.ContainsRune(item.Provenance, '\x00') || len(item.Provenance) < 1 || len(item.Provenance) > 128 {
+			return errors.New("invalid attribution provenance")
+		}
+		if item.NameClaim != "" && (!utf8.ValidString(item.NameClaim) || strings.ContainsRune(item.NameClaim, '\x00') || utf8.RuneCountInString(item.NameClaim) > 80 || len(item.NameClaim) > 320) {
+			return errors.New("invalid attribution name claim")
+		}
+		key := strings.Join([]string{item.TargetKind, item.TargetID, item.SourceInstanceID, item.CreatorID, item.Role}, "\x00")
+		if _, ok := seen[key]; ok {
+			return errors.New("duplicate attribution")
+		}
+		seen[key] = struct{}{}
 	}
 	_, err := validatePortableSnapshotReferences(bundle, bundle.snapshotFiles)
 	return err
@@ -1847,38 +1648,6 @@ func decodePortableArchive(source portableSource) (portableBundle, map[string]*z
 	input := &directoryReader{ReaderAt: source, remaining: maxPortableDirectoryBytes}
 	archive, err := zip.NewReader(input, source.Size())
 	input.remaining = math.MaxInt64
-	if errors.Is(err, zip.ErrFormat) {
-		if source.Size() > maxImportBytes {
-			return portableBundle{}, nil, errors.New("manifest exceeds the size limit")
-		}
-		data, err := io.ReadAll(io.NewSectionReader(source, 0, source.Size()))
-		if err != nil {
-			return portableBundle{}, nil, err
-		}
-		if !utf8.Valid(data) {
-			return portableBundle{}, nil, errors.New("manifest is not valid UTF-8")
-		}
-		var bundle portableBundle
-		decoder := json.NewDecoder(bytes.NewReader(data))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&bundle); err != nil {
-			return portableBundle{}, nil, err
-		}
-		var extra any
-		if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
-			return portableBundle{}, nil, errors.New("trailing JSON data")
-		}
-		if err := validatePortableCourseFieldVersion(data, bundle.Format); err != nil {
-			return portableBundle{}, nil, err
-		}
-		if err := validatePortableMenuFieldVersion(data, bundle.Format); err != nil {
-			return portableBundle{}, nil, err
-		}
-		if bundle.Format != legacyPortableFormat {
-			return portableBundle{}, nil, errors.New("expected a ZIP archive")
-		}
-		return bundle, media, nil
-	}
 	if err != nil {
 		return portableBundle{}, nil, err
 	}
@@ -1963,15 +1732,6 @@ func decodePortableArchive(source portableSource) (portableBundle, map[string]*z
 	var extra any
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return portableBundle{}, nil, errors.New("trailing manifest data")
-	}
-	if err := validatePortableCourseFieldVersion(manifest, bundle.Format); err != nil {
-		return portableBundle{}, nil, err
-	}
-	if err := validatePortableMenuFieldVersion(manifest, bundle.Format); err != nil {
-		return portableBundle{}, nil, err
-	}
-	if portableFormatVersion(bundle.Format) < 2 {
-		return portableBundle{}, nil, errors.New("unsupported archive version")
 	}
 	bundle.snapshotFiles = snapshotFiles
 	refs := map[string]bool{}

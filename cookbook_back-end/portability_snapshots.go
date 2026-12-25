@@ -23,7 +23,6 @@ import (
 )
 
 const (
-	portableFormatV8               = "cookbook-export-v8"
 	portableSnapshotEntryPrefix    = "snapshots/"
 	portableSnapshotEntryVersion   = 1
 	portableSnapshotClaimMagic     = "cookbook-private-snapshot-claim-v1\x00"
@@ -232,7 +231,7 @@ func validatePortableSnapshotReferences(bundle portableBundle, files map[string]
 		}
 		return 0, nil
 	}
-	if !portableFormatHasSnapshots(bundle.Format) || len(*bundle.SnapshotEntries) > maxPortableSnapshotEntries || len(*bundle.SnapshotEntries) != len(files) {
+	if len(*bundle.SnapshotEntries) > maxPortableSnapshotEntries || len(*bundle.SnapshotEntries) != len(files) {
 		return 0, errors.New("invalid portable snapshot entry references")
 	}
 	seenIndexes := make(map[int]struct{}, len(*bundle.SnapshotEntries))

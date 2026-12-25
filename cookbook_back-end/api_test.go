@@ -129,29 +129,29 @@ func TestPortableExportRejectsExcessiveCookbookRelationships(t *testing.T) {
 }
 
 func TestPortableImportRejectsInvalidAndOversizedBundles(t *testing.T) {
-	if err := validatePortableBundle(portableBundle{Format: portableFormat, Recipes: []portableRecipe{{ID: "r", Title: "Dish", Visibility: "public", CookbookIDs: []string{"missing"}}}}); err == nil {
+	if err := validatePortableBundle(completePortableBundle(portableBundle{Recipes: []portableRecipe{{ID: "r", Title: "Dish", Visibility: "public", CookbookIDs: []string{"missing"}}}})); err == nil {
 		t.Fatal("accepted unknown cookbook reference")
 	}
-	if err := validatePortableBundle(portableBundle{Format: "unknown"}); err == nil {
+	unknownFormat := completePortableBundle(portableBundle{})
+	unknownFormat.Format = "unknown"
+	if err := validatePortableBundle(unknownFormat); err == nil {
 		t.Fatal("accepted unsupported format")
 	}
-	invalidIngredient := portableBundle{Format: portableFormat, Recipes: []portableRecipe{{ID: "recipe", Title: "Dish", Ingredients: []ingredient{{Name: " "}}, Visibility: "private"}}}
+	invalidIngredient := completePortableBundle(portableBundle{Recipes: []portableRecipe{{ID: "recipe", Title: "Dish", Ingredients: []ingredient{{Name: " "}}, Visibility: "private"}}})
 	if err := validatePortableBundle(invalidIngredient); err == nil {
 		t.Fatal("accepted an invalid recipe ingredient")
 	}
-	duplicateRelation := portableBundle{
-		Format:    portableFormat,
+	duplicateRelation := completePortableBundle(portableBundle{
 		Cookbooks: []portableCookbook{{ID: "book", Title: "Book", Visibility: "private", RecipeIDs: []string{"recipe", "recipe"}}},
 		Recipes:   []portableRecipe{{ID: "recipe", Title: "Dish", Visibility: "private"}},
-	}
+	})
 	if err := validatePortableBundle(duplicateRelation); err == nil {
 		t.Fatal("accepted a duplicate cookbook recipe relationship")
 	}
-	inconsistentRelation := portableBundle{
-		Format:    portableFormat,
+	inconsistentRelation := completePortableBundle(portableBundle{
 		Cookbooks: []portableCookbook{{ID: "book", Title: "Book", Visibility: "private", RecipeIDs: []string{"recipe"}}},
 		Recipes:   []portableRecipe{{ID: "recipe", Title: "Dish", Visibility: "private", CookbookIDs: []string{}}},
-	}
+	})
 	if err := validatePortableBundle(inconsistentRelation); err == nil {
 		t.Fatal("accepted inconsistent cookbook relationship lists")
 	}
@@ -166,14 +166,9 @@ func TestPortableImportRejectsInvalidAndOversizedBundles(t *testing.T) {
 	}
 }
 
-func TestPortableArchiveAcceptsLegacyJSONAndRejectsUnsafeZIPPaths(t *testing.T) {
-	legacy, err := json.Marshal(portableBundle{Format: legacyPortableFormat, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	bundle, media, err := decodePortableArchive(bytes.NewReader(legacy))
-	if err != nil || bundle.Format != legacyPortableFormat || len(media) != 0 {
-		t.Fatalf("legacy import bundle=%+v media=%d err=%v", bundle, len(media), err)
+func TestPortableArchiveRejectsPlainJSONAndUnsafeZIPPaths(t *testing.T) {
+	if _, _, err := decodePortableArchive(strings.NewReader(marshalPortableBundle(t, completePortableBundle(portableBundle{})))); err == nil {
+		t.Fatal("accepted a manifest that is not inside a ZIP archive")
 	}
 
 	var archiveBytes bytes.Buffer

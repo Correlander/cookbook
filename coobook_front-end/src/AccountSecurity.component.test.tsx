@@ -12,13 +12,13 @@ function setupImportResult(result: unknown) {
   const alert = vi.fn();
   vi.stubGlobal("alert", alert);
   render(<AccountSecurity />);
-  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP or legacy JSON)"), { target: { files: [new File(["archive"], "export.json", { type: "application/json" })] } });
+  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP)"), { target: { files: [new File(["archive"], "export.zip", { type: "application/zip" })] } });
   return alert;
 }
 
-it("explains course portability and reports v7 course counts and omitted links", async () => {
+it("explains course portability and reports course counts and omitted links", async () => {
   const alert = setupImportResult({ recipes: 2, cookbooks: 1, courses: 2, course_lessons: 5, omitted_course_recipe_links: 3, course_bookmarks: 4 });
-  expect(screen.getByText(/Exports include owned recipes, cookbooks, courses, and lesson text/)).toBeTruthy();
+  expect(screen.getByText(/Exports include owned recipes, cookbooks, courses, lesson text, and menus/)).toBeTruthy();
   expect(screen.getByText(/other links are omitted and can be relinked after import/)).toBeTruthy();
   expect(screen.getByText(/Saved course references remain references and are not mapped/)).toBeTruthy();
   await waitFor(() => expect(alert).toHaveBeenCalledWith("Imported 2 recipes and 1 cookbooks as private copies, 2 courses and 5 lessons; 3 course recipe links were omitted and need relinking, plus 4 saved course references."));
@@ -29,7 +29,7 @@ it("keeps legacy import summaries valid without v7 counters", async () => {
   await waitFor(() => expect(alert).toHaveBeenCalledWith("Imported 2 recipes and 1 cookbooks as private copies, plus 3 saved course references."));
 });
 
-it("reports v10 menu counts and omitted recipe links", async () => {
+it("reports menu counts and omitted recipe links", async () => {
   const alert = setupImportResult({
     recipes: 2,
     cookbooks: 1,
@@ -38,7 +38,6 @@ it("reports v10 menu counts and omitted recipe links", async () => {
     snapshot_copies: 1,
     snapshot_references: 0,
   });
-  expect(screen.getByText(/Backends that support menu portability also include your owned private menus/)).toBeTruthy();
   await waitFor(() => expect(alert).toHaveBeenCalledWith(
     "Imported 2 recipes and 1 cookbooks as private copies, 3 private menus imported; 2 menu recipe links were omitted and need relinking; 1 private saved copy preserved as unverified and 0 saved references imported as references.",
   ));
@@ -71,7 +70,7 @@ it("does not invite a duplicate import when a successful response cannot be read
   const alert = vi.fn();
   vi.stubGlobal("alert", alert);
   render(<AccountSecurity />);
-  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP or legacy JSON)"), { target: { files: [new File(["archive"], "export.zip")] } });
+  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP)"), { target: { files: [new File(["archive"], "export.zip")] } });
 
   await waitFor(() => expect(alert).toHaveBeenCalledWith(
     "Import completed, but its summary could not be read. Check your Library before importing again.",
@@ -94,7 +93,7 @@ it("defaults to reference-only and reports v8 snapshot counts without claiming t
   render(<AccountSecurity />);
   const choice = screen.getByLabelText(/I am restoring my own personal account/);
   expect((choice as HTMLInputElement).checked).toBe(false);
-  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP or legacy JSON)"), { target: { files: [new File(["archive"], "export.zip")] } });
+  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP)"), { target: { files: [new File(["archive"], "export.zip")] } });
 
   await waitFor(() => expect(alert).toHaveBeenCalledWith("Imported 0 recipes and 0 cookbooks as private copies; 1 private saved copy preserved as unverified and 2 saved references imported as references."));
   expect(importHeaders).toEqual({ "Content-Type": "application/json" });
@@ -109,7 +108,7 @@ it("sends the snapshot preservation header only after explicit affirmation", asy
   vi.stubGlobal("alert", vi.fn());
   render(<AccountSecurity />);
   fireEvent.click(screen.getByLabelText(/I am restoring my own personal account/));
-  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP or legacy JSON)"), { target: { files: [new File(["archive"], "export.zip")] } });
+  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP)"), { target: { files: [new File(["archive"], "export.zip")] } });
 
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/import", expect.objectContaining({
     headers: {
@@ -125,7 +124,7 @@ it("explains an existing-pin conflict without silently retrying", async () => {
     : Promise.resolve(new Response("[]", { status: 200 })));
   vi.stubGlobal("fetch", fetchMock);
   render(<AccountSecurity />);
-  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP or legacy JSON)"), { target: { files: [new File(["archive"], "export.zip")] } });
+  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP)"), { target: { files: [new File(["archive"], "export.zip")] } });
 
   expect((await screen.findByRole("alert")).textContent).toContain("A saved copy already exists in this account. The import stopped without replacing it.");
   expect(fetchMock.mock.calls.filter(([input]) => String(input) === "/api/import")).toHaveLength(1);
@@ -136,7 +135,7 @@ it("identifies restricted snapshot conflicts as destination account state", asyn
     ? Promise.resolve(new Response(JSON.stringify({ error: "snapshot_restricted" }), { status: 409 }))
     : Promise.resolve(new Response("[]", { status: 200 }))));
   render(<AccountSecurity />);
-  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP or legacy JSON)"), { target: { files: [new File(["archive"], "export.zip")] } });
+  fireEvent.change(screen.getByLabelText("Import a Cookbook export (ZIP)"), { target: { files: [new File(["archive"], "export.zip")] } });
 
   expect((await screen.findByRole("alert")).textContent).toContain("A restricted saved copy already exists in this account. The import stopped without substituting a reference.");
 });

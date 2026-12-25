@@ -339,12 +339,12 @@ function RecipeDialog({
               A copy of a recipe by {recipe.creator_name}.
             </p>
           )}
-          {(recipe.prep_time_minutes || recipe.cook_time_minutes) && (
+          {(recipe.prep_time_minutes > 0 || recipe.cook_time_minutes > 0) && (
             <p className="dialog-note">
               {[
-                recipe.prep_time_minutes &&
+                recipe.prep_time_minutes > 0 &&
                   `Prep ${recipe.prep_time_minutes} min`,
-                recipe.cook_time_minutes &&
+                recipe.cook_time_minutes > 0 &&
                   `Cook ${recipe.cook_time_minutes} min`,
               ]
                 .filter(Boolean)

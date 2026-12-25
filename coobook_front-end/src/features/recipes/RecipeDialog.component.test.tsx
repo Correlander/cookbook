@@ -114,3 +114,13 @@ it("labels frozen imported copies without claiming source verification or author
   expect(screen.getByText("From https://peer.example. This personal copy is read-only.")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Create a copy" })).toBeNull();
 });
+
+it("links a copy saved from another site to its original, but not a copy made here", () => {
+  const { unmount } = renderRecipeDialog({ ...recipe, source_recipe_id: "https://chef.example.com/recipe?id=soup" }, "owner-1");
+  expect(screen.getByText(/A copy of a recipe by Avery Cook/)).toBeTruthy();
+  expect(screen.getByRole("link", { name: "See the original on chef.example.com" }).getAttribute("href"))
+    .toBe("https://chef.example.com/recipe?id=soup");
+  unmount();
+  renderRecipeDialog({ ...recipe, source_recipe_id: "recipe-0" }, "owner-1");
+  expect(screen.queryByRole("link", { name: /See the original/ })).toBeNull();
+});

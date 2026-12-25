@@ -380,6 +380,8 @@ func (h apiHandler) following(w http.ResponseWriter, r *http.Request, parts []st
 		writeFollowResult(w, http.StatusOK, item, err)
 	case len(parts) == 4 && parts[1] == "recipes" && parts[3] == "image" && r.Method == http.MethodGet:
 		h.followedRecipeImage(w, r, parts[0], parts[2])
+	case len(parts) == 4 && parts[1] == "recipes" && parts[3] == "copy" && r.Method == http.MethodPost:
+		h.copyFollowedRecipe(w, r, parts[0], parts[2])
 	case !(len(parts) == 0 && r.Method == http.MethodPost) && !(len(parts) == 1 && r.Method == http.MethodDelete) && !(len(parts) == 2 && parts[1] == "check" && r.Method == http.MethodPost):
 		writeError(w, http.StatusNotFound, "not_found")
 	case !canManage:
@@ -589,6 +591,38 @@ func readFollowedRecipe(ctx context.Context, db *sql.DB, followID, recipeID stri
 	}
 	item.Image = followedImagePath(followID, item)
 	return item, origin, nil
+}
+
+// copyFollowedRecipe gives the reader their own editable recipe. It keeps the
+// cook's name and a link to the original, and stays when the site unfollows.
+func (h apiHandler) copyFollowedRecipe(w http.ResponseWriter, r *http.Request, followID, recipeID string) {
+	item, origin, err := readFollowedRecipe(r.Context(), h.db, followID, recipeID)
+	if err != nil {
+		writeFollowResult(w, 0, nil, err)
+		return
+	}
+	tx, err := h.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	defer tx.Rollback()
+	userID := authenticatedUser(r)
+	id, err := insertRecipeCopy(r.Context(), tx, userID, recipe{
+		SourceRecipeID: origin + "/recipe?id=" + url.QueryEscape(recipeID),
+		CreatorName:    item.CreatorName, Title: item.Title, Description: item.Description,
+		Ingredients: item.Ingredients, Steps: item.Steps, Servings: item.Servings,
+		PrepTime: item.PrepTime, CookTime: item.CookTime, Tags: item.Tags,
+	}, nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	created, err := readRecipeDetail(r.Context(), tx, ContentActor{AccountID: userID}, id)
+	if err == nil {
+		err = tx.Commit()
+	}
+	writeFollowResult(w, http.StatusCreated, created, err)
 }
 
 func (h apiHandler) followedRecipeImage(w http.ResponseWriter, r *http.Request, followID, recipeID string) {

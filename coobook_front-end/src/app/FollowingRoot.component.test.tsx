@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import FollowingRoot from "./FollowingRoot.tsx";
 
@@ -64,8 +64,15 @@ it("opens a followed recipe to cook from, with its source and nothing that chang
   expect(await screen.findByText("From Chef Ana (chef.example.com)")).toBeTruthy();
   expect(screen.getByRole("button", { name: "Start cooking mode" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "See it on chef.example.com" }).getAttribute("href")).toBe("https://chef.example.com/recipe?id=ragu");
-  for (const name of [/edit/i, /save/i, /copy/i, /trash/i])
+  for (const name of [/edit/i, /trash/i])
     expect(screen.queryByRole("button", { name })).toBeNull();
+});
+
+it("says so when a copy cannot be saved, and lets the reader try again", async () => {
+  open("?id=follow-1&recipe=ragu");
+  fireEvent.click(await screen.findByRole("button", { name: "Save a copy to my recipes" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("Could not save a copy of this recipe.");
+  expect(screen.getByRole("button", { name: "Save a copy to my recipes" })).toHaveProperty("disabled", false);
 });
 
 it("says so when the cook has stopped sharing the cookbook", async () => {

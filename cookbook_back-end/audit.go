@@ -93,6 +93,9 @@ func auditAction(method, path string) string {
 			parts[3] = "{recipe_id}"
 		}
 	}
+	if len(parts) > 3 && parts[0] == "following" {
+		parts[3] = "{id}"
+	}
 	if len(parts) > 2 && parts[0] == "admin" && parts[1] == "users" {
 		parts[2] = "{id}"
 	}

@@ -5,6 +5,7 @@ import type { PublicRecipeDetail } from "../apiModels";
 import RecipeDialog from "../features/recipes/RecipeDialog.tsx";
 import FollowedCookbookDetail from "../features/following/FollowedCookbookDetail.tsx";
 import {
+  copyFollowedRecipe,
   followedCookbookHref,
   followedSource,
   getFollowedCookbook,
@@ -45,6 +46,10 @@ function FollowedRecipe({ book, recipe }: { book: FollowedCookbook; recipe: Publ
           source: followedSource(book),
           host: book.site_host,
           url: `${new URL(book.source_url).origin}/recipe?id=${encodeURIComponent(recipe.id)}`,
+          onCopy: async () => {
+            const copy = await copyFollowedRecipe(book.id, recipe.id);
+            window.location.assign(`/recipe?id=${encodeURIComponent(copy.id)}`);
+          },
         }}
         onClose={() => {}}
         onEdit={() => {}}

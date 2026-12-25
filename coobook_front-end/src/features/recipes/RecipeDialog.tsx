@@ -193,7 +193,7 @@ interface RecipeDialogProps {
   presentation?: "dialog" | "page";
   publicRead?: boolean;
   /** Set when the recipe lives on another Cookbook site that this one follows. */
-  followedFrom?: { source: string; host: string; url: string };
+  followedFrom?: { source: string; host: string; url: string; onCopy: () => Promise<void> };
   bookmark?: RecipeBookmarkView;
   onBookmarkChange?: (
     bookmark: RecipeBookmarkView | null,
@@ -236,6 +236,7 @@ function RecipeDialog({
     [cookingOpen, setCookingOpen] = useState(false),
     [deleteError, setDeleteError] = useState(""),
     [deleting, setDeleting] = useState(false),
+    [copying, setCopying] = useState(false),
     [targetServings, setTargetServings] = useState(""),
     [publicationOpen, setPublicationOpen] = useState(false);
   const [savedBookmark, setSavedBookmark] = useState(bookmark);
@@ -261,6 +262,10 @@ function RecipeDialog({
   const isPrivateSnapshot = isRemote && savedBookmark?.save_state === "snapshot";
   const sourceSequence = "sequence" in currentRecipe ? currentRecipe.sequence : undefined;
   const localRecipe = isLocalRecipe(currentRecipe);
+  // A copy saved from a followed cookbook keeps the original's address.
+  const sourceAddress = localRecipe && currentRecipe.source_recipe_id?.startsWith("https://")
+    ? currentRecipe.source_recipe_id
+    : null;
   const bookmarkTarget = isRemote
     ? { remote_object_uri: currentRecipe.id }
     : { local_recipe_id: currentRecipe.id };
@@ -342,7 +347,15 @@ function RecipeDialog({
           ) : null}
           {"source_recipe_id" in recipe && recipe.source_recipe_id && (
             <p className="dialog-note">
-              A copy of a recipe by {recipe.creator_name}.
+              A copy of a recipe by {recipe.creator_name || "another cook"}.
+              {sourceAddress && (
+                <>
+                  {" "}
+                  <a className="underline!" href={sourceAddress} rel="noreferrer">
+                    See the original on {sourceAddress.split("/")[2]}
+                  </a>
+                </>
+              )}
             </p>
           )}
           {(recipe.prep_time_minutes > 0 || recipe.cook_time_minutes > 0) && (
@@ -453,9 +466,28 @@ function RecipeDialog({
               </button>
             )}
             {followedFrom ? (
-              <a className="text-link" href={followedFrom.url} rel="noreferrer">
-                See it on {followedFrom.host}
-              </a>
+              <>
+                <button
+                  className="text-link"
+                  type="button"
+                  disabled={copying}
+                  onClick={async () => {
+                    setCopying(true);
+                    setDeleteError("");
+                    try {
+                      await followedFrom.onCopy();
+                    } catch (error: unknown) {
+                      setDeleteError(errorMessage(error, "Could not save a copy of this recipe."));
+                      setCopying(false);
+                    }
+                  }}
+                >
+                  {copying ? "Saving…" : "Save a copy to my recipes"}
+                </button>
+                <a className="text-link" href={followedFrom.url} rel="noreferrer">
+                  See it on {followedFrom.host}
+                </a>
+              </>
             ) : <BookmarkAction
               currentUserID={currentUserID}
               target={bookmarkTarget}

@@ -6,6 +6,7 @@ import useRecipeFeed from "../features/recipes/useRecipeFeed.ts";
 import RecipeCardContents from "../features/recipes/RecipeCardContents.tsx";
 import { recipeRelationshipLabel } from "../features/recipes/recipeRelationship.ts";
 import CookbookCollection from "../features/cookbooks/CookbookCollection.tsx";
+import FollowedCookbooks from "../features/following/FollowedCookbooks.tsx";
 import PublicCourses from "../PublicCourses.tsx";
 import ViewSwitcher from "../components/ViewSwitcher.tsx";
 import usePublicAuthConfig from "../features/auth/usePublicAuthConfig.ts";
@@ -68,7 +69,10 @@ function DiscoverPage() {
         {state.status === "loading" ? <p className="cookbook-dashboard" role="status">Checking your session…</p> :
           state.status === "error" ? <SessionCheckError message={state.message} onRetry={() => void refreshSession()} /> :
             route.type === "recipes" ? <DiscoverRecipes signedIn={state.status === "authenticated"} currentUserID={currentUser?.id ?? null} query={route.query} /> :
-              route.type === "cookbooks" ? <CookbookCollection mode={state.status === "authenticated" ? "accessible" : "public"} user={currentUser} surface="page" readOnly /> :
+              route.type === "cookbooks" ? <>
+                <CookbookCollection mode={state.status === "authenticated" ? "accessible" : "public"} user={currentUser} surface="page" readOnly />
+                {state.status === "authenticated" && <FollowedCookbooks />}
+              </> :
                 coursesEnabled === null ? <p role="status">Checking enabled features…</p> :
                   coursesEnabled ? <PublicCourses /> : <p className="cookbook-empty">Public courses are unavailable on this Cookbook.</p>}
       </main>

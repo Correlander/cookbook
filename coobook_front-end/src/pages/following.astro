@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import FollowingRoot from '../app/FollowingRoot.tsx'
+
+const title = 'Followed cookbook — Cookbook'
+const description = 'Read a cookbook this site follows on another Cookbook site.'
+---
+
+<BaseLayout title={title} description={description} robots="noindex,nofollow">
+  <FollowingRoot client:load />
+</BaseLayout>

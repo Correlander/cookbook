@@ -22,6 +22,7 @@ type apiHandler struct {
 	db               *sql.DB
 	mediaDir         string
 	federationKeyDir string
+	followClient     *http.Client
 }
 type publicRecipeHandler struct{ db *sql.DB }
 
@@ -274,6 +275,8 @@ func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.courseBookmarks(w, r, "")
 	case len(parts) == 3 && parts[0] == "library" && parts[1] == "course-bookmarks":
 		h.courseBookmarks(w, r, parts[2])
+	case parts[0] == "following":
+		h.following(w, r, parts[1:])
 	case len(parts) == 1 && parts[0] == "cookbooks":
 		h.cookbooks(w, r)
 	case len(parts) == 2 && parts[0] == "cookbooks":

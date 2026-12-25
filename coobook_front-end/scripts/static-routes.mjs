@@ -18,4 +18,5 @@ export const staticRoutes = [
   { source: 'menu.astro', file: 'menu.html', route: '/menu', aliases: ['/menu', '/menu.html'] },
   { source: 'discover.astro', file: 'discover.html', route: '/discover', aliases: ['/discover', '/discover.html'] },
   { source: 'create.astro', file: 'create.html', route: '/create', aliases: ['/create', '/create.html'] },
+  { source: 'following.astro', file: 'following.html', route: '/following', aliases: ['/following', '/following.html'] },
 ]

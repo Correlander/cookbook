@@ -505,8 +505,8 @@ func TestBackupActorFixture(t *testing.T) {
                 source_db.close()
             if source_schema_version is None or source_schema_version[0] is None:
                 self.fail("generated source database has no migration version")
-            if source_schema_version[0] != 17:
-                self.fail(f"generated source database schema version is {source_schema_version[0]}, expected 17")
+            if source_schema_version[0] != 18:
+                self.fail(f"generated source database schema version is {source_schema_version[0]}, expected 18")
 
             # Seed a checkpointed baseline, then prove a later committed menu edit is in WAL.
             connection = sqlite3.connect(database)

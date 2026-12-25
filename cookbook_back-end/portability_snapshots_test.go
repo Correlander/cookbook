@@ -136,7 +136,7 @@ func TestPortableSnapshotV9SamePersonImportPreservesOpaqueClaim(t *testing.T) {
 	db, h, _, objectURI, original, eventBody := createPortableSnapshotFixture(t)
 	sourceArchive := exportPortableSnapshotArchive(t, h, "viewer")
 	bundle, entries, files := portableSnapshotArchive(t, sourceArchive)
-	if bundle.Format != portableFormatV10 || len(entries) != 1 || len(files) != 1 {
+	if bundle.Format != portableFormatV11 || len(entries) != 1 || len(files) != 1 {
 		t.Fatalf("v9 snapshot export format/count=%q/%d files=%d", bundle.Format, len(entries), len(files))
 	}
 	entry := entries[0]

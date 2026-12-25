@@ -185,6 +185,10 @@ export interface RecipeSummary {
 
 export interface RecipeStep {
   text: string;
+  /** Missing when the writer gave no time for this step. */
+  minutes?: number;
+  /** The cook can walk away during this step. */
+  hands_off?: boolean;
 }
 
 export interface RecipeIngredient {
@@ -485,7 +489,7 @@ export interface Recipe {
   title: string;
   description: string;
   ingredients: RecipeIngredient[];
-  steps: Array<{ text: string }>;
+  steps: RecipeStep[];
   servings: number;
   prep_time_minutes: number;
   cook_time_minutes: number;
@@ -514,7 +518,7 @@ export interface RecipeWritePayload {
   edit_policy: string;
   cookbook_ids?: string[];
   ingredients: RecipeIngredient[];
-  steps: Array<{ text: string }>;
+  steps: RecipeStep[];
   version?: number;
   confirm_public_access?: true;
 }

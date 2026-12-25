@@ -532,7 +532,33 @@ it("does not offer owner-only sharing and photo controls to a cookbook editor", 
     edit_policy: "cookbook_editors",
   });
   await screen.findByLabelText("Step 1");
-  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.getAllByRole("checkbox")).toEqual([
+    screen.getByLabelText("Hands-off: I can walk away during step 1"),
+  ]);
   expect(screen.queryByLabelText(/Recipe photo/)).toBeNull();
   expect(screen.getByText("Only the recipe owner can change the photo.")).toBeTruthy();
+});
+
+it("keeps step times when editing and saves changed ones", async () => {
+  let payload: { steps?: unknown } | undefined;
+  const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.body) {
+      payload = JSON.parse(String(init.body)) as { steps?: unknown };
+      return Promise.resolve(response(recipe));
+    }
+    return Promise.resolve(response(String(url) === "/api/cookbooks" ? [] : { profile }));
+  });
+  mount(fetchMock, {
+    ...recipe,
+    steps: [{ text: "Season.", minutes: 10 }, { text: "Roast.", minutes: 80, hands_off: true }, { text: "Rest." }],
+  });
+  fireEvent.change(await screen.findByLabelText("Minutes for step 2 (optional)"), { target: { value: "90" } });
+  fireEvent.change(screen.getByLabelText("Minutes for step 1 (optional)"), { target: { value: "" } });
+  fireEvent.click(screen.getByLabelText("Hands-off: I can walk away during step 3"));
+  fireEvent.submit(document.querySelector("form")!);
+  await waitFor(() => expect(payload?.steps).toEqual([
+    { text: "Season." },
+    { text: "Roast.", minutes: 90, hands_off: true },
+    { text: "Rest.", hands_off: true },
+  ]));
 });

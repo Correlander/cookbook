@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,7 @@ func TestPortableV5ExportImportPreservesCookbookReferenceIdentityOnly(t *testing
 	}
 	h := apiHandler{db: db}
 	manifest, bundle := exportPortableBookmarkManifest(t, h, "reader")
-	if bundle.Format != portableFormatV10 || len(bundle.Cookbooks) != 1 {
+	if bundle.Format != portableFormatV11 || len(bundle.Cookbooks) != 1 {
 		t.Fatalf("v5 export format/cookbooks=%q/%d", bundle.Format, len(bundle.Cookbooks))
 	}
 	bookmarks, err := portableCookbookBookmarksFromBundle(bundle)
@@ -199,7 +200,7 @@ func TestPortableCookbookBookmarkDatabaseFailureRollsBackImportedCopy(t *testing
 
 func TestPortableV9V10CookbookRecipeAssociationsAreReciprocalAndAtomic(t *testing.T) {
 	db := testDatabase(t)
-	users := []string{"valid-v9", "valid-v10", "invalid-v9-recipe-side", "invalid-v9-cookbook-side", "invalid-v10-recipe-side", "invalid-v10-cookbook-side"}
+	users := []string{"valid-v9", "valid-v10", "valid-v11", "invalid-v9-recipe-side", "invalid-v9-cookbook-side", "invalid-v10-recipe-side", "invalid-v10-cookbook-side", "invalid-v11-recipe-side", "invalid-v11-cookbook-side"}
 	for _, user := range users {
 		if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES(?,?,?,'now')`, user, user+"@example.test", user); err != nil {
 			t.Fatal(err)
@@ -213,13 +214,13 @@ func TestPortableV9V10CookbookRecipeAssociationsAreReciprocalAndAtomic(t *testin
 			Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{},
 			CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"),
 		}
-		if format == portableFormatV9 || format == portableFormatV10 {
+		if portableFormatVersion(format) >= 9 {
 			courses := []portableCourse{}
 			omittedCourseLinks := 0
 			snapshots := []portableSnapshotReference{}
 			bundle.Courses, bundle.OmittedCourseRecipeLinks, bundle.SnapshotEntries = &courses, &omittedCourseLinks, &snapshots
 		}
-		if format == portableFormatV10 {
+		if portableFormatVersion(format) >= 10 {
 			menus := []portableMenu{}
 			omittedMenuLinks := 0
 			bundle.Menus, bundle.OmittedMenuRecipeLinks = &menus, &omittedMenuLinks
@@ -227,12 +228,9 @@ func TestPortableV9V10CookbookRecipeAssociationsAreReciprocalAndAtomic(t *testin
 		return bundle
 	}
 
-	for _, format := range []string{portableFormatV9, portableFormatV10} {
+	for _, format := range []string{portableFormatV9, portableFormatV10, portableFormatV11} {
 		validArchive := portableBookmarkArchive(t, makeBundle(format, []string{"source-recipe"}, []string{"source-book"}), nil)
-		validUser := "valid-v9"
-		if format == portableFormatV10 {
-			validUser = "valid-v10"
-		}
+		validUser := "valid-v" + strconv.Itoa(portableFormatVersion(format))
 		validImport := importPortableBookmarkArchive(t, apiHandler{db: db}, validUser, validArchive)
 		if validImport.Code != http.StatusCreated {
 			t.Fatalf("valid %s association import failed: %d %s", format, validImport.Code, validImport.Body)

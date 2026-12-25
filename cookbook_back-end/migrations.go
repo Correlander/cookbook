@@ -119,6 +119,11 @@ func registeredSchemaMigrations() []schemaMigration {
 		name:     "minimal-site-branding",
 		checksum: migrationChecksum("minimal-site-branding", siteBrandingSchemaDDL),
 		apply:    applySiteBrandingMigration,
+	}, {
+		version:  18,
+		name:     "followed-cookbooks",
+		checksum: migrationChecksum("followed-cookbooks", followedCookbooksDDL),
+		apply:    applyFollowedCookbooksMigration,
 	}}
 }
 

@@ -68,8 +68,8 @@ func TestFreshDatabaseRecordsAllRegisteredMigrations(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if latestSchemaVersion() != 17 {
-		t.Fatalf("registered latest migration=%d, want v17 site branding", latestSchemaVersion())
+	if latestSchemaVersion() != 18 {
+		t.Fatalf("registered latest migration=%d, want v18 followed cookbooks", latestSchemaVersion())
 	}
 	if got := migrationVersion(t, db); got != latestSchemaVersion() {
 		t.Fatalf("migration version=%d, want latest %d", got, latestSchemaVersion())

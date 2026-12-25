@@ -81,7 +81,7 @@ func auditChanges(db *sql.DB, next http.Handler) http.Handler {
 
 func auditAction(method, path string) string {
 	parts := strings.Split(strings.Trim(strings.TrimPrefix(path, "/api/"), "/"), "/")
-	if len(parts) > 1 && (parts[0] == "recipes" || parts[0] == "cookbooks") {
+	if len(parts) > 1 && (parts[0] == "recipes" || parts[0] == "cookbooks" || parts[0] == "following") {
 		parts[1] = "{id}"
 		if parts[0] == "recipes" && len(parts) > 3 && parts[2] == "revisions" {
 			parts[3] = "{version}"

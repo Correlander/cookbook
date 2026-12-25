@@ -107,6 +107,7 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("configure authentication: %w", err)
 	}
+	cfg.followClient = buildFollowClient()
 	server := newApplicationServer(cfg.address, handlerWithAuthConfig(db, auth, cfg))
 	listener, err := net.Listen("tcp", cfg.address)
 	if err != nil {
@@ -118,6 +119,8 @@ func run() error {
 	startFederationOutboxWorker(ctx, db, cfg.federationKeyDir)
 	backfillDone := startLibraryRemoteSearchBackfill(ctx, db)
 	defer stopAndWaitForWorker(stop, backfillDone)
+	followDone := startFollowWorker(ctx, db, cfg.followClient)
+	defer stopAndWaitForWorker(stop, followDone)
 	log.Printf("Cookbook API listening on %s", cfg.address)
 	serverErr := runHTTPServer(ctx, server, listener, 20*time.Second)
 	return serverErr

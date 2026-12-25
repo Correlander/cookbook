@@ -8,6 +8,7 @@ import type {
 import { errorMessage } from "../../apiModels";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
 import RecipeCardContents from "../recipes/RecipeCardContents.tsx";
+import FollowThisCookbook from "../following/FollowThisCookbook.tsx";
 import CookbookBookmarkAction from "./CookbookBookmarkAction.tsx";
 import CookbookForm from "./CookbookForm.tsx";
 import CookbookMembers from "./CookbookMembers.tsx";
@@ -216,6 +217,9 @@ export default function CookbookDetail({
           Back to cookbooks
         </a>
       </p>
+      {(isPublic || ("visibility" in book && book.visibility === "public" && ownerID === currentUserID)) && (
+        <FollowThisCookbook cookbookID={book.id} isOwner={!isPublic} />
+      )}
       <div className="cookbook-filters">
         <label className="cookbook-search">
           <span>Search recipes</span>

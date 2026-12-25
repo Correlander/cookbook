@@ -65,6 +65,7 @@ test('static host preserves confirmation query and proxies public Host, Origin, 
     await writeFile(join(dist, 'menu.html'), '<!doctype html><html><head><meta name="robots" content="noindex,nofollow"><title>Private menu</title></head></html>')
     await writeFile(join(dist, 'discover.html'), '<!doctype html><html><head><meta name="robots" content="noindex,nofollow"><title>Browse</title></head></html>')
     await writeFile(join(dist, 'create.html'), '<!doctype html><html><head><meta name="robots" content="noindex,nofollow"><title>Create</title></head></html>')
+    await writeFile(join(dist, 'following.html'), '<!doctype html><html><head><meta name="robots" content="noindex,nofollow"><title>Followed cookbook</title></head></html>')
     await writeFile(join(dist, 'static-csp.json'), JSON.stringify([
       { route: '/', policy: "default-src 'self'; script-src 'self'" },
       { route: '/auth/confirm', policy: "default-src 'self'; style-src 'self'" },
@@ -83,6 +84,7 @@ test('static host preserves confirmation query and proxies public Host, Origin, 
       { route: '/menu', policy: "default-src 'self'; script-src 'self'; style-src 'self'" },
       { route: '/discover', policy: "default-src 'self'; script-src 'self'; style-src 'self'" },
       { route: '/create', policy: "default-src 'self'; script-src 'self'; style-src 'self'" },
+      { route: '/following', policy: "default-src 'self'; script-src 'self'; style-src 'self'" },
     ]))
     await writeFile(join(temp, 'secret.txt'), 'outside static root')
     child = spawn(process.execPath, [join(root, 'coobook_front-end/scripts/static-host.mjs')], {
@@ -175,6 +177,7 @@ test('static host preserves confirmation query and proxies public Host, Origin, 
       { path: '/cookbook', policy: "default-src 'self'; img-src 'self'", title: /Cookbook/ },
       { path: '/course', policy: "default-src 'self'; script-src 'self'; style-src 'self'", title: /Course/ },
       { path: '/menu', policy: "default-src 'self'; script-src 'self'; style-src 'self'", title: /Private menu/ },
+      { path: '/following', policy: "default-src 'self'; script-src 'self'; style-src 'self'", title: /Followed cookbook/ },
     ]) {
       for (const alias of [page.path, `${page.path}.html`]) {
         const response = await fetch(`${base}${alias}?id=synthetic-id`)

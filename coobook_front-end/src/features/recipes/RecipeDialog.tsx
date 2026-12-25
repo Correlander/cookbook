@@ -192,6 +192,8 @@ interface RecipeDialogProps {
   canFork: boolean;
   presentation?: "dialog" | "page";
   publicRead?: boolean;
+  /** Set when the recipe lives on another Cookbook site that this one follows. */
+  followedFrom?: { source: string; host: string; url: string };
   bookmark?: RecipeBookmarkView;
   onBookmarkChange?: (
     bookmark: RecipeBookmarkView | null,
@@ -214,6 +216,7 @@ function RecipeDialog({
   canFork,
   presentation = "dialog",
   publicRead = false,
+  followedFrom,
   bookmark,
   onBookmarkChange,
   onCopied,
@@ -330,6 +333,8 @@ function RecipeDialog({
                 ? "Owned by you · Your copy"
                 : "Owned by you"}
             </p>
+          ) : followedFrom ? (
+            <p className="dialog-note">From {followedFrom.source}</p>
           ) : publicRead ? (
             <p className="dialog-note">Public on this instance</p>
           ) : !isRemote ? (
@@ -447,7 +452,11 @@ function RecipeDialog({
                 Create a copy
               </button>
             )}
-            <BookmarkAction
+            {followedFrom ? (
+              <a className="text-link" href={followedFrom.url} rel="noreferrer">
+                See it on {followedFrom.host}
+              </a>
+            ) : <BookmarkAction
               currentUserID={currentUserID}
               target={bookmarkTarget}
               bookmark={savedBookmark}
@@ -455,7 +464,7 @@ function RecipeDialog({
                 setSavedBookmark(nextBookmark ?? undefined);
                 onBookmarkChange?.(nextBookmark, created, removed);
               }}
-            />
+            />}
             {!isRemote && presentation === "dialog" && (
               <a
                 className="text-link"

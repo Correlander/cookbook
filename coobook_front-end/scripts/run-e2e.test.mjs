@@ -106,6 +106,9 @@ if (argv[0] === 'build') {
   const output = argv[argv.indexOf('-o') + 1]
   writeFileSync(output, ${JSON.stringify(fakeApiScript(join(testRoot, 'built-api-started.json')))})
   chmodSync(output, 0o700)
+} else {
+  // Stay running until the test stops the runner, so it never reaches the missing Playwright binary first.
+  setInterval(() => {}, 1000)
 }
 `
   await writeFile(fakeNpm, script, { mode: 0o700 })

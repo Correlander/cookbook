@@ -92,6 +92,9 @@ function RecipeFormInstance({
     [cookbookIDs, setCookbookIDs] = useState<string[]>(
       recipe?.cookbook_ids || [],
     ),
+    [editorsCanEdit, setEditorsCanEdit] = useState(
+      recipe?.edit_policy === "cookbook_editors",
+    ),
     [imageFile, setImageFile] = useState<File | null>(null),
     [error, setError] = useState(""),
     [publisherProfileRequired, setPublisherProfileRequired] = useState(false),
@@ -220,7 +223,7 @@ function RecipeFormInstance({
           .map((tag) => tag.trim())
           .filter(Boolean),
         visibility,
-        edit_policy: recipe?.edit_policy || "owner_only",
+        edit_policy: editorsCanEdit ? "cookbook_editors" : "owner_only",
         ...(canManageCookbookSharing ? { cookbook_ids: cookbookIDs } : {}),
         ingredients: ingredients
           .split("\n")
@@ -370,15 +373,25 @@ function RecipeFormInstance({
           cookbooks.
         </p>
         <form onSubmit={submit}>
-          <label htmlFor="recipe-image">
-            Recipe photo (JPEG, PNG, or WebP; max 5 MiB)
-          </label>
-          <input
-            id="recipe-image"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(event) => setImageFile(event.target.files?.[0] || null)}
-          />
+          {canManageCookbookSharing ? (
+            <>
+              <label htmlFor="recipe-image">
+                Recipe photo (JPEG, PNG, or WebP; max 5 MiB)
+              </label>
+              <input
+                id="recipe-image"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(event) =>
+                  setImageFile(event.target.files?.[0] || null)
+                }
+              />
+            </>
+          ) : (
+            <p className="dialog-note">
+              Only the recipe owner can change the photo.
+            </p>
+          )}
           {recipe?.image && (
             <img
               className="recipe-dialog__image"
@@ -554,6 +567,14 @@ function RecipeFormInstance({
                     </option>
                   ))}
               </select>
+              <label className="checkbox-row">
+                <input
+                  type="checkbox"
+                  checked={editorsCanEdit}
+                  onChange={(event) => setEditorsCanEdit(event.target.checked)}
+                />
+                Editors of these cookbooks can edit this recipe.
+              </label>
             </>
           )}
           {legacySharingSafetyBlocked && (

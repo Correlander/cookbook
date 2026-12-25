@@ -1274,6 +1274,8 @@ func (h apiHandler) recipeByID(w http.ResponseWriter, r *http.Request, id string
 		return
 	}
 	in := input.recipeInput
+	// validate fills in a default; an update that omits the policy must keep it.
+	requestedEditPolicy := in.EditPolicy
 	if err := in.validate(); err != nil {
 		writeError(w, 400, "invalid_recipe")
 		return
@@ -1317,6 +1319,7 @@ func (h apiHandler) recipeByID(w http.ResponseWriter, r *http.Request, id string
 			CookTime: in.CookTime, TagsJSON: tagsJSON, Visibility: in.Visibility,
 		},
 		CookbookIDs: in.cookbookIDs(), ReplaceCookbookRefs: in.CookbookIDs != nil || in.UserID == owner,
+		EditPolicy:          requestedEditPolicy,
 		ConfirmPublicAccess: input.ConfirmPublicAccess, VisibilityChanged: &visibilityChanged,
 		CanonicalResponse: &response,
 	})

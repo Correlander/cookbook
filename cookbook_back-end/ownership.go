@@ -56,7 +56,7 @@ func (h apiHandler) transferRecipe(w http.ResponseWriter, r *http.Request, recip
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	result, err := tx.ExecContext(r.Context(), `UPDATE recipes SET owner_id=? WHERE id=? AND owner_id=? AND deleted_at IS NULL`, recipientID, recipeID, ownerID)
+	result, err := tx.ExecContext(r.Context(), `UPDATE recipes SET owner_id=?,edit_policy='owner_only' WHERE id=? AND owner_id=? AND deleted_at IS NULL`, recipientID, recipeID, ownerID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return

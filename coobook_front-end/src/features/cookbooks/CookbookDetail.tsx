@@ -16,6 +16,7 @@ import {
   COOKBOOK_PAGE_SIZE,
   listCookbookRecipes,
   listPublicCookbookRecipes,
+  removeCookbookRecipe,
 } from "./cookbookApi.ts";
 
 type CookbookView = Cookbook | PublicCookbook;
@@ -63,6 +64,8 @@ export default function CookbookDetail({
   filterKeyRef.current = filterKey;
   const publicBook = isPublicCookbook(book) ? book : null;
   const ownerID = "owner_id" in book ? book.owner_id : null;
+  const ownsBook = !isPublic && currentUserID !== null && ownerID === currentUserID;
+  const canAddRecipes = !isPublic && "can_add_recipes" in book && book.can_add_recipes === true;
 
   useEffect(() => {
     let active = true;
@@ -132,6 +135,25 @@ export default function CookbookDetail({
     }
   }
 
+  async function removeRecipe(recipe: CookbookRecipe) {
+    if (
+      !window.confirm(
+        `Take “${recipe.title}” out of ${book.title}? The recipe isn’t deleted. The person who added it keeps it.`,
+      )
+    )
+      return;
+    setError("");
+    try {
+      await removeCookbookRecipe(book.id, recipe.id);
+      setRecipes((current) => current.filter((item) => item.id !== recipe.id));
+      setOffset((current) => current - 1);
+    } catch (removeError: unknown) {
+      setError(
+        errorMessage(removeError, "Could not take this recipe out of the cookbook."),
+      );
+    }
+  }
+
   return (
     <section
       className="cookbook-dashboard"
@@ -148,7 +170,7 @@ export default function CookbookDetail({
           </span>
           <h1 id="cookbook-detail-title">{book.title}</h1>
         </div>
-        {!isPublic && ownerID === currentUserID && (
+        {ownsBook && (
           <div>
             <button
               className="text-link"
@@ -179,6 +201,16 @@ export default function CookbookDetail({
           resourceKind="cookbook"
           currentUserID={currentUserID}
         />
+      )}
+      {canAddRecipes && (
+        <p className="mb-4">
+          <a
+            className="button button--green"
+            href={`/create?type=recipes&cookbook=${encodeURIComponent(book.id)}`}
+          >
+            Add a recipe
+          </a>
+        </p>
       )}
       <p className="cookbook-detail__navigation">
         <a className="text-link" href={backHref(returnQuery)}>
@@ -231,25 +263,36 @@ export default function CookbookDetail({
       ) : recipes.length ? (
         <div className="recipe-grid">
           {recipes.map((recipe) => (
-            <a
-              className="recipe-card block"
-              href={`/recipe?id=${encodeURIComponent(recipe.id)}`}
-              aria-label={`Open ${recipe.title}`}
-              key={recipe.id}
-            >
-              <RecipeCardContents
-                title={recipe.title}
-                creatorName={recipe.creator_name}
-                creatorAttributions={
-                  !isPublic && "can_edit" in recipe
-                    ? recipe.creator_attributions
-                    : undefined
-                }
-                image={recipe.image}
-                stepCount={recipe.steps.length}
-                relationshipLabel={`In ${book.title}`}
-              />
-            </a>
+            <div key={recipe.id}>
+              <a
+                className="recipe-card block"
+                href={`/recipe?id=${encodeURIComponent(recipe.id)}`}
+                aria-label={`Open ${recipe.title}`}
+              >
+                <RecipeCardContents
+                  title={recipe.title}
+                  creatorName={recipe.creator_name}
+                  creatorAttributions={
+                    !isPublic && "can_edit" in recipe
+                      ? recipe.creator_attributions
+                      : undefined
+                  }
+                  image={recipe.image}
+                  stepCount={recipe.steps.length}
+                  relationshipLabel={`In ${book.title}`}
+                />
+              </a>
+              {ownsBook && !("owner_id" in recipe && recipe.owner_id === currentUserID) && (
+                <button
+                  className="text-link"
+                  type="button"
+                  aria-label={`Take ${recipe.title} out of this cookbook`}
+                  onClick={() => removeRecipe(recipe)}
+                >
+                  Take out of this cookbook
+                </button>
+              )}
+            </div>
           ))}
         </div>
       ) : (

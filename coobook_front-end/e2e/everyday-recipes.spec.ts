@@ -198,7 +198,9 @@ test("a household shares a cookbook, copies from it, hands a recipe over and sig
     await page.getByRole("button", { name: "Share and manage members" }).click();
     await members.getByLabel("Role for Cousin").selectOption("editor");
     await expect(members.getByText("household-cousin@example.test · editor")).toBeVisible();
+    const removal = answerConfirmation(page, true);
     await members.locator(".passkey-row", { hasText: "Cousin" }).getByRole("button", { name: "Remove" }).click();
+    expect(await removal).toContain("the recipes they added will leave it too");
     await expect(members.getByLabel("Role for Cousin")).toHaveCount(0);
     expect((await cousin.request.get(`/api/recipes/${recipeID}`)).status()).toBe(404);
 

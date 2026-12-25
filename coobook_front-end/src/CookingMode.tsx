@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { CookingRecipe } from "./apiModels";
 import { stepTiming } from "./steps.ts";
+import useKeepScreenOn from "./useKeepScreenOn.ts";
 
 interface CookingModeProps {
   recipe: CookingRecipe;
@@ -9,6 +10,7 @@ interface CookingModeProps {
 }
 
 export default function CookingMode({ recipe, onClose }: CookingModeProps) {
+  useKeepScreenOn();
   const [step, setStep] = useState(0);
   const dialogRef = useRef<HTMLElement>(null);
   const [checked, setChecked] = useState(() => new Set());

@@ -58,7 +58,7 @@ A photo is uploaded separately, after the recipe is saved. That is why a new rec
 
 There are four separate ways to share, each with its own rules.
 
-**With people you know: put it in a cookbook.** Invite someone to a cookbook and they can read everything in it. The app gives you an invitation link to pass on yourself; it doesn't email it. The person then signs in by email link to accept, so invitations only work if the server has email set up.
+**With people you know: put it in a cookbook.** Invite someone to a cookbook and they can read everything in it. A **viewer** can read. An **editor** can also add their own recipes, so a family can fill one cookbook together. The app gives you an invitation link to pass on yourself; it doesn't email it. The person then signs in by email link to accept, so invitations only work if the server has email set up.
 
 **With anyone: make it public.** All four of these must be true:
 
@@ -87,8 +87,9 @@ This is separate from federation. It needs no keys, approval or accounts on the 
 ### Things that may surprise you
 
 - **"Unlisted" is not "anyone with the link".** Someone outside the cookbook who has the link gets "not found". In practice, unlisted behaves like private.
-- **A cookbook "editor" can edit a recipe only if its owner allows it.** The owner ticks "Editors of these cookbooks can edit this recipe" on the recipe form. It is off by default, covers every cookbook the recipe is in, and turns off again when the recipe is transferred. Only the owner can change the photo.
-- **Only a cookbook's owner can add recipes to it**, and only their own. Two people can't fill one shared cookbook together.
+- **A cookbook's owner and editors can change someone else's recipe only if that person allows it.** The recipe's owner ticks "Editors of these cookbooks can edit this recipe" on the recipe form. It is off by default, covers every cookbook the recipe is in, and turns off again when the recipe is transferred. Only the owner can change the photo.
+- **You can only add your own recipes to a cookbook.** Everyone in the cookbook can read a recipe once it's there, including the cookbook's owner. It still belongs to the person who added it.
+- **Two people can take a recipe out of a cookbook:** the recipe's owner, on the recipe form, and the cookbook's owner, on the cookbook page. The recipe itself isn't deleted. When someone is removed from a cookbook, their recipes leave it too.
 
 ## Where the complexity sits
 

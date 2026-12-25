@@ -68,9 +68,15 @@ export default function CookbookMembers({
       setError(errorMessage(err, "Could not update this member."));
     }
   }
-  async function removeMember(userID: string) {
+  async function removeMember(member: CookbookMember) {
+    if (
+      !window.confirm(
+        `Remove ${member.display_name}? They will no longer see this cookbook, and the recipes they added will leave it too.`,
+      )
+    )
+      return;
     try {
-      await removeCookbookMember(book.id, userID);
+      await removeCookbookMember(book.id, member.user_id);
       await reload();
     } catch (err: unknown) {
       setError(errorMessage(err, "Could not remove this member."));
@@ -134,7 +140,7 @@ export default function CookbookMembers({
                   <button
                     type="button"
                     className="text-link"
-                    onClick={() => removeMember(member.user_id)}
+                    onClick={() => removeMember(member)}
                   >
                     Remove
                   </button>
@@ -160,8 +166,8 @@ export default function CookbookMembers({
               setRole(event.target.value as CookbookInvitation["role"])
             }
           >
-            <option value="viewer">Viewer</option>
-            <option value="editor">Editor</option>
+            <option value="viewer">Viewer: can read</option>
+            <option value="editor">Editor: can also add their own recipes</option>
           </select>
           <button className="button button--green" type="submit">
             Create invitation

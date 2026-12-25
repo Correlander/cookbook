@@ -117,7 +117,8 @@ func recipeMemberRolesForActor(ctx context.Context, queryer contentQueryer, acto
 		return result, nil
 	}
 	var placeholders strings.Builder
-	args := make([]any, 0, len(recipeIDs)+1)
+	args := make([]any, 0, len(recipeIDs)+2)
+	args = append(args, actorID)
 	for index, id := range recipeIDs {
 		if index > 0 {
 			placeholders.WriteByte(',')
@@ -126,10 +127,11 @@ func recipeMemberRolesForActor(ctx context.Context, queryer contentQueryer, acto
 		args = append(args, id)
 	}
 	args = append(args, actorID)
-	rows, err := queryer.QueryContext(ctx, `SELECT cr.recipe_id,m.role FROM cookbook_recipes cr
-		JOIN cookbook_memberships m ON m.cookbook_id=cr.cookbook_id
-		WHERE cr.recipe_id IN (`+placeholders.String()+`) AND m.user_id=?
-		ORDER BY cr.recipe_id,CASE m.role WHEN 'editor' THEN 0 ELSE 1 END,m.cookbook_id`, args...)
+	rows, err := queryer.QueryContext(ctx, `SELECT cr.recipe_id,COALESCE(m.role,'owner') AS member_role FROM cookbook_recipes cr
+		JOIN cookbooks c ON c.id=cr.cookbook_id
+		LEFT JOIN cookbook_memberships m ON m.cookbook_id=c.id AND m.user_id=?
+		WHERE cr.recipe_id IN (`+placeholders.String()+`) AND (m.role IS NOT NULL OR c.owner_id=?)
+		ORDER BY cr.recipe_id,CASE member_role WHEN 'viewer' THEN 1 ELSE 0 END,cr.cookbook_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read recipe member roles: %w", err)
 	}
@@ -181,7 +183,8 @@ func readCookbookDetails(ctx context.Context, queryer contentQueryer, actorID st
 		ids = append(ids, id)
 	}
 	var placeholders strings.Builder
-	args := make([]any, 0, len(ids)+2)
+	args := make([]any, 0, len(ids)+4)
+	args = append(args, actorID, actorID)
 	for index, id := range ids {
 		if index > 0 {
 			placeholders.WriteByte(',')
@@ -190,7 +193,7 @@ func readCookbookDetails(ctx context.Context, queryer contentQueryer, actorID st
 		args = append(args, id)
 	}
 	args = append(args, actorID, actorID)
-	rows, err := queryer.QueryContext(ctx, `SELECT c.id,c.owner_id,c.title,c.description,c.visibility,c.created_at,c.updated_at
+	rows, err := queryer.QueryContext(ctx, `SELECT c.id,c.owner_id,c.title,c.description,c.visibility,c.created_at,c.updated_at,`+cookbookContributorPredicate+`
 		FROM cookbooks c JOIN instance_settings s ON s.id=1
 		WHERE c.id IN (`+placeholders.String()+`) AND `+cookbookActorReadPredicate+`
 		ORDER BY c.id`, args...)
@@ -200,7 +203,7 @@ func readCookbookDetails(ctx context.Context, queryer contentQueryer, actorID st
 	visibleIDs := make([]string, 0, len(ids))
 	for rows.Next() {
 		var item cookbook
-		if err := rows.Scan(&item.ID, &item.OwnerID, &item.Title, &item.Description, &item.Visibility, &item.CreatedAt, &item.UpdatedAt); err != nil {
+		if err := rows.Scan(&item.ID, &item.OwnerID, &item.Title, &item.Description, &item.Visibility, &item.CreatedAt, &item.UpdatedAt, &item.CanAddRecipes); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan cookbook details: %w", err)
 		}

@@ -65,10 +65,25 @@ func readMenuRecipeSummaries(ctx context.Context, queryer contentQueryer, actorI
 }
 
 // These predicates are the SQL read boundary for authenticated content lists.
-// Profile visibility never substitutes for resource access.
-const recipeActorReadPredicate = `((r.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_recipes cr JOIN cookbook_memberships m ON m.cookbook_id=cr.cookbook_id WHERE cr.recipe_id=r.id AND m.user_id=?)) OR (s.public_instance=1 AND r.visibility='public' AND EXISTS(SELECT 1 FROM recipe_publication_policy p WHERE p.recipe_id=r.id AND p.publication_state='published')))`
+// Profile visibility never substitutes for resource access. A recipe is
+// readable by its owner and by everyone in a cookbook that holds it: the
+// cookbook's owner and its members.
+const recipeActorReadPredicate = `((r.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_recipes cr JOIN cookbooks shared_book ON shared_book.id=cr.cookbook_id LEFT JOIN cookbook_memberships m ON m.cookbook_id=shared_book.id WHERE cr.recipe_id=r.id AND ? IN (shared_book.owner_id,m.user_id))) OR (s.public_instance=1 AND r.visibility='public' AND EXISTS(SELECT 1 FROM recipe_publication_policy p WHERE p.recipe_id=r.id AND p.publication_state='published')))`
 
 const cookbookActorReadPredicate = `(c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?) OR (s.public_instance=1 AND c.visibility='public'))`
+
+// cookbookContributorPredicate says who may add their own recipes to a
+// cookbook: its owner and its editors.
+const cookbookContributorPredicate = `(c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=? AND m.role='editor'))`
+
+func canAddRecipesToCookbook(ctx context.Context, queryer contentQueryer, cookbookID, accountID string) (bool, error) {
+	var allowed bool
+	err := queryer.QueryRowContext(ctx, `SELECT `+cookbookContributorPredicate+` FROM cookbooks c WHERE c.id=?`, accountID, accountID, cookbookID).Scan(&allowed)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return allowed && accountID != "", err
+}
 
 var (
 	errRecipeDetailNotFound = errors.New("recipe detail not found")
@@ -284,12 +299,14 @@ func canManageRecipeSharing(accountID, recipeOwnerID string) bool {
 	return accountID != "" && accountID == recipeOwnerID
 }
 
+// recipeMemberRoleContext returns the strongest role an account has through the
+// cookbooks holding a recipe. A cookbook's owner has no membership row.
 func recipeMemberRoleContext(ctx context.Context, queryer contentQueryer, recipeID, accountID string) (role, error) {
 	if accountID == "" {
 		return "", nil
 	}
 	var memberRole role
-	err := queryer.QueryRowContext(ctx, `SELECT m.role FROM cookbook_memberships m JOIN cookbook_recipes cr ON cr.cookbook_id=m.cookbook_id WHERE cr.recipe_id=? AND m.user_id=? ORDER BY CASE m.role WHEN 'editor' THEN 0 ELSE 1 END LIMIT 1`, recipeID, accountID).Scan(&memberRole)
+	err := queryer.QueryRowContext(ctx, `SELECT COALESCE(m.role,'owner') AS member_role FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id LEFT JOIN cookbook_memberships m ON m.cookbook_id=c.id AND m.user_id=? WHERE cr.recipe_id=? AND (m.role IS NOT NULL OR c.owner_id=?) ORDER BY CASE member_role WHEN 'viewer' THEN 1 ELSE 0 END LIMIT 1`, accountID, recipeID, accountID).Scan(&memberRole)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", nil
 	}

@@ -765,3 +765,32 @@ it("keeps step times when editing and saves changed ones", async () => {
     { text: "Rest.", hands_off: true },
   ]));
 });
+
+it("lists the cookbooks this cook can add to, with the one they came from ticked", async () => {
+  const { fetchMock, writes } = createServer({ ...profile, public_name: "Cook", visibility: "instance" });
+  const book = { title: "", description: "", visibility: "private", owner_id: "rose" };
+  vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
+    String(url) === "/api/cookbooks"
+      ? Promise.resolve(response([
+          { ...book, id: "family", title: "Family favourites", can_add_recipes: true },
+          { ...book, id: "read-only", title: "Look but don't touch", can_add_recipes: false },
+        ]))
+      : fetchMock(url, init));
+  render(
+    <RecipeForm
+      user={user}
+      recipe={null}
+      initialCookbookID="family"
+      onClose={vi.fn()}
+      onCreated={vi.fn()}
+      onUpdated={vi.fn()}
+    />,
+  );
+  const family = await screen.findByRole<HTMLInputElement>("checkbox", { name: "Family favourites" });
+  expect(family.checked).toBe(true);
+  expect(screen.queryByRole("checkbox", { name: "Look but don't touch" })).toBeNull();
+  await completeRequiredFields();
+  fireEvent.click(screen.getByRole("button", { name: "Save recipe" }));
+  await waitFor(() => expect(writes).toHaveLength(1));
+  expect(writes[0]!.body.cookbook_ids).toEqual(["family"]);
+});

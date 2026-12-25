@@ -78,7 +78,7 @@ func validateFederationEvent(event *federationEvent) error {
 		}
 		steps := make([]recipeStep, len(event.Recipe.Steps))
 		for i, value := range event.Recipe.Steps {
-			steps[i] = recipeStep(value)
+			steps[i] = recipeStep{Text: value.Text}
 		}
 		input := recipeInput{
 			Title: event.Recipe.Title, Description: event.Recipe.Description,
@@ -102,7 +102,7 @@ func validateFederationEvent(event *federationEvent) error {
 		}
 		wireSteps := make([]exchangev1.Step, len(input.Steps))
 		for i, value := range input.Steps {
-			wireSteps[i] = exchangev1.Step(value)
+			wireSteps[i] = exchangev1.Step{Text: value.Text}
 		}
 		event.Recipe = &federationEventRecipe{Title: input.Title, Description: input.Description, Ingredients: wireIngredients, Steps: wireSteps, Servings: input.Servings, PrepTime: input.PrepTime, CookTime: input.CookTime, Tags: input.Tags}
 		event.Attribution.CreatorName = strings.TrimSpace(event.Attribution.CreatorName)
@@ -164,7 +164,7 @@ func serializeFederationEvent(origin, eventID, eventType string, sequence int64,
 		}
 		wireSteps := make([]exchangev1.Step, len(input.Steps))
 		for i, value := range input.Steps {
-			wireSteps[i] = exchangev1.Step(value)
+			wireSteps[i] = exchangev1.Step{Text: value.Text}
 		}
 		event.Recipe = &federationEventRecipe{
 			Title: input.Title, Description: input.Description, Ingredients: wireIngredients,
@@ -188,4 +188,14 @@ func isFederationID(value string) bool {
 		}
 	}
 	return true
+}
+
+// federationSteps leaves out step times. Other sites reject recipes that carry
+// step fields they do not know.
+func federationSteps(steps []recipeStep) []recipeStep {
+	shared := make([]recipeStep, len(steps))
+	for i, step := range steps {
+		shared[i] = recipeStep{Text: step.Text}
+	}
+	return shared
 }

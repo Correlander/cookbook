@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { clockValue, EMPTY_PLAN, formatMinutes, nextClockTime, parseMealPlan, planDishes } from "./mealTiming.ts";
+import { busyMoments, clockValue, EMPTY_PLAN, nextClockTime, parseMealPlan, planDishes, stepMinutes } from "./mealTiming.ts";
+import { formatMinutes } from "../../steps.ts";
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 
@@ -37,4 +38,28 @@ it("ignores damaged saved plans", () => {
 
 it("formats durations", () => {
   expect([15, 60, 110].map(formatMinutes)).toEqual(["15 min", "1 hr", "1 hr 50 min"]);
+});
+
+it("adds up step times only when every step has one", () => {
+  expect(stepMinutes([{ text: "Chop.", minutes: 10 }, { text: "Bake.", minutes: 30, hands_off: true }])).toBe(40);
+  expect(stepMinutes([{ text: "Chop.", minutes: 10 }, { text: "Bake." }])).toBe(0);
+  expect(stepMinutes([])).toBe(0);
+});
+
+it("finds when dishes need the cook at once", () => {
+  const potatoes = { name: "Potatoes", startAt: at(25, 17), steps: [{ text: "Cut.", minutes: 15 }, { text: "Roast.", minutes: 40, hands_off: true }, { text: "Drain.", minutes: 5 }] };
+  const salad = { name: "Salad", startAt: at(25, 17, 45), steps: [{ text: "Wash.", minutes: 10 }, { text: "Dress.", minutes: 5 }] };
+  const gravy = { name: "Gravy", startAt: at(25, 17, 58), steps: [{ text: "Whisk.", minutes: 2 }] };
+  expect(busyMoments([potatoes, salad])).toEqual([{ from: at(25, 17, 55), to: at(25, 18), dishes: ["Potatoes", "Salad"] }]);
+  expect(busyMoments([potatoes, salad, gravy])).toEqual([
+    { from: at(25, 17, 55), to: at(25, 17, 58), dishes: ["Potatoes", "Salad"] },
+    { from: at(25, 17, 58), to: at(25, 18), dishes: ["Potatoes", "Salad", "Gravy"] },
+  ]);
+  // One dish ending as the next begins is not a clash.
+  expect(busyMoments([salad, { ...gravy, startAt: at(25, 18) }])).toEqual([]);
+});
+
+it("joins back-to-back steps into one busy moment", () => {
+  const soup = { name: "Soup", startAt: at(25, 17), steps: [{ text: "Chop.", minutes: 5 }, { text: "Stir.", minutes: 5 }] };
+  expect(busyMoments([soup, { ...soup, name: "Sauce" }])).toEqual([{ from: at(25, 17), to: at(25, 17, 10), dishes: ["Soup", "Sauce"] }]);
 });

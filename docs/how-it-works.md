@@ -76,7 +76,8 @@ Publishing also requires you to have a creator profile with a name.
 ### Following a cookbook on another site
 
 - **Who chooses.** The instance owner and administrators add and remove followed cookbooks, on the Cookbooks page. Everyone signed in to the site can read them. Signed-out visitors can't.
-- **What you see.** Followed cookbooks sit under their own "Following" heading, always with the other site's address. Their recipes can be read and cooked from, but not edited, and they never mix with your family's own recipes. They can't yet be put in a menu, saved as a copy, or found by the Library's search.
+- **What you see.** Followed cookbooks sit under their own "Following" heading, always with the other site's address. Their recipes can be read and cooked from, but not edited, and they never mix with your family's own recipes. They can't be put straight into a menu, and the Library's search doesn't find them.
+- **Saving your own copy.** Anyone signed in can save a copy of a followed recipe. The copy is theirs, private and editable, and can go into a menu. It keeps the cook's name and a link to the original. It doesn't follow later changes, and it stays if the cook takes the original back. The photo isn't copied.
 - **Staying up to date.** Your site asks the other one for changes about once an hour. New and changed recipes are marked for two weeks.
 - **When a cook takes something back.** If a recipe or the whole cookbook stops being public, it disappears from your site at the next check. That relies on your site running this app as it is. Nobody can force a copy off someone else's computer, so treat anything public as copyable.
 - **When the other site is down.** The recipes you already have stay, with a note saying when they were last read. Photos are fetched when someone looks at them, so those are missing until it returns.

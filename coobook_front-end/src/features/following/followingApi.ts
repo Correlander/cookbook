@@ -1,4 +1,4 @@
-import type { PublicRecipeDetail } from "../../apiModels";
+import type { PublicRecipeDetail, Recipe } from "../../apiModels";
 
 export interface FollowedCookbook {
   id: string;
@@ -65,6 +65,14 @@ export function getFollowedRecipe(id: string, recipeID: string) {
   return request<PublicRecipeDetail>(
     `/${encodeURIComponent(id)}/recipes/${encodeURIComponent(recipeID)}`,
     "Could not load this recipe.",
+  );
+}
+
+export function copyFollowedRecipe(id: string, recipeID: string) {
+  return request<Recipe>(
+    `/${encodeURIComponent(id)}/recipes/${encodeURIComponent(recipeID)}/copy`,
+    "Could not save a copy of this recipe.",
+    { method: "POST" },
   );
 }
 

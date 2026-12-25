@@ -20,8 +20,7 @@ func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request, recipeID 
 	}
 	var source recipe
 	var ingredients, steps, tags, imagePath string
-	var public int
-	err := h.db.QueryRow(`SELECT r.id,r.owner_id,r.creator_name,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.version,r.created_at,r.updated_at,r.image_path,s.public_instance FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&source.ID, &source.OwnerID, &source.CreatorName, &source.Title, &source.Description, &ingredients, &steps, &source.Servings, &source.PrepTime, &source.CookTime, &tags, &source.Visibility, &source.Version, &source.CreatedAt, &source.UpdatedAt, &imagePath, &public)
+	err := h.db.QueryRow(`SELECT r.id,r.owner_id,r.creator_name,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.version,r.created_at,r.updated_at,r.image_path FROM recipes r WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&source.ID, &source.OwnerID, &source.CreatorName, &source.Title, &source.Description, &ingredients, &steps, &source.Servings, &source.PrepTime, &source.CookTime, &tags, &source.Visibility, &source.Version, &source.CreatedAt, &source.UpdatedAt, &imagePath)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
@@ -30,8 +29,7 @@ func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request, recipeID 
 		writeError(w, 500, "storage_error")
 		return
 	}
-	member := recipeMemberRole(h.db, recipeID, userID)
-	if !canReadResource(userID, access{instancePublic: public == 1, visibility: source.Visibility, ownerID: source.OwnerID, memberRole: member}) {
+	if !h.canReadRecipe(r.Context(), recipeID, userID) {
 		writeError(w, 404, "not_found")
 		return
 	}

@@ -310,6 +310,7 @@ func TestCookbookAndForkAttributionsAreAtomic(t *testing.T) {
 		('source-owner','source@example.test','Source owner','now'),
 		('forker','forker@example.test','Forker account name','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,visibility,created_at,updated_at) VALUES('source','source-owner','Source byline','Source','public','now','now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('source','published','now');
 		UPDATE instance_settings SET public_instance=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}

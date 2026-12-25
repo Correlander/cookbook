@@ -1,0 +1,95 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { MenuEntryView } from "../../apiModels";
+import MealPlan from "./MealPlan.tsx";
+
+const recipes: Record<string, unknown> = {
+  chicken: { id: "chicken", title: "Roast chicken", servings: 4, prep_time_minutes: 20, cook_time_minutes: 90, ingredients: [{ name: "chicken thighs", quantity: "8" }], steps: [{ text: "Season it." }, { text: "Roast it." }] },
+  salad: { id: "salad", title: "Salad", servings: 0, prep_time_minutes: 15, cook_time_minutes: 0, ingredients: [{ name: "lettuce", quantity: "1" }], steps: [{ text: "Toss it." }] },
+  bread: { id: "bread", title: "Bread", servings: 0, prep_time_minutes: 0, cook_time_minutes: 0, ingredients: [], steps: [] },
+};
+
+function entry(id: string, position: number): MenuEntryView {
+  return { id: `entry-${id}`, position, label: "", note: "", serving_note: "", available: true, recipe: { id, title: id } };
+}
+
+let failing: Set<string>;
+
+beforeEach(() => {
+  failing = new Set();
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.setSystemTime(new Date(2026, 11, 25, 12, 0));
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+    const id = String(input).split("/").at(-1)!;
+    return Promise.resolve(failing.has(id) ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(recipes[id])));
+  }));
+});
+afterEach(() => { cleanup(); window.localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+
+function plan(entries: MenuEntryView[]) {
+  return render(<MealPlan actorID="actor" menuID="menu" title="Sunday dinner" entries={entries} />);
+}
+
+const startList = () => within(screen.getByRole("list", { name: "When to start each dish" })).getAllByRole("listitem").map((item) => item.textContent?.replaceAll("\u202f", " "));
+const cookingStatus = () => within(screen.getByRole("dialog")).getByRole("status").textContent?.replaceAll("\u202f", " ");
+
+it("orders dishes by start time and asks for a time the recipe lacks", async () => {
+  plan([entry("salad", 0), entry("chicken", 1), entry("bread", 2)]);
+  const minutes = await screen.findByLabelText("Bread (minutes)");
+  fireEvent.change(screen.getByLabelText("Eat at"), { target: { value: "18:30" } });
+  expect(startList()).toEqual(["4:40 PMRoast chicken1 hr 50 min", "6:15 PMSalad15 min", "Needs a timeBread", "6:30 PMEat"]);
+  fireEvent.change(minutes, { target: { value: "45" } });
+  fireEvent.blur(minutes);
+  expect(startList()[1]).toBe("5:45 PMBread45 min");
+  expect(screen.getByLabelText("Bread (minutes)")).toBe(minutes);
+});
+
+it("cooks every dish on one screen, scales amounts, and resumes after a reload", async () => {
+  const entries = [entry("salad", 0), entry("chicken", 1)];
+  const view = plan(entries);
+  await screen.findByRole("button", { name: "Start cooking" });
+  fireEvent.change(screen.getByLabelText("Eat at"), { target: { value: "18:30" } });
+  fireEvent.change(screen.getByLabelText("People"), { target: { value: "6" } });
+  expect(await screen.findByText(/^Salad: amounts stay as written/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Start cooking" }));
+  expect(cookingStatus()).toBe("Next: start Roast chicken at 4:40 PM");
+  expect(screen.getByText("12 chicken thighs")).toBeTruthy();
+
+  vi.setSystemTime(new Date(2026, 11, 25, 16, 40));
+  act(() => { vi.advanceTimersByTime(10_000); });
+  expect(cookingStatus()).toBe("Start now: Roast chicken");
+  fireEvent.click(screen.getByRole("button", { name: "Start Roast chicken" }));
+  expect(screen.getByText("Season it.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Next step for Roast chicken" }));
+
+  view.unmount();
+  vi.setSystemTime(new Date(2026, 11, 25, 18, 35));
+  plan(entries);
+  fireEvent.click(await screen.findByRole("button", { name: "Continue cooking" }));
+  expect(screen.getByText("Roast it.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Finish Roast chicken" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start Salad" }));
+  fireEvent.click(screen.getByRole("button", { name: "Finish Salad" }));
+  expect(cookingStatus()).toBe("Everything is ready. Time to eat.");
+  fireEvent.click(screen.getByRole("button", { name: "Go back in Salad" }));
+  expect(screen.getByText("Toss it.")).toBeTruthy();
+});
+
+it("offers the earliest possible meal when it is already too late", async () => {
+  plan([entry("chicken", 0)]);
+  await screen.findByRole("button", { name: "Start cooking" });
+  fireEvent.change(screen.getByLabelText("Eat at"), { target: { value: "13:00" } });
+  expect(screen.getByText(/There isn’t enough time to eat at 1:00/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /Eat at 1:50/ }));
+  expect(screen.queryByText(/There isn’t enough time/)).toBeNull();
+});
+
+it("says which recipes are left out and retries a failed load", async () => {
+  failing.add("salad");
+  plan([entry("chicken", 0), entry("salad", 1), { id: "gone", position: 2, label: "", note: "", serving_note: "", available: false }]);
+  expect((await screen.findByRole("alert")).textContent).toContain("Could not load salad.");
+  expect(screen.getByText(/One recipe is no longer available to you/)).toBeTruthy();
+  failing.clear();
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+});

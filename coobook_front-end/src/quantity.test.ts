@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { scaleQuantity } from "./quantity.ts";
+import { addQuantities, scaleQuantity } from "./quantity.ts";
 
 test("scales integer, decimal, fraction, and mixed-fraction amounts", () => {
   assert.equal(scaleQuantity("2 cups", 1.5), "3 cups");
@@ -44,4 +44,24 @@ test("never scales only the first half of an amount", () => {
   assert.equal(scaleQuantity("¼ or ½ cup", 2), "¼ or ½ cup");
   assert.equal(scaleQuantity("1 to 2 cups", 2), "1 to 2 cups");
   assert.equal(scaleQuantity("1,5 dl", 2), "1,5 dl");
+});
+
+test("adds amounts that share a unit, however the unit is written", () => {
+  assert.equal(addQuantities(["1 cup", "2 cups"]), "3 cups");
+  assert.equal(addQuantities(["1 tablespoon", "2 tbsp"]), "3 tbsp");
+  assert.equal(addQuantities(["200g", "300 grams"]), "500 g");
+  assert.equal(addQuantities(["1 T", "1 t", "1 tsp"]), "1 T + 2 tsp");
+  assert.equal(addQuantities(["2", "3"]), "5");
+  assert.equal(addQuantities(["½ cup", "1 cup"]), "1½ cups");
+  assert.equal(addQuantities(["1/3 cup", "1/3 cup"]), "2/3 cup");
+  assert.equal(addQuantities(["1 pinch", "1 pinch"]), "2 pinches");
+});
+
+test("lists amounts it can't add instead of guessing", () => {
+  assert.equal(addQuantities(["1 kg", "200 g"]), "1 kg + 200 g");
+  assert.equal(addQuantities(["2 large", "1"]), "2 large + 1");
+  assert.equal(addQuantities(["1–2 cloves", "1 clove"]), "1–2 cloves + 1 clove");
+  assert.equal(addQuantities(["to taste", "To taste", ""]), "to taste");
+  assert.equal(addQuantities(["1 (400 g) can", "2 cups, sifted"]), "1 (400 g) can + 2 cups, sifted");
+  assert.equal(addQuantities([]), "");
 });

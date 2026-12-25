@@ -18,12 +18,16 @@ import {
   stepMinutes,
 } from "./mealTiming.ts";
 import type { MealPlanState } from "./mealTiming.ts";
+import ShoppingList from "./ShoppingList.tsx";
+import { shoppingList } from "./shoppingItems.ts";
 
 interface MealPlanProps {
   actorID: string;
   menuID: string;
   title: string;
   entries: MenuEntryView[];
+  /** Open the shopping list as soon as the recipes load. */
+  startShopping?: boolean;
 }
 
 export interface MealDish {
@@ -40,13 +44,14 @@ export interface MealDish {
 
 type LoadedRecipe = RecipeDetailRead | "failed";
 
-export default function MealPlan({ actorID, menuID, title, entries }: MealPlanProps) {
+export default function MealPlan({ actorID, menuID, title, entries, startShopping = false }: MealPlanProps) {
   const key = mealPlanKey(actorID, menuID);
   const [plan, setPlan] = useState<MealPlanState>(() => loadMealPlan(key));
   const [recipes, setRecipes] = useState<Record<string, LoadedRecipe>>({});
   const [attempt, setAttempt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const [cooking, setCooking] = useState(false);
+  const [shopping, setShopping] = useState(startShopping);
 
   const available = entries.filter((entry): entry is MenuEntry => entry.available);
   const recipeIDs = [...new Set(available.map((entry) => entry.recipe.id))].sort().join(",");
@@ -210,8 +215,24 @@ export default function MealPlan({ actorID, menuID, title, entries }: MealPlanPr
         <button className="button button--green" type="button" disabled={loading || dishes.length === 0} onClick={() => { setNow(Date.now()); setCooking(true); }}>
           {started ? "Continue cooking" : "Start cooking"}
         </button>
+        <button className="button button--light" type="button" disabled={loading || dishes.length === 0} onClick={() => setShopping(true)}>Shopping list</button>
         {started && <button className="text-link" type="button" onClick={() => change({ steps: {} })}>Start over</button>}
       </div>
+      {shopping && !loading && (
+        <ShoppingList
+          title={title}
+          people={plan.people}
+          items={shoppingList(dishes)}
+          bought={plan.bought}
+          missing={[
+            ...failed.map((entry) => entry.label || entry.recipe.title),
+            ...entries.filter((entry) => !entry.available).map((entry) => entry.label || "a recipe you can’t open"),
+          ]}
+          unscaled={unscaled.map((dish) => dish.name)}
+          onBought={(bought) => change({ bought })}
+          onClose={() => setShopping(false)}
+        />
+      )}
       {cooking && (
         <MealCooking
           title={title}

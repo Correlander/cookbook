@@ -17,9 +17,9 @@ test("an owner plans a meal backwards from dinner and cooks every dish on one ph
   let version = menu.version;
   const recipeIDs: Record<string, string> = {};
   for (const dish of [
-    { title: "Green salad", servings: 4, prep: 15, cook: 0, ingredients: [{ name: "lettuce", quantity: "1" }], steps: ["Wash and dry the leaves.", "Dress just before serving."] },
+    { title: "Green salad", servings: 4, prep: 15, cook: 0, ingredients: [{ name: "lettuce", quantity: "1" }, { name: "Olive oil", quantity: "2 tbsp" }], steps: ["Wash and dry the leaves.", "Dress just before serving."] },
     { title: "Roast chicken", servings: 4, prep: 20, cook: 90, ingredients: [{ name: "chicken thighs", quantity: "8" }], steps: ["Heat the oven to 200°C and season the chicken.", "Roast until the juices run clear."] },
-    { title: "Crispy potatoes", servings: 4, prep: 15, cook: 45, ingredients: [{ name: "potatoes", quantity: "800 g" }], steps: ["Cut and oil the potatoes.", "Roast, turning once.", "Salt and plate."] },
+    { title: "Crispy potatoes", servings: 4, prep: 15, cook: 45, ingredients: [{ name: "potatoes", quantity: "800 g" }, { name: "olive oil", quantity: "1 tablespoon", notes: "for roasting" }], steps: ["Cut and oil the potatoes.", "Roast, turning once.", "Salt and plate."] },
   ]) {
     const recipe = await post("/api/recipes", {
       title: dish.title, description: "", servings: dish.servings, prep_time_minutes: dish.prep, cook_time_minutes: dish.cook,
@@ -76,4 +76,16 @@ test("an owner plans a meal backwards from dinner and cooks every dish on one ph
   await expect(cooking.getByText("Roast until the juices run clear.")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(cooking).toBeHidden();
+
+  // The shopping list opens straight from the menu, for the six people chosen above.
+  await page.reload();
+  await page.getByRole("button", { name: "Shopping list" }).click();
+  const shopping = page.getByRole("dialog", { name: "Sunday dinner" });
+  await expect(shopping.getByRole("listitem")).toHaveText([/1\.5 lettuce/, /4\.5 tbsp Olive oil\s*Green salad, Crispy potatoes \(for roasting\)/, /12 chicken thighs/, /1200 g potatoes/]);
+  await shopping.getByRole("checkbox", { name: /chicken thighs/ }).check();
+  await expect(shopping.getByText("3 of 4 left to buy")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.reload();
+  await page.getByRole("button", { name: "Shopping list" }).click();
+  await expect(shopping.getByRole("checkbox", { name: /chicken thighs/ })).toBeChecked();
 });

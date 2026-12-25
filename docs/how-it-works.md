@@ -98,7 +98,7 @@ The Go program is about 25,800 lines, with slightly more than that again in test
 
 | Area | Rough size | Is it on? |
 |---|---|---|
-| Exchange with other servers, including snapshots and future public identities | 8,300 lines, about a third | Off by default |
+| Exchange with other servers, including snapshots and future public identities | 7,500 lines, over a quarter | Off by default |
 | Following cookbooks on other sites | 780 lines | Yes, but nothing is followed until someone adds it |
 | Personal export and import | 2,600 lines | Always |
 | Everything else: recipes, cookbooks, sign-in, publishing, credits, bookmarks, courses, menus, settings | 14,800 lines | Courses are off by default |
@@ -107,7 +107,7 @@ Three things make it harder to follow than its size suggests:
 
 - **Features reach into each other.** Saving any recipe runs through federation code, even with federation off. If that code fails, the save fails.
 - **The same rule is written in several places.** "Who can read this recipe?" appears in several forms. That has caused a bug before: copying missed half the rule, so people could copy recipes they couldn't open.
-- **Some code isn't connected to anything.** Public identities (*Person actors*) and the ActivityPub message reader have tests, but nothing in the running app uses them.
+- **Some code is barely connected.** Public identities (*Person actors*) can't be created anywhere in the app. Only the backup check looks at them.
 
 ## How to steer an AI working on this
 

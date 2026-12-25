@@ -56,7 +56,7 @@ npm run e2e                    # browser tests; needs Go and Playwright's Chromi
 
 - Do the change asked for. Don't add a feature flag, capability check, compatibility path, or new state unless asked.
 - Look for an existing helper, then the standard library or an existing dependency, before writing your own. Ask before adding a dependency.
-- Don't extend federation, snapshots, or Person actors unless the task names them. Their future is undecided. Don't remove them either.
+- Federation, snapshots of remote recipes, and Person actors are being retired in steps; following a cookbook replaces them. Don't extend them, and remove them only when the task names that step. Following reuses `buildFederationDeliveryClient` and `canonicalFederationOrigin`, so keep those.
 - `unlisted` behaves like `private` for non-members. Don't turn it into link sharing unless asked.
 - Never weaken or delete a test to get a pass. Say what failed.
 - Update `docs/how-it-works.md` when behavior it describes changes. Don't add new planning or status documents.

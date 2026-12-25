@@ -67,6 +67,7 @@ export default function AuthEntry(props: AuthEntryProps) {
       ? props.retryPublicConfig
       : retryFetchedAuthConfig;
   const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [passkeyPrompt, setPasskeyPrompt] = useState(false);
@@ -107,6 +108,7 @@ export default function AuthEntry(props: AuthEntryProps) {
     }
     actionSequence.current += 1;
     setEmail("");
+    setDisplayName("");
     setMessage("");
     setBusy(false);
     setPasskeyPrompt(false);
@@ -146,6 +148,8 @@ export default function AuthEntry(props: AuthEntryProps) {
     onContinueHome,
   ]);
 
+  const isInvited = activeIntent.kind === "email" && Boolean(activeIntent.invitation);
+
   async function signInWithEmail(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const sequence = ++actionSequence.current;
@@ -158,6 +162,7 @@ export default function AuthEntry(props: AuthEntryProps) {
           email,
           invitation:
             activeIntent.kind === "email" ? activeIntent.invitation : "",
+          ...(isInvited ? { display_name: displayName.trim() } : {}),
         }),
       });
       const result = (await response.json()) as { status?: string };
@@ -461,6 +466,22 @@ export default function AuthEntry(props: AuthEntryProps) {
                         : "New email registrations are disabled; existing accounts can still sign in."}
                   </p>
                   <form onSubmit={(event) => void signInWithEmail(event)}>
+                    {isInvited && (
+                      <>
+                        <label htmlFor="signin-name">Your name</label>
+                        <input
+                          id="signin-name"
+                          autoComplete="name"
+                          value={displayName}
+                          onChange={(event) => setDisplayName(event.target.value)}
+                          maxLength={100}
+                        />
+                        <p className="field-hint">
+                          For new accounts. If you already have one, your name
+                          stays as it is.
+                        </p>
+                      </>
+                    )}
                     <label htmlFor="signin-email">Email address</label>
                     <input
                       id="signin-email"

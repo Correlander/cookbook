@@ -460,6 +460,9 @@ it("keeps Home modal focus and invitation query behavior in the shared presentat
     name: "Accept your invitation",
   });
   expect(window.location.search).toBe("?invite=invitation-token");
+  fireEvent.change(await screen.findByLabelText("Your name"), {
+    target: { value: "Adam" },
+  });
   fireEvent.change(await screen.findByLabelText("Email address"), {
     target: { value: "cook@example.test" },
   });
@@ -477,6 +480,7 @@ it("keeps Home modal focus and invitation query behavior in the shared presentat
   expect(JSON.parse(String(emailRequest?.[1]?.body))).toEqual({
     email: "cook@example.test",
     invitation: "invitation-token",
+    display_name: "Adam",
   });
   expect(dialog.getAttribute("aria-modal")).toBe("true");
   expect(document.activeElement).toBeTruthy();

@@ -30,7 +30,7 @@ npm run e2e                    # browser tests; needs Go and Playwright's Chromi
 ## Rules that must hold
 
 1. **The Go API is the only access control.** Hiding something in the UI is never enough.
-2. **Reuse the read rule.** To check whether someone can read a recipe, use `readRecipeDetail`, `canReadRecipeWithQueryer`, or `recipeActorReadPredicate` in SQL. `canReadResource` alone is not enough for recipes: it doesn't check publication state. `forkRecipe` has this bug today; don't copy it.
+2. **Reuse the read rule.** To check whether someone can read a recipe, use `readRecipeDetail`, `canReadRecipeWithQueryer`, or `recipeActorReadPredicate` in SQL. `canReadResource` alone is not enough for recipes: it doesn't check publication state.
 3. **Visibility and publication are separate.** Anonymous reads need a public instance, `public` visibility, `published` state, and a recipe that isn't trashed. Administrators don't bypass content privacy.
 4. **Never edit an applied migration.** The SQL constants are checksummed, including `schema` in `database.go`, so any edit stops existing databases from opening. Add a new numbered entry in `migrations.go`.
 5. **Recipe writes are one transaction.** Edits go through `commitRecipeMutation`: version check, recipe, revision, cookbook links, federation queue. Don't change recipe content without adding a revision, and don't drop the version check.
@@ -54,7 +54,7 @@ npm run e2e                    # browser tests; needs Go and Playwright's Chromi
 - Do the change asked for. Don't add a feature flag, capability check, compatibility path, or new state unless asked.
 - Look for an existing helper, then the standard library or an existing dependency, before writing your own. Ask before adding a dependency.
 - Don't extend federation, snapshots, or Person actors unless the task names them. Their future is undecided. Don't remove them either.
-- Known gaps, so you don't mistake them for design: `unlisted` behaves like `private` for non-members, and `edit_policy` can't be changed after a recipe is created, so cookbook editors can't edit recipes made in the app.
+- `unlisted` behaves like `private` for non-members. Don't turn it into link sharing unless asked.
 - Never weaken or delete a test to get a pass. Say what failed.
 - Update `docs/how-it-works.md` when behavior it describes changes. Don't add new planning or status documents.
 

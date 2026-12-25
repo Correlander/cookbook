@@ -73,9 +73,8 @@ Publishing also requires you to have a creator profile with a name.
 ### Things that may surprise you
 
 - **"Unlisted" is not "anyone with the link".** Someone outside the cookbook who has the link gets "not found". In practice, unlisted behaves like private.
-- **A cookbook "editor" can't edit the recipes in it.** Each recipe has a hidden setting that must allow editing by cookbook editors. The app always creates recipes with that off, and nothing in the app can turn it on.
+- **A cookbook "editor" can edit a recipe only if its owner allows it.** The owner ticks "Editors of these cookbooks can edit this recipe" on the recipe form. It is off by default, covers every cookbook the recipe is in, and turns off again when the recipe is transferred. Only the owner can change the photo.
 - **Only a cookbook's owner can add recipes to it**, and only their own. Two people can't fill one shared cookbook together.
-- **You can copy some recipes you can't open.** If a recipe is public but not published, a signed-in person who has its ID can still make a copy. Every other route refuses. This is a bug.
 
 ## Where the complexity sits
 
@@ -90,7 +89,7 @@ The Go program is about 25,800 lines, with slightly more than that again in test
 Three things make it harder to follow than its size suggests:
 
 - **Features reach into each other.** Saving any recipe runs through federation code, even with federation off. If that code fails, the save fails.
-- **The same rule is written in several places.** "Who can read this recipe?" appears in several forms. The copying bug above exists because one place missed half the rule.
+- **The same rule is written in several places.** "Who can read this recipe?" appears in several forms. That has caused a bug before: copying missed half the rule, so people could copy recipes they couldn't open.
 - **Some code isn't connected to anything.** Public identities (*Person actors*) and the ActivityPub message reader have tests, but nothing in the running app uses them.
 
 ## How to steer an AI working on this

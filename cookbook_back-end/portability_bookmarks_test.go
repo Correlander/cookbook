@@ -388,7 +388,7 @@ func TestPortableBookmarkValidationAndLegacyFormats(t *testing.T) {
 		}
 	}
 	legacyJSON := []byte(`{"format":"cookbook-export-v1","cookbooks":[],"recipes":[]}`)
-	bundle, media, err := decodePortableArchive(legacyJSON)
+	bundle, media, err := decodePortableArchive(bytes.NewReader(legacyJSON))
 	if err != nil || bundle.Format != legacyPortableFormat || bundle.Bookmarks != nil || len(media) != 0 {
 		t.Fatalf("legacy JSON import bundle=%+v media=%d err=%v", bundle, len(media), err)
 	}
@@ -416,7 +416,7 @@ func TestPortableBookmarkValidationAndLegacyFormats(t *testing.T) {
 	if err := oldV2Archive.Close(); err != nil {
 		t.Fatal(err)
 	}
-	v2Bundle, _, err := decodePortableArchive(oldV2.Bytes())
+	v2Bundle, _, err := decodePortableArchive(bytes.NewReader(oldV2.Bytes()))
 	if err != nil || v2Bundle.Format != portableFormat || v2Bundle.Bookmarks != nil {
 		t.Fatalf("old v2 archive bundle=%+v err=%v", v2Bundle, err)
 	}
@@ -469,7 +469,7 @@ func TestPortableBookmarkValidationAndLegacyFormats(t *testing.T) {
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := decodePortableArchive(zipped.Bytes()); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(zipped.Bytes())); err == nil {
 		t.Fatal("unknown v3 manifest field was accepted")
 	}
 }

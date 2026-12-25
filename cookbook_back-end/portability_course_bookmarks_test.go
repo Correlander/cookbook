@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -118,7 +119,7 @@ func TestPortableCourseBookmarkFormatRulesAndLegacyCompatibility(t *testing.T) {
 		}
 	}
 	unknown := []byte(`{"format":"cookbook-export-v6","cookbooks":[],"recipes":[],"bookmarks":[],"attributions":[],"cookbook_bookmarks":[],"course_bookmarks":[{"local_instance_id":"` + strings.Repeat("a", 32) + `","local_course_id":"course","created_at":"2026-11-04T00:00:00Z","visibility":"public"}]}`)
-	if _, _, err := decodePortableArchive(unknown); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(unknown)); err == nil {
 		t.Fatal("v6 archive accepted unsupported course metadata")
 	}
 }

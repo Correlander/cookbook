@@ -288,8 +288,8 @@ export default function AccountSecurity() {
             setImportBusy(true);
             setError("");
             try {
-              if (file.size > 100 * 1024 * 1024)
-                throw new Error("Export files must be 100 MiB or smaller.");
+              if (file.size > 2 * 1024 ** 3)
+                throw new Error("Export files must be 2 GB or smaller.");
               const headers: Record<string, string> = {
                 "Content-Type": "application/json",
               };

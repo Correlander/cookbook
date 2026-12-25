@@ -263,7 +263,7 @@ func TestPortableV4ValidatesClaimBoundsTargetsAndCompatibility(t *testing.T) {
 		t.Fatal(err)
 	}
 	unknownManifest := portableV4ArchiveManifest(t, bytes.Replace(validManifest, []byte(`"attributions":[`), []byte(`"future_claim":true,"attributions":[`), 1))
-	if _, _, err := decodePortableArchive(unknownManifest); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(unknownManifest)); err == nil {
 		t.Fatal("v4 unknown manifest field accepted")
 	}
 }
@@ -326,7 +326,7 @@ func TestPortableImportRejectsMalformedUTF8BeforeWritingClaims(t *testing.T) {
 		})
 	}
 	legacyJSON := append([]byte(`{"format":"cookbook-export-v1","cookbooks":[],"recipes":[],"claim":"`), append([]byte{0xff}, '"', '}')...)
-	if _, _, err := decodePortableArchive(legacyJSON); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(legacyJSON)); err == nil {
 		t.Fatal("legacy JSON path accepted malformed UTF-8")
 	}
 }

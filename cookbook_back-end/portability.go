@@ -9,10 +9,12 @@ import (
 	"errors"
 	"image"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,10 +22,21 @@ import (
 	"Cookbook_Database_Backend/internal/menus"
 )
 
+// maxImportBytes limits everything except photos, which is held in memory.
+// Photos are only ever read one at a time, so their limit can be much larger.
 const maxImportBytes = 100 << 20
+const maxPortableArchiveBytes int64 = 2 << 30
+const maxPortableMediaBytes = maxPortableArchiveBytes - maxImportBytes
+const maxPortableRecipes = 10000
 const maxImportManifestBytes = 40 << 20
-const maxPortableMediaCount = 50
-const maxPortableMediaBytes = 50 << 20
+
+// maxPortableDirectoryBytes limits the ZIP file list, which is read into memory
+// before the entries in it can be counted.
+const maxPortableDirectoryBytes = 16 << 20
+
+// portableTransferTimeout replaces the server's usual limit, which is too short
+// for a slow connection to move a large export.
+const portableTransferTimeout = 30 * time.Minute
 const maxPortableRelationships = 100_000
 const maxPortableCourses = 1000
 const maxPortableCourseLessons = 10000
@@ -332,7 +345,7 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 			}
 			recipe.ImageFile = imagePath
 		}
-		if len(bundle.Recipes) == 10000 {
+		if len(bundle.Recipes) == maxPortableRecipes {
 			rows.Close()
 			writeError(w, http.StatusRequestEntityTooLarge, "export_too_large")
 			return
@@ -620,26 +633,9 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 			mediaNames[recipe.ImageFile] = true
 		}
 	}
-	if len(mediaNames) > maxPortableMediaCount {
-		writeError(w, 413, "export_too_large")
+	if len(mediaNames) > 0 && h.mediaDir == "" {
+		writeError(w, 503, "media_unavailable")
 		return
-	}
-	totalMediaBytes := int64(0)
-	for name := range mediaNames {
-		if h.mediaDir == "" {
-			writeError(w, 503, "media_unavailable")
-			return
-		}
-		info, err := os.Stat(filepath.Join(h.mediaDir, name))
-		if err != nil || !info.Mode().IsRegular() || info.Size() > maxRecipeImageBytes {
-			writeError(w, 500, "storage_error")
-			return
-		}
-		totalMediaBytes += info.Size()
-		if totalMediaBytes > maxPortableMediaBytes {
-			writeError(w, 413, "export_too_large")
-			return
-		}
 	}
 	manifestBytes, err := json.Marshal(bundle)
 	if err != nil || len(manifestBytes) > maxImportManifestBytes {
@@ -650,8 +646,15 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 	for name := range mediaNames {
 		mediaList = append(mediaList, name)
 	}
-	archiveBytes, err := buildPortableExportArchive(manifestBytes, h.mediaDir, mediaList, snapshotFiles)
+	// The archive is finished on disk first, so a failure is reported as an
+	// error instead of a download that looks complete but isn't.
+	archive, removeArchive, err := portableTempFile()
 	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	defer removeArchive()
+	if err := writePortableExportArchive(archive, manifestBytes, h.mediaDir, mediaList, snapshotFiles); err != nil {
 		if errors.Is(err, errPortableExportTooLarge) {
 			writeError(w, http.StatusRequestEntityTooLarge, "export_too_large")
 		} else {
@@ -659,9 +662,32 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	size, err := archive.Seek(0, io.SeekEnd)
+	if err == nil {
+		_, err = archive.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(portableTransferTimeout))
 	w.Header().Set("Content-Disposition", "attachment; filename=cookbook-export.zip")
 	w.Header().Set("Content-Type", "application/zip")
-	_, _ = w.Write(archiveBytes)
+	w.Header().Set("Content-Length", strconv.FormatInt(size, 10))
+	_, _ = io.Copy(w, archive)
+}
+
+// portableTempFile returns a private temporary file and a function that closes
+// and deletes it.
+func portableTempFile() (*os.File, func(), error) {
+	file, err := os.CreateTemp("", "cookbook-portable-*")
+	if err != nil {
+		return nil, nil, err
+	}
+	return file, func() {
+		_ = file.Close()
+		_ = os.Remove(file.Name())
+	}, nil
 }
 
 func appendPortableAttributions(ctx context.Context, db *sql.DB, userID string, bundle *portableBundle, books, recipes, courses map[string]bool, manifestSize *int) error {
@@ -803,19 +829,27 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxImportBytes)
 	preserveSnapshotHeader := r.Header.Get(portableSnapshotPreserveHeader)
 	if preserveSnapshotHeader != "" && preserveSnapshotHeader != "true" && preserveSnapshotHeader != "false" {
 		writeError(w, http.StatusBadRequest, "invalid_snapshot_import_option")
 		return
 	}
 	preserveSnapshots := preserveSnapshotHeader == "true"
-	data, err := io.ReadAll(r.Body)
+	upload, removeUpload, err := portableTempFile()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	defer removeUpload()
+	transfer := http.NewResponseController(w)
+	_ = transfer.SetReadDeadline(time.Now().Add(portableTransferTimeout))
+	_ = transfer.SetWriteDeadline(time.Now().Add(portableTransferTimeout))
+	size, err := io.Copy(upload, http.MaxBytesReader(w, r.Body, maxPortableArchiveBytes))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_import")
 		return
 	}
-	bundle, media, err := decodePortableArchive(data)
+	bundle, media, err := decodePortableArchive(io.NewSectionReader(upload, 0, size))
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_import")
 		return
@@ -847,10 +881,6 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if len(media) > maxPortableMediaCount {
-		writeError(w, 400, "invalid_import")
-		return
-	}
 	if len(media) > 0 && h.mediaDir == "" {
 		writeError(w, 503, "media_unavailable")
 		return
@@ -871,15 +901,19 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	for original, content := range media {
+	for original, entry := range media {
 		ext := filepath.Ext(original)
 		name := newID() + ext
 		path := filepath.Join(h.mediaDir, name)
-		if err := os.WriteFile(path, content, 0600); err != nil {
+		createdFiles = append(createdFiles, path)
+		content, err := readPortableEntry(entry, maxRecipeImageBytes)
+		if err == nil {
+			err = os.WriteFile(path, content, 0600)
+		}
+		if err != nil {
 			writeError(w, 500, "media_unavailable")
 			return
 		}
-		createdFiles = append(createdFiles, path)
 		storedMedia[original] = name
 	}
 	uid := authenticatedUser(r)
@@ -1366,7 +1400,7 @@ func portableCookbookBookmarksFromBundle(bundle portableBundle) ([]portableCookb
 
 func validatePortableBundle(bundle portableBundle) error {
 	if portableFormatVersion(bundle.Format) == 0 ||
-		len(bundle.Cookbooks) > 1000 || len(bundle.Recipes) > 10000 || len(bundle.Bookmarks) > maxRecipeBookmarksPerAccount || (bundle.Courses != nil && len(*bundle.Courses) > maxPortableCourses) || (bundle.Menus != nil && len(*bundle.Menus) > maxPortableMenus) {
+		len(bundle.Cookbooks) > 1000 || len(bundle.Recipes) > maxPortableRecipes || len(bundle.Bookmarks) > maxRecipeBookmarksPerAccount || (bundle.Courses != nil && len(*bundle.Courses) > maxPortableCourses) || (bundle.Menus != nil && len(*bundle.Menus) > maxPortableMenus) {
 		return errors.New("unsupported or oversized import")
 	}
 	if portableFormatVersion(bundle.Format) >= 3 && bundle.Bookmarks == nil {
@@ -1767,13 +1801,60 @@ func validatePortableCourseBookmark(bookmark portableCourseBookmark) error {
 	return nil
 }
 
-func decodePortableArchive(data []byte) (portableBundle, map[string][]byte, error) {
-	if len(data) > maxImportBytes {
+// portableSource is an uploaded export: a file on disk, or bytes in tests.
+type portableSource interface {
+	io.ReaderAt
+	Size() int64
+}
+
+// directoryReader fails once more than remaining bytes have been read.
+type directoryReader struct {
+	io.ReaderAt
+	remaining int64
+}
+
+func (r *directoryReader) ReadAt(data []byte, offset int64) (int, error) {
+	if r.remaining < int64(len(data)) {
+		return 0, errors.New("archive directory is too large")
+	}
+	r.remaining -= int64(len(data))
+	return r.ReaderAt.ReadAt(data, offset)
+}
+
+func readPortableEntry(entry *zip.File, limit uint64) ([]byte, error) {
+	if entry.UncompressedSize64 > limit {
+		return nil, errors.New("archive entry too large")
+	}
+	reader, err := entry.Open()
+	if err != nil {
+		return nil, err
+	}
+	content, err := io.ReadAll(io.LimitReader(reader, int64(limit)+1))
+	closeErr := reader.Close()
+	if err != nil || closeErr != nil || uint64(len(content)) != entry.UncompressedSize64 {
+		return nil, errors.New("invalid archive content")
+	}
+	return content, nil
+}
+
+// decodePortableArchive checks an export and returns its contents. Photos are
+// checked one at a time and returned as entries still to be read from source.
+func decodePortableArchive(source portableSource) (portableBundle, map[string]*zip.File, error) {
+	if source.Size() > maxPortableArchiveBytes {
 		return portableBundle{}, nil, errors.New("archive exceeds the size limit")
 	}
-	media := map[string][]byte{}
-	archive, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	media := map[string]*zip.File{}
+	input := &directoryReader{ReaderAt: source, remaining: maxPortableDirectoryBytes}
+	archive, err := zip.NewReader(input, source.Size())
+	input.remaining = math.MaxInt64
 	if errors.Is(err, zip.ErrFormat) {
+		if source.Size() > maxImportBytes {
+			return portableBundle{}, nil, errors.New("manifest exceeds the size limit")
+		}
+		data, err := io.ReadAll(io.NewSectionReader(source, 0, source.Size()))
+		if err != nil {
+			return portableBundle{}, nil, err
+		}
 		if !utf8.Valid(data) {
 			return portableBundle{}, nil, errors.New("manifest is not valid UTF-8")
 		}
@@ -1801,7 +1882,7 @@ func decodePortableArchive(data []byte) (portableBundle, map[string][]byte, erro
 	if err != nil {
 		return portableBundle{}, nil, err
 	}
-	if len(archive.File) == 0 || len(archive.File) > maxPortableMediaCount+maxPortableSnapshotEntries+1 {
+	if len(archive.File) == 0 || len(archive.File) > maxPortableRecipes+maxPortableSnapshotEntries+1 {
 		return portableBundle{}, nil, errors.New("invalid archive entry count")
 	}
 	var manifest []byte
@@ -1817,14 +1898,15 @@ func decodePortableArchive(data []byte) (portableBundle, map[string][]byte, erro
 			return portableBundle{}, nil, errors.New("duplicate archive entry")
 		}
 		seenNames[entry.Name] = struct{}{}
-		if entry.UncompressedSize64 > uint64(maxImportBytes)-totalUncompressedBytes {
-			return portableBundle{}, nil, errors.New("archive contents exceed the size limit")
+		total, limit := &totalUncompressedBytes, uint64(maxImportBytes)
+		if strings.HasPrefix(entry.Name, "media/") {
+			total, limit = &totalMediaBytes, uint64(maxPortableMediaBytes)
 		}
-		nextTotal, withinLimit := accumulatePortableArchiveSize(totalUncompressedBytes, entry.UncompressedSize64, uint64(maxImportBytes))
+		nextTotal, withinLimit := accumulatePortableArchiveSize(*total, entry.UncompressedSize64, limit)
 		if !withinLimit {
 			return portableBundle{}, nil, errors.New("archive contents exceed the size limit")
 		}
-		totalUncompressedBytes = nextTotal
+		*total = nextTotal
 	}
 	for _, entry := range archive.File {
 		limit := uint64(maxRecipeImageBytes)
@@ -1843,17 +1925,9 @@ func decodePortableArchive(data []byte) (portableBundle, map[string][]byte, erro
 		} else {
 			return portableBundle{}, nil, errors.New("unexpected archive path")
 		}
-		if entry.UncompressedSize64 > limit {
-			return portableBundle{}, nil, errors.New("archive entry too large")
-		}
-		reader, err := entry.Open()
+		content, err := readPortableEntry(entry, limit)
 		if err != nil {
 			return portableBundle{}, nil, err
-		}
-		content, err := io.ReadAll(io.LimitReader(reader, int64(limit)+1))
-		closeErr := reader.Close()
-		if err != nil || closeErr != nil || uint64(len(content)) != entry.UncompressedSize64 || uint64(len(content)) > limit {
-			return portableBundle{}, nil, errors.New("invalid archive content")
 		}
 		if entry.Name == "manifest.json" {
 			manifest = content
@@ -1872,11 +1946,7 @@ func decodePortableArchive(data []byte) (portableBundle, map[string][]byte, erro
 		if format != expected {
 			return portableBundle{}, nil, errors.New("media extension does not match image type")
 		}
-		totalMediaBytes += uint64(len(content))
-		if totalMediaBytes > maxPortableMediaBytes {
-			return portableBundle{}, nil, errors.New("archive media is too large")
-		}
-		media[name] = content
+		media[name] = entry
 	}
 	if manifest == nil {
 		return portableBundle{}, nil, errors.New("manifest is missing")

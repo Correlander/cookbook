@@ -300,7 +300,7 @@ func TestPortableSnapshotV8BlockedExportAndTamperingFailClosed(t *testing.T) {
 	ref := (*manifest.SnapshotEntries)[0]
 	files[ref.Entry] = append(files[ref.Entry], 'x')
 	badArchive := mustZipPortableFiles(t, manifest, files)
-	if decoded, _, err := decodePortableArchive(badArchive); err != nil {
+	if decoded, _, err := decodePortableArchive(bytes.NewReader(badArchive)); err != nil {
 		t.Fatal(err)
 	} else if err := validatePortableBundle(decoded); err == nil {
 		t.Fatal("tampered snapshot entry passed archive digest validation")
@@ -309,7 +309,7 @@ func TestPortableSnapshotV8BlockedExportAndTamperingFailClosed(t *testing.T) {
 	manifest.Menus = nil
 	manifest.OmittedMenuRecipeLinks = nil
 	legacyWithSnapshot := mustZipPortableFiles(t, manifest, files)
-	if decoded, _, err := decodePortableArchive(legacyWithSnapshot); err != nil {
+	if decoded, _, err := decodePortableArchive(bytes.NewReader(legacyWithSnapshot)); err != nil {
 		t.Fatal(err)
 	} else if err := validatePortableBundle(decoded); err == nil {
 		t.Fatal("v7 archive accepted v8 snapshot entries")
@@ -353,9 +353,10 @@ func TestPortableSnapshotArchiveRejectsUnsafeAndOversizedStaging(t *testing.T) {
 	if _, err := buildPortableExportArchive([]byte(`{}`), t.TempDir(), nil, map[string][]byte{"snapshots/00000001.json": bytes.Repeat([]byte("x"), maxImportBytes)}); !errors.Is(err, errPortableExportTooLarge) {
 		t.Fatalf("oversized uncompressed staged archive error=%v", err)
 	}
-	buffer := &boundedArchiveBuffer{limit: 4}
-	if n, err := buffer.Write([]byte("12345")); n != 0 || !errors.Is(err, errPortableExportTooLarge) || buffer.buffer.Len() != 0 {
-		t.Fatalf("bounded archive writer partially wrote over-limit bytes: n=%d err=%v len=%d", n, err, buffer.buffer.Len())
+	var buffer bytes.Buffer
+	bounded := &boundedArchiveWriter{output: &buffer, limit: 4}
+	if n, err := bounded.Write([]byte("12345")); n != 0 || !errors.Is(err, errPortableExportTooLarge) || buffer.Len() != 0 {
+		t.Fatalf("bounded archive writer partially wrote over-limit bytes: n=%d err=%v len=%d", n, err, buffer.Len())
 	}
 	manifest, files := []byte("1234"), map[string][]byte{"snapshots/00000001.json": []byte("x")}
 	archive, err := buildPortableExportArchiveWithLimits(manifest, "", nil, files, 4096, 4, 5)

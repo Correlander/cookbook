@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -139,7 +140,7 @@ func TestPortableCookbookBookmarkVersionsPresenceAndValidation(t *testing.T) {
 		t.Fatalf("new optional field changed v4 serialization: %s", serializedV4)
 	}
 	unknown := []byte(`{"format":"cookbook-export-v5","cookbooks":[],"recipes":[],"bookmarks":[],"attributions":[],"cookbook_bookmarks":[],"extra":true}`)
-	if _, _, err := decodePortableArchive(unknown); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(unknown)); err == nil {
 		t.Fatal("v5 archive accepted unknown fields")
 	}
 }

@@ -171,7 +171,7 @@ func TestPortableArchiveAcceptsLegacyJSONAndRejectsUnsafeZIPPaths(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	bundle, media, err := decodePortableArchive(legacy)
+	bundle, media, err := decodePortableArchive(bytes.NewReader(legacy))
 	if err != nil || bundle.Format != legacyPortableFormat || len(media) != 0 {
 		t.Fatalf("legacy import bundle=%+v media=%d err=%v", bundle, len(media), err)
 	}
@@ -188,7 +188,7 @@ func TestPortableArchiveAcceptsLegacyJSONAndRejectsUnsafeZIPPaths(t *testing.T) 
 	if err := archive.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := decodePortableArchive(archiveBytes.Bytes()); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(archiveBytes.Bytes())); err == nil {
 		t.Fatal("accepted ZIP path traversal entry")
 	}
 }

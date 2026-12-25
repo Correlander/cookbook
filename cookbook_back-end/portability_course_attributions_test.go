@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -116,19 +117,19 @@ func TestPortableV9CourseCreatorNameVersionPresenceAndBounds(t *testing.T) {
 		t.Helper()
 		return portableV4ArchiveManifest(t, []byte(manifest))
 	}
-	if _, _, err := decodePortableArchive(archive(valid)); err != nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(archive(valid))); err != nil {
 		t.Fatalf("v9 explicit empty creator_name rejected: %v", err)
 	}
 	for _, manifest := range []string{
 		strings.Replace(valid, `,"creator_name":""`, "", 1),
 		strings.Replace(valid, `"creator_name":""`, `"creator_name":null`, 1),
 	} {
-		if _, _, err := decodePortableArchive(archive(manifest)); err == nil {
+		if _, _, err := decodePortableArchive(bytes.NewReader(archive(manifest))); err == nil {
 			t.Errorf("v9 missing or null creator_name accepted: %s", manifest)
 		}
 	}
 	v8WithName := strings.Replace(valid, "cookbook-export-v9", "cookbook-export-v8", 1)
-	if _, _, err := decodePortableArchive(archive(v8WithName)); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(archive(v8WithName))); err == nil {
 		t.Fatal("v8 course accepted v9 creator_name, including its empty value")
 	}
 	v8WithoutName := strings.Replace(v8WithName, `,"creator_name":""`, "", 1)
@@ -137,39 +138,39 @@ func TestPortableV9CourseCreatorNameVersionPresenceAndBounds(t *testing.T) {
 	v8AliasNestedNull := strings.Replace(v8WithoutName, `"visibility"`, `"Creator_Name":null,"visibility"`, 1)
 	v8DuplicateAlias := strings.Replace(v8WithName, `"creator_name":""`, `"creator_name":"","Creator_Name":null`, 1)
 	for _, manifest := range []string{v8AliasRoot, v8AliasNested, v8AliasNestedNull, v8DuplicateAlias} {
-		if _, _, err := decodePortableArchive(archive(manifest)); err == nil {
+		if _, _, err := decodePortableArchive(bytes.NewReader(archive(manifest))); err == nil {
 			t.Errorf("v8 accepted case-variant course name field: %s", manifest)
 		}
 	}
 	v6NullCourses := strings.Replace(valid, "cookbook-export-v9", "cookbook-export-v6", 1)
 	v6NullCourses = strings.Replace(v6NullCourses, `"courses":[{"id":"course","title":"Course","description":"","creator_name":"","visibility":"private","lessons":[]}],"omitted_course_recipe_links":0`, `"Courses":null`, 1)
 	v6NullCourses = strings.Replace(v6NullCourses, `,"snapshot_entries":[]`, "", 1)
-	if _, _, err := decodePortableArchive(archive(v6NullCourses)); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(archive(v6NullCourses))); err == nil {
 		t.Fatal("v6 accepted a null v7+ courses container through a case-insensitive root alias")
 	}
 	v9CaseFolded := strings.Replace(strings.Replace(valid, `"courses"`, `"Courses"`, 1), `"creator_name"`, `"Creator_Name"`, 1)
-	if bundle, _, err := decodePortableArchive(archive(v9CaseFolded)); err != nil || bundle.Courses == nil || len(*bundle.Courses) != 1 || (*bundle.Courses)[0].CreatorName == nil || *(*bundle.Courses)[0].CreatorName != "" {
+	if bundle, _, err := decodePortableArchive(bytes.NewReader(archive(v9CaseFolded))); err != nil || bundle.Courses == nil || len(*bundle.Courses) != 1 || (*bundle.Courses)[0].CreatorName == nil || *(*bundle.Courses)[0].CreatorName != "" {
 		t.Fatalf("v9 accepted decoder aliases inconsistently: bundle=%+v err=%v", bundle.Courses, err)
 	}
 	v9DuplicateAliasLastNull := strings.Replace(valid, `"creator_name":""`, `"creator_name":"first","Creator_Name":null`, 1)
-	if _, _, err := decodePortableArchive(archive(v9DuplicateAliasLastNull)); err == nil {
+	if _, _, err := decodePortableArchive(bytes.NewReader(archive(v9DuplicateAliasLastNull))); err == nil {
 		t.Fatal("v9 accepted null in the last case-insensitive creator_name alias")
 	}
 	v9DuplicateAliasLastString := strings.Replace(valid, `"creator_name":""`, `"creator_name":null,"Creator_Name":"last"`, 1)
-	if bundle, _, err := decodePortableArchive(archive(v9DuplicateAliasLastString)); err != nil || bundle.Courses == nil || (*bundle.Courses)[0].CreatorName == nil || *(*bundle.Courses)[0].CreatorName != "last" {
+	if bundle, _, err := decodePortableArchive(bytes.NewReader(archive(v9DuplicateAliasLastString))); err != nil || bundle.Courses == nil || (*bundle.Courses)[0].CreatorName == nil || *(*bundle.Courses)[0].CreatorName != "last" {
 		t.Fatalf("v9 duplicate alias did not follow decoder last-value behavior: bundle=%+v err=%v", bundle.Courses, err)
 	}
 	rootDuplicate := strings.TrimSuffix(valid, "}") + `,"Courses":[{"id":"last-course","title":"Last","description":"","creator_name":"last","visibility":"private","lessons":[]}]} `
-	if bundle, _, err := decodePortableArchive(archive(rootDuplicate)); err != nil || bundle.Courses == nil || len(*bundle.Courses) != 1 || (*bundle.Courses)[0].ID != "last-course" {
+	if bundle, _, err := decodePortableArchive(bytes.NewReader(archive(rootDuplicate))); err != nil || bundle.Courses == nil || len(*bundle.Courses) != 1 || (*bundle.Courses)[0].ID != "last-course" {
 		t.Fatalf("v9 root alias duplicate did not follow decoder last-value behavior: bundle=%+v err=%v", bundle.Courses, err)
 	}
 	tooLong := strings.Replace(valid, `"creator_name":""`, `"creator_name":"`+strings.Repeat("x", 321)+`"`, 1)
-	bundle, _, err := decodePortableArchive(archive(tooLong))
+	bundle, _, err := decodePortableArchive(bytes.NewReader(archive(tooLong)))
 	if err == nil && validatePortableBundle(bundle) == nil {
 		t.Fatal("v9 creator_name above byte limit accepted")
 	}
 	tooManyRunes := strings.Replace(valid, `"creator_name":""`, `"creator_name":"`+strings.Repeat("é", 81)+`"`, 1)
-	bundle, _, err = decodePortableArchive(archive(tooManyRunes))
+	bundle, _, err = decodePortableArchive(bytes.NewReader(archive(tooManyRunes)))
 	if err == nil && validatePortableBundle(bundle) == nil {
 		t.Fatal("v9 creator_name above Unicode scalar limit accepted")
 	}

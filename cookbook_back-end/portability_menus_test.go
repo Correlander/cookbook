@@ -102,7 +102,7 @@ func TestPortableV10OwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T
 		t.Fatalf("menu creator claim privacy/remapping source failed: owner=%v external=%v hidden=%v attributions=%+v", ownerClaim, externalClaim, hiddenClaim, bundle.Attributions)
 	}
 	archive := append([]byte(nil), response.Body.Bytes()...)
-	invalidBundle, _, err := decodePortableArchive(archive)
+	invalidBundle, _, err := decodePortableArchive(bytes.NewReader(archive))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +243,7 @@ func TestPortableV9ArchiveWithoutMenusRemainsImportable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	decoded, _, err := decodePortableArchive(archive)
+	decoded, _, err := decodePortableArchive(bytes.NewReader(archive))
 	if err != nil || validatePortableBundle(decoded) != nil {
 		t.Fatalf("genuine v9 archive failed decoding: %v", err)
 	}

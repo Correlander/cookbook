@@ -1,11 +1,13 @@
+import { z } from "zod";
 import { useEffect, useRef, useState } from "react";
 import useModalFocus from "../../useModalFocus.ts";
 import { moveStep } from "../../steps.ts";
-import type { Course, CourseLesson, PublicRecipe } from "../../apiModels";
-import { errorMessage } from "../../apiModels";
+import { courseLessonSchema, errorMessage, recipeSchema } from "../../apiModels.ts";
+import type { Course, CourseLesson, PublicRecipe, Recipe } from "../../apiModels.ts";
 import CourseBookmarkAction from "./CourseBookmarkAction.tsx";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
 import PublisherProfileSetupGuidance from "../creator/PublisherProfileSetupGuidance.tsx";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
 
 interface CourseDetailProps {
   course: Course;
@@ -43,14 +45,14 @@ export default function CourseDetail({
   async function reload() {
     const response = await fetch(lessonsEndpoint);
     if (!response.ok) throw new Error("Could not load course lessons.");
-    setLessons((await response.json()) as CourseLesson[]);
+    setLessons(await readReply(response, z.array(courseLessonSchema), "Could not load course lessons."));
   }
   useEffect(() => {
     let active = true;
     fetch(lessonsEndpoint)
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load course lessons.");
-        return response.json() as Promise<CourseLesson[]>;
+        return readReply(response, z.array(courseLessonSchema), "Could not load course lessons.");
       })
       .then((items) => {
         if (active) setLessons(items);
@@ -112,7 +114,7 @@ export default function CourseDetail({
         <a className="text-link" href={`/course?id=${encodeURIComponent(course.id)}`}>Open course page</a>
         {owner && mode === "modal" && <div className="course-actions"><button className="text-link" type="button" onClick={onEdit}>Edit course</button><button className="text-link" type="button" onClick={() => setLessonOpen(true)}>Add lesson</button><button className="text-link" type="button" onClick={async () => { if (!window.confirm(`Delete “${course.title}” and all its lessons?`)) return; const response = await fetch(`/api/courses/${course.id}`, { method: "DELETE" }); if (!response.ok) { setError("Could not delete this course."); return; } onClose(); await onChanged(); }}>Delete course</button></div>}
         {error && <p className="form-message" role="alert">{error}</p>}
-        {lessons.length ? <ol className="course-lessons">{lessons.map((lesson, index) => <li key={lesson.id}><span className="eyebrow">Lesson {index + 1}</span><LessonHeading>{lesson.title}</LessonHeading>{lesson.content && <p>{lesson.content}</p>}{lesson.recipe_id && onOpenRecipe && <button className="text-link" type="button" onClick={async () => { const response = await fetch(`/api/recipes/${lesson.recipe_id}`); if (response.ok) onOpenRecipe?.(await response.json()); }}>Open linked recipe</button>}{owner && mode === "modal" && <div className="course-actions"><button className="text-link" type="button" disabled={index === 0} onClick={() => moveLesson(index, -1)}>Move up</button><button className="text-link" type="button" disabled={index === lessons.length - 1} onClick={() => moveLesson(index, 1)}>Move down</button><button className="text-link" type="button" onClick={() => setLessonOpen(lesson)}>Edit lesson</button><button className="text-link" type="button" onClick={() => void removeLesson(lesson)}>Remove lesson</button></div>}</li>)}</ol> : <p className="cookbook-empty">This course has no lessons yet.</p>}
+        {lessons.length ? <ol className="course-lessons">{lessons.map((lesson, index) => <li key={lesson.id}><span className="eyebrow">Lesson {index + 1}</span><LessonHeading>{lesson.title}</LessonHeading>{lesson.content && <p>{lesson.content}</p>}{lesson.recipe_id && onOpenRecipe && <button className="text-link" type="button" onClick={async () => { const response = await fetch(`/api/recipes/${lesson.recipe_id}`); if (response.ok) onOpenRecipe(await readReply(response, recipeSchema, "Could not open this recipe.")); }}>Open linked recipe</button>}{owner && mode === "modal" && <div className="course-actions"><button className="text-link" type="button" disabled={index === 0} onClick={() => moveLesson(index, -1)}>Move up</button><button className="text-link" type="button" disabled={index === lessons.length - 1} onClick={() => moveLesson(index, 1)}>Move down</button><button className="text-link" type="button" onClick={() => setLessonOpen(lesson)}>Edit lesson</button><button className="text-link" type="button" onClick={() => void removeLesson(lesson)}>Remove lesson</button></div>}</li>)}</ol> : <p className="cookbook-empty">This course has no lessons yet.</p>}
     </>
   );
   if (mode === "page") return <section className="cookbook-dashboard" aria-labelledby="course-title-heading">{content}</section>;
@@ -184,14 +186,14 @@ function LessonForm({
   const [title, setTitle] = useState(lesson?.title || ""),
     [content, setContent] = useState(lesson?.content || ""),
     [recipeID, setRecipeID] = useState(lesson?.recipe_id || ""),
-    [recipes, setRecipes] = useState<PublicRecipe[]>([]),
+    [recipes, setRecipes] = useState<Recipe[]>([]),
     [error, setError] = useState(""),
     [publisherProfileRequired, setPublisherProfileRequired] = useState(false),
     [saving, setSaving] = useState(false);
   useEffect(() => {
     fetch("/api/recipes?limit=100")
       .then((response) =>
-        response.ok ? (response.json() as Promise<PublicRecipe[]>) : [],
+        response.ok ? readReply(response, z.array(recipeSchema), "Could not load recipes.") : [],
       )
       .then(setRecipes)
       .catch(() => setRecipes([]));
@@ -218,9 +220,7 @@ function LessonForm({
         },
       );
       if (!response.ok) {
-        const body: unknown = await response.json().catch(() => null);
-        const code = body && typeof body === "object" && "error" in body &&
-          typeof body.error === "string" ? body.error : "";
+        const code = await readErrorCode(response);
         if (response.status === 409 && code === "publisher_profile_required") {
           setPublisherProfileRequired(true);
           return;

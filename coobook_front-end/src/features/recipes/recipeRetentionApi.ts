@@ -1,3 +1,6 @@
+import { z } from "zod";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
+
 export class RecipeRetentionApiError extends Error {
   readonly status: number;
   readonly code: string;
@@ -8,22 +11,6 @@ export class RecipeRetentionApiError extends Error {
     this.status = status;
     this.code = code;
   }
-}
-
-async function readErrorCode(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (
-      typeof body === "object" &&
-      body !== null &&
-      "error" in body &&
-      typeof body.error === "string"
-    )
-      return body.error;
-  } catch {
-    // Use the HTTP status when the response body is missing or malformed.
-  }
-  return "request_failed";
 }
 
 export async function queueRecipeRetention(
@@ -47,21 +34,11 @@ export async function queueRecipeRetention(
   );
 
   if (response.status !== 202)
-    throw new RecipeRetentionApiError(response.status, await readErrorCode(response));
+    throw new RecipeRetentionApiError(response.status, await readErrorCode(response) ?? "request_failed");
 
-  let body: unknown;
   try {
-    body = await response.json();
+    return await readReply(response, z.object({ status: z.literal("queued") }), "invalid_response");
   } catch {
     throw new RecipeRetentionApiError(202, "invalid_response");
   }
-  if (
-    typeof body !== "object" ||
-    body === null ||
-    !("status" in body) ||
-    body.status !== "queued"
-  )
-    throw new RecipeRetentionApiError(202, "invalid_response");
-
-  return { status: "queued" };
 }

@@ -1,3 +1,4 @@
+import { z } from "zod";
 import {
   useCallback,
   useEffect,
@@ -9,13 +10,18 @@ import type {
   FormEvent,
   SetStateAction,
 } from "react";
+import {
+  federationDeliverySchema,
+  federationIdentitySchema,
+  federationPeerAdminSchema,
+} from "../../apiModels.ts";
 import type {
-  ApiFailure,
   FederationDelivery,
   FederationIdentity,
   FederationPeerAdmin,
-} from "../../apiModels";
+} from "../../apiModels.ts";
 import type { InstanceAuthorityState } from "../auth/useInstanceAuthority";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
 
 type SectionName = "identity" | "peers" | "outbox";
 
@@ -84,10 +90,11 @@ function emptySection<T>(actorID = ""): SectionState<T> {
   };
 }
 
-async function federationRequest<T>(
+async function federationRequest<Schema extends z.ZodType>(
   path: string,
+  schema: Schema,
   options: RequestInit = {},
-): Promise<T> {
+): Promise<z.infer<Schema>> {
   const response = await fetch(path, {
     ...options,
     headers: {
@@ -95,15 +102,10 @@ async function federationRequest<T>(
       ...options.headers,
     },
   });
-  const data = (await response.json().catch(() => null)) as ApiFailure | null;
   if (!response.ok) {
-    throw new FederationRequestError(
-      response.status,
-      data?.error ?? "",
-      data?.message ?? "",
-    );
+    throw new FederationRequestError(response.status, await readErrorCode(response) ?? "", "");
   }
-  return data as T;
+  return readReply(response, schema, "The server sent an unexpected reply.");
 }
 
 function requestMessage(error: unknown): string {
@@ -221,6 +223,7 @@ export default function FederationAdmin({
     async <T,>(
       section: SectionName,
       path: string,
+      schema: z.ZodType<T>,
       requestCounter: RequestCounter,
       setSection: Dispatch<SetStateAction<SectionState<T>>>,
       fallbackMessage: string,
@@ -247,7 +250,7 @@ export default function FederationAdmin({
         retryRequired: false,
       }));
       try {
-        const data = await federationRequest<T>(path);
+        const data = await federationRequest(path, schema);
         if (!isCurrent()) return false;
         setSection({
           actorID: requestActorID,
@@ -286,6 +289,7 @@ export default function FederationAdmin({
       loadSection(
         "identity",
         "/api/admin/federation/identity",
+        federationIdentitySchema,
         identityRequests,
         setIdentityState,
         "Could not load the instance signing identity.",
@@ -297,6 +301,7 @@ export default function FederationAdmin({
       loadSection(
         "peers",
         "/api/admin/federation/peers",
+        z.array(federationPeerAdminSchema),
         peerRequests,
         setPeerState,
         "Could not load trusted peers.",
@@ -330,8 +335,9 @@ export default function FederationAdmin({
       retryRequired: false,
     }));
     try {
-      const deliveries = await federationRequest<FederationDelivery[]>(
+      const deliveries = await federationRequest(
         "/api/admin/federation/outbox",
+        z.array(federationDeliverySchema),
       );
       if (!isCurrent()) return;
       setOutboxState({
@@ -468,7 +474,7 @@ export default function FederationAdmin({
     if (forbidden) refreshAuthorityRef.current();
   }
 
-  type Requester = <T,>(path: string, options?: RequestInit) => Promise<T>;
+  type Requester = (path: string, options?: RequestInit) => Promise<void>;
 
   async function runMutation(
     section: SectionName,
@@ -488,11 +494,10 @@ export default function FederationAdmin({
       actorRef.current === requestActorID &&
       authorityRef.current === version &&
       hasPermission(section, requestActorID);
-    const requester: Requester = async <T,>(path: string, options?: RequestInit) => {
+    const requester: Requester = async (path, options) => {
       if (!isCurrent()) throw staleRequest;
-      const value = await federationRequest<T>(path, options);
+      await federationRequest(path, z.unknown(), options);
       if (!isCurrent()) throw staleRequest;
-      return value;
     };
 
     setBusyState({ actorID: requestActorID, section });
@@ -590,8 +595,9 @@ export default function FederationAdmin({
       authorityRef.current === version &&
       hasPermission("outbox", requestActorID);
     try {
-      const selected = await federationRequest<FederationDelivery>(
+      const selected = await federationRequest(
         `/api/admin/federation/outbox?id=${encodeURIComponent(delivery.id)}`,
+        federationDeliverySchema,
       );
       if (!isCurrent()) return;
       setOutboxState((current) => ({

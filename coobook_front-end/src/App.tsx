@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { lazy, useEffect, useRef, useState } from "react";
 import RecipeCollection from "./features/recipes/RecipeCollection.tsx";
 import useRecipeFeed from "./features/recipes/useRecipeFeed.ts";
@@ -12,18 +13,18 @@ import Icon from "./features/recipes/RecipeIcon.tsx";
 import RecipeCardContents from "./features/recipes/RecipeCardContents.tsx";
 import { recipeRelationshipLabel } from "./features/recipes/recipeRelationship.ts";
 import type { RemoteRecipe } from "./features/recipes/recipeUiTypes.ts";
-import type {
-  PublicRecipeDetail,
-  Recipe,
-  RecipeStep,
-  RemoteRecipeListItem,
-  TrashedRecipe,
-} from "./apiModels";
-import { errorMessage } from "./apiModels";
+import {
+  errorMessage,
+  recipeSchema,
+  remoteRecipeListItemSchema,
+  trashedRecipeSchema,
+} from "./apiModels.ts";
+import type { PublicRecipeDetail, Recipe, RecipeStep, TrashedRecipe } from "./apiModels.ts";
 import { SessionCheckError } from "./app/AppSession.tsx";
 import AuthEntry from "./features/auth/AuthEntry.tsx";
 import AnonymousHome from "./features/home/AnonymousHome.tsx";
 import usePublicAuthConfig from "./features/auth/usePublicAuthConfig.ts";
+import { readReply } from "./shared/reply.ts";
 
 const Courses = lazy(() => import("./Courses.tsx"));
 type RecipeCardItem = {
@@ -133,7 +134,7 @@ function HomeApp({ pathname }: { pathname: string }) {
     fetch("/api/public/remote-recipes?limit=24&offset=0")
       .then(async (response) => {
         if (!response.ok) return null;
-        const items = (await response.json()) as RemoteRecipeListItem[];
+        const items = await readReply(response, z.array(remoteRecipeListItemSchema), "Could not load recipes from other sites.");
         if (active) {
           setRemoteVisible(true);
           setRemoteRecipes(
@@ -433,7 +434,7 @@ function RecipeTrash({ onRestored }: { onRestored: (recipe: Recipe) => void }) {
     fetch("/api/recipes/trash?limit=24&offset=0")
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load recipe trash.");
-        const data = (await response.json()) as TrashedRecipe[];
+        const data = await readReply(response, z.array(trashedRecipeSchema), "Could not load recipe trash.");
         if (active) {
           setItems(data);
           setOffset(data.length);
@@ -459,7 +460,7 @@ function RecipeTrash({ onRestored }: { onRestored: (recipe: Recipe) => void }) {
         `/api/recipes/trash?limit=24&offset=${offset}`,
       );
       if (!response.ok) throw new Error("Could not load more trashed recipes.");
-      const data = (await response.json()) as TrashedRecipe[];
+      const data = await readReply(response, z.array(trashedRecipeSchema), "Could not load more trashed recipes.");
       setItems((current) => [...current, ...data]);
       setOffset((value) => value + data.length);
       setHasMore(data.length === 24);
@@ -477,7 +478,7 @@ function RecipeTrash({ onRestored }: { onRestored: (recipe: Recipe) => void }) {
         method: "POST",
       });
       if (!response.ok) throw new Error("Could not restore this recipe.");
-      const restored = (await response.json()) as Recipe;
+      const restored = await readReply(response, recipeSchema, "Could not restore this recipe.");
       setItems((current) => current.filter((item) => item.id !== recipe.id));
       setOffset((value) => Math.max(0, value - 1));
       onRestored(restored);

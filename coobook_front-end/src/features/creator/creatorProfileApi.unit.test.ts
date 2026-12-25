@@ -1,9 +1,9 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
   getMyCreatorProfile,
-  isCreatorProfileEnvelope,
   listCreatorCourses,
 } from "./creatorProfileApi.ts";
+import { ownCreatorProfileEnvelopeSchema } from "../../apiModels.ts";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -16,12 +16,12 @@ it("recognizes only the frozen self-profile envelope and requests it privately",
     created_at: "now",
     updated_at: "now",
   };
-  expect(isCreatorProfileEnvelope({ profile })).toBe(true);
+  expect(ownCreatorProfileEnvelopeSchema.safeParse({ profile }).success).toBe(true);
   expect(
-    isCreatorProfileEnvelope({ profile: { ...profile, account_id: "leak" } }),
+    ownCreatorProfileEnvelopeSchema.safeParse({ profile: { ...profile, account_id: "leak" } }).success,
   ).toBe(false);
   expect(
-    isCreatorProfileEnvelope({ profile: { ...profile, visibility: "public" } }),
+    ownCreatorProfileEnvelopeSchema.safeParse({ profile: { ...profile, visibility: "public" } }).success,
   ).toBe(false);
   const fetchMock = vi
     .fn()

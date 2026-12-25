@@ -1,13 +1,19 @@
+import { z } from "zod";
 import { lazy, useEffect, useRef, useState } from "react";
 import FeatureIsland from "../../components/FeatureIsland.tsx";
+import {
+  errorMessage,
+  recipeRevisionDiffSchema,
+  recipeRevisionSchema,
+  recipeSchema,
+} from "../../apiModels.ts";
 import type {
   PublicRecipeDetail,
   Recipe,
   RecipeBookmarkView,
   RecipeRevision,
   RecipeRevisionDiff,
-} from "../../apiModels";
-import { errorMessage } from "../../apiModels";
+} from "../../apiModels.ts";
 import { scaleQuantity } from "../../quantity.ts";
 import { stepTiming } from "../../steps.ts";
 import useModalFocus from "../../useModalFocus.ts";
@@ -15,6 +21,7 @@ import BookmarkAction from "../library/BookmarkAction.tsx";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
 import Icon from "./RecipeIcon.tsx";
 import type { RemoteRecipe } from "./recipeUiTypes.ts";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
 
 export type FrozenRemoteRecipe = Omit<RemoteRecipe, "sequence"> & { sequence?: number };
 type RecipeDetailPresentation = Recipe | PublicRecipeDetail | RemoteRecipe | FrozenRemoteRecipe;
@@ -34,11 +41,7 @@ async function apiFailure(
   response: Response,
   fallback: string,
 ): Promise<Error> {
-  const body = await response
-    .clone()
-    .json()
-    .catch(() => null);
-  if (body?.error === "reauthentication_required")
+  if ((await readErrorCode(response)) === "reauthentication_required")
     return new Error("Sign in again before transferring recipe ownership.");
   return new Error(fallback);
 }
@@ -61,7 +64,7 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
     fetch(`/api/recipes/${recipe.id}/revisions`)
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load revision history.");
-        const data = (await response.json()) as RecipeRevision[];
+        const data = await readReply(response, z.array(recipeRevisionSchema), "Could not load revision history.");
         if (active) setRevisions(data);
       })
       .catch((err: unknown) => {
@@ -83,7 +86,7 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
         `/api/recipes/${recipe.id}/revisions/diff?from=${version}&to=${recipe.version}`,
       );
       if (!response.ok) throw new Error("Could not compare these versions.");
-      setDiff((await response.json()) as RecipeRevisionDiff);
+      setDiff(await readReply(response, recipeRevisionDiffSchema, "Could not compare these versions."));
     } catch (err: unknown) {
       setError(errorMessage(err, "Could not compare these versions."));
     } finally {
@@ -109,7 +112,7 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
           "This recipe changed elsewhere. Reload it before restoring.",
         );
       if (!response.ok) throw new Error("Could not restore this revision.");
-      onRestored((await response.json()) as Recipe);
+      onRestored(await readReply(response, recipeSchema, "Could not restore this revision."));
     } catch (err: unknown) {
       setError(errorMessage(err, "Could not restore this revision."));
     } finally {
@@ -446,7 +449,7 @@ function RecipeDialog({
                     );
                     if (!response.ok)
                       throw new Error("Could not save a copy of this recipe.");
-                    const copied = (await response.json()) as Recipe;
+                    const copied = await readReply(response, recipeSchema, "Could not save a copy of this recipe.");
                     if (onCopied) onCopied(copied);
                     else {
                       onClose();

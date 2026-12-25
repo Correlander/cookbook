@@ -45,6 +45,8 @@ npm run e2e                    # browser tests; needs Go and Playwright's Chromi
 
 **Add a recipe field.** Recipe columns are listed by hand in many queries. Check all of these: a new migration; `recipe`, `recipeInput` and `recipeRevision` in `api.go`; `recipe_mutation.go`; `content_queries.go`; `creator_profile_queries.go`; `public_recipe_detail.go`; `public_cookbooks.go`; `fork.go`; `media.go` (it writes revisions); `portability.go`; then `apiModels.ts`, `RecipeForm.tsx` and `RecipeDialog.tsx`. Decide explicitly whether federation sends it.
 
+**Read something from the server in the site.** Describe the reply as a schema in `src/apiModels.ts` and read it with `readReply` from `src/shared/reply.ts`. The type comes from the schema, so don't write either by hand. When the page shows an error although the request worked, the browser console names the field that didn't fit. In tests, start from the samples in `src/test/samples.ts`.
+
 **Add a page.** Add `src/pages/x.astro`, a root in `src/app/`, and the route in `scripts/static-routes.mjs`.
 
 **Change who can see or do something.** Test the owner, a cookbook viewer, a cookbook editor, an unrelated signed-in account, an administrator, and a signed-out visitor.

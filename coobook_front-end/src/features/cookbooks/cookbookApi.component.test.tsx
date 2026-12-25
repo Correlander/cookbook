@@ -8,6 +8,7 @@ import {
   listPublicCookbookRecipes,
   saveCookbook,
 } from "./cookbookApi.ts";
+import { sampleCookbook } from "../../test/samples.ts";
 
 function jsonResponse(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), {
@@ -20,8 +21,8 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("uses distinct no-store metadata endpoints for authenticated and public cookbooks", async () => {
   const fetchMock = vi.fn<typeof fetch>()
-    .mockResolvedValueOnce(jsonResponse({ id: "book-1" }))
-    .mockResolvedValueOnce(jsonResponse({ id: "book-2" }));
+    .mockResolvedValueOnce(jsonResponse(sampleCookbook()))
+    .mockResolvedValueOnce(jsonResponse({ ...sampleCookbook({ id: "book-2" }), recipe_count: 0, created_at: "now", updated_at: "now" }));
   vi.stubGlobal("fetch", fetchMock);
 
   await getCookbook("private/book", "Could not load cookbook.");
@@ -106,7 +107,7 @@ it("uses the authenticated cookbook query and preserves its access-denial messag
 it("keeps cookbook edits on the existing PATCH contract without extra fields", async () => {
   const fetchMock = vi
     .fn<typeof fetch>()
-    .mockResolvedValue(jsonResponse({ id: "book-1" }));
+    .mockResolvedValue(jsonResponse(sampleCookbook()));
   vi.stubGlobal("fetch", fetchMock);
 
   await saveCookbook(

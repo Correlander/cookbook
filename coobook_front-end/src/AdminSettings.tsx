@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { AdminSettingsModel, InstancePalette, RegistrationPolicy } from "./apiModels";
+import { adminSettingsSchema } from "./apiModels.ts";
+import type { AdminSettingsModel, InstancePalette, RegistrationPolicy } from "./apiModels.ts";
+import { readErrorCode, readReply } from "./shared/reply.ts";
 
 function isAnonymousHomePreset(
   value: unknown,
@@ -87,7 +89,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
         return;
       }
       if (!response.ok) throw new Error("Could not load instance settings.");
-      const data = (await response.json()) as AdminSettingsModel;
+      const data = await readReply(response, adminSettingsSchema, "Could not load instance settings.");
       if (!isCurrent()) return;
       const anonymousHomePreset = isAnonymousHomePreset(data.anonymous_home_preset)
         ? data.anonymous_home_preset
@@ -161,23 +163,13 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
           ...payload,
         }),
       });
-      let updated: (AdminSettingsModel & { error?: string }) | null = null;
-      if (response.status !== 401) {
-        try {
-          updated = (await response.json()) as AdminSettingsModel & {
-            error?: string;
-          };
-        } catch {
-          if (response.status !== 403)
-            throw new Error("Could not save instance settings.");
-        }
-      }
+      const reason = response.ok || response.status === 401 ? undefined : await readErrorCode(response);
       if (response.status === 401 || response.status === 403) {
         clearSettings();
         setAccessFailure(
           response.status === 401
             ? "session"
-            : updated?.error === "reauthentication_required"
+            : reason === "reauthentication_required"
               ? "recent-authentication"
               : "permission",
         );
@@ -196,7 +188,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
           enabled_peer_required:
             "Add and enable at least one peer with an approved public key before enabling federation.",
         };
-        const reason = updated?.error;
         if (response.status === 409 && reason === "publisher_profile_required")
           throw new Error("Some owners of content affected by this change must complete a creator profile before the audience can expand. No owner details are shown here, and these settings were not changed.");
         throw new Error(
@@ -205,7 +196,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
             : undefined) || "Could not save instance settings.",
         );
       }
-      if (!updated) throw new Error("Could not save instance settings.");
+      const updated = await readReply(response, adminSettingsSchema, "Could not save instance settings.");
       const updatedPreset = isAnonymousHomePreset(updated.anonymous_home_preset)
         ? updated.anonymous_home_preset
         : undefined;

@@ -5,8 +5,9 @@ import type {
   LibraryPage,
   LibraryRecipeItem,
   LibraryType,
+  Recipe,
   RecipeBookmarkView,
-} from "../../apiModels";
+} from "../../apiModels.ts";
 import RecipeCardContents from "../recipes/RecipeCardContents.tsx";
 import { recipeRelationshipLabel } from "../recipes/recipeRelationship.ts";
 import BookmarkAction from "./BookmarkAction.tsx";
@@ -104,8 +105,9 @@ function RecipeLibraryCard({
       </article>
     );
   }
-  if (item.target_kind === "remote" && item.remote_recipe) {
+  if (item.target_kind === "remote") {
     const remote = item.remote_recipe;
+    if (!remote) return null;
     const bookmark = bookmarkForRecipe(item, remote.object_uri);
     return (
       <article className="cookbook-card">
@@ -120,7 +122,6 @@ function RecipeLibraryCard({
     );
   }
   const recipe = item.recipe;
-  if (!recipe) return null;
   const bookmark = item.bookmark_id ? recipeBookmark(item.bookmark_id, recipe) : undefined;
   return (
     <article className="cookbook-card">
@@ -199,10 +200,9 @@ function libraryKey(item: LibraryItem, index: number): string {
   return `library:${index}`;
 }
 
-function bookmarkForRecipe(item: LibraryRecipeItem, uri: string): RecipeBookmarkView | undefined {
-  if (!item.bookmark_id) return undefined;
+function bookmarkForRecipe(item: Extract<LibraryRecipeItem, { target_kind: "remote"; availability: "available" }>, uri: string): RecipeBookmarkView {
   return {
-    id: item.bookmark_id, target_kind: "remote", target: { remote_object_uri: uri }, availability: "available", created_at: item.created_at ?? "",
+    id: item.bookmark_id, target_kind: "remote", target: { remote_object_uri: uri }, availability: "available", created_at: "",
     ...(item.save_state ? { save_state: item.save_state } : {}),
     ...(item.version_id ? { version_id: item.version_id } : {}),
     ...(item.source_state ? { source_state: item.source_state } : {}),
@@ -211,7 +211,7 @@ function bookmarkForRecipe(item: LibraryRecipeItem, uri: string): RecipeBookmark
   };
 }
 
-function recipeBookmark(id: string, recipe: NonNullable<LibraryRecipeItem["recipe"]>): RecipeBookmarkView {
+function recipeBookmark(id: string, recipe: Recipe): RecipeBookmarkView {
   return { id, target_kind: "local", target: { local_recipe_id: recipe.id }, availability: "available", local_recipe: recipe, created_at: "" };
 }
 

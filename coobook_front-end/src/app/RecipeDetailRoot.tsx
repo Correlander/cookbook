@@ -4,7 +4,7 @@ import { AppSessionProvider, useAppSession } from "./AppSession.tsx";
 import RecipeDialog, { type FrozenRemoteRecipe } from "../features/recipes/RecipeDialog.tsx";
 import RecipeForm from "../features/recipes/RecipeForm.tsx";
 import { fetchRecipeDetail } from "../features/recipes/recipeDetailApi.ts";
-import type { Recipe, RecipeBookmarkView } from "../apiModels";
+import type { Recipe, RecipeBookmarkView } from "../apiModels.ts";
 import type { RecipeDetailRead } from "../features/recipes/recipeDetailApi.ts";
 import type { RemoteRecipe } from "../features/recipes/recipeUiTypes.ts";
 import { fetchCachedRemoteRecipe, fetchPrivateSnapshot, PrivateSnapshotUnavailableError } from "../features/library/libraryApi.ts";
@@ -207,7 +207,7 @@ function RecipeDetailSession() {
                   return;
                 }
                 setBookmark(nextBookmark ?? undefined);
-                if (nextBookmark?.snapshot_recipe) {
+                if (nextBookmark?.availability === "available" && nextBookmark.snapshot_recipe) {
                   const snapshot = nextBookmark.snapshot_recipe;
                   setRecipe({
                     ...snapshot.recipe,

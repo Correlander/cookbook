@@ -41,7 +41,7 @@ it("rejects malformed available course credits and attribution bodies on unavail
     availability: "available", relationships: ["saved"], bookmark_id: "bm-1",
     course: { id: "course-1", owner_name: "Owner", title: "Basics", description: "", visibility: "private", lesson_count: 2, created_at: "now", updated_at: "now", creator_attributions: [{ subject_kind: "local", role: "creator", provenance: "x", profile: { id: "p", public_name: "Private", visibility: "hidden" } }] },
   }], total: 1, limit: 24, offset: 0 })));
-  await expect(fetchLibraryCourses()).rejects.toThrow("Could not load this course.");
+  await expect(fetchLibraryCourses()).rejects.toThrow("Could not load your courses Library.");
 
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ items: [{
     availability: "unavailable", relationships: ["saved"], bookmark_id: "bm-1", created_at: "then", creator_name: "stale claim",
@@ -115,8 +115,10 @@ it("accepts an owned-cookbook-only recipe relationship without inventing a save 
     availability: "available", target_kind: "local", relationships: ["in_owned_cookbook"],
     in_owned_cookbook: true, cookbook_contexts: [{ id: "owner-book" }],
   });
-  expect(page.items[0]?.target_kind === "local" && page.items[0].bookmark_id).toBeUndefined();
-  expect(page.items[0]?.target_kind === "local" && page.items[0].membership_role).toBeUndefined();
+  const [item] = page.items;
+  if (item?.availability !== "available" || item.target_kind !== "local") throw new Error("wrong kind of item");
+  expect(item.bookmark_id).toBeUndefined();
+  expect(item.membership_role).toBeUndefined();
 });
 
 it("parses a private snapshot Library item and keeps blocked items body-free", async () => {
@@ -127,7 +129,10 @@ it("parses a private snapshot Library item and keeps blocked items body-free", a
   vi.stubGlobal("fetch", fetchMock);
   const page = await fetchLibraryPage("recipes");
   expect(page.items[0]).toMatchObject({ save_state: "snapshot", provenance_state: "user_imported_unverified", snapshot_recipe: { recipe: { title: "Saved soup" } } });
-  expect(page.items[0]?.target_kind === "remote" && page.items[0].snapshot_recipe?.sequence).toBeUndefined();
+  const [item] = page.items;
+  if (item?.availability !== "available" || item.target_kind !== "remote") throw new Error("wrong kind of item");
+  expect(item.snapshot_recipe).toBeDefined();
+  expect(item.snapshot_recipe?.sequence).toBeUndefined();
   expect(page.items[1]).toMatchObject({ availability: "unavailable", save_state: "restricted", moderation_reason: "privacy" });
   expect(page.items[1]).not.toHaveProperty("snapshot_recipe");
 });
@@ -226,7 +231,7 @@ it("reads one exact cached remote snapshot without a public-feed fallback", asyn
 
 it("rejects a malformed cached remote view instead of trusting its fields", async () => {
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse({ object_uri: "https://peer.example/x", recipe: {} })));
-  await expect(fetchCachedRemoteRecipe("https://peer.example/x")).rejects.toThrow("Could not load your recipes Library.");
+  await expect(fetchCachedRemoteRecipe("https://peer.example/x")).rejects.toThrow("Recipe unavailable");
 });
 
 it("rejects a cached remote view whose identity differs from the requested URI", async () => {

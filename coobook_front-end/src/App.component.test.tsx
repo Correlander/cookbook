@@ -10,6 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { AppSessionProvider } from "./app/AppSession.tsx";
+import { sampleRecipe } from "./test/samples.ts";
 
 function renderApp(pathname = window.location.pathname) {
   return render(
@@ -376,6 +377,8 @@ it("shows cookbook sharing only when the API grants sharing management", async (
               id: "owned-book",
               owner_id: "user-1",
               title: "Family favorites",
+              description: "",
+              visibility: "private",
             },
           ]),
         );
@@ -569,6 +572,7 @@ it("does not show or fetch publication settings for a remote recipe", async () =
     creator_name: "Remote cook",
     source_origin: "https://remote.example",
     sequence: 1,
+    updated_at: "2026-01-01T00:00:00Z",
     recipe: {
       title: "Remote soup",
       description: "A remote recipe.",
@@ -637,7 +641,7 @@ it("sends explicit safe initial publication fields and public access confirmatio
       return Promise.resolve(jsonResponse({ profile: null }));
     if (url === "/api/recipes" && init?.method === "POST") {
       createBody = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return Promise.resolve(jsonResponse({ id: "new-recipe" }));
+      return Promise.resolve(jsonResponse(sampleRecipe({ id: "new-recipe" })));
     }
     return Promise.resolve(jsonResponse({}, 404));
   });
@@ -877,6 +881,7 @@ it("discards a same-recipe actor A image upload completion after Home switches t
   const recipe = {
     id: "recipe-1",
     owner_id: actorA.id,
+    creator_name: "Alex",
     title: "Apple pie",
     description: "A family recipe.",
     ingredients: [{ name: "Apples", quantity: "4", notes: "" }],
@@ -978,6 +983,7 @@ it("sends only local-access confirmation on a visibility-expanding update", asyn
   const recipe = {
     id: "recipe-1",
     owner_id: "user-1",
+    creator_name: "Alex",
     title: "Apple pie",
     description: "A family recipe.",
     ingredients: [{ name: "apples", quantity: "4", notes: "" }],

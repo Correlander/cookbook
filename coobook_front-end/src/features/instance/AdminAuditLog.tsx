@@ -1,6 +1,8 @@
+import { z } from "zod";
 import { useEffect, useState } from "react";
-import { errorMessage } from "../../apiModels";
-import type { AuditLogEntry } from "../../apiModels";
+import { auditLogEntrySchema, errorMessage } from "../../apiModels.ts";
+import type { AuditLogEntry } from "../../apiModels.ts";
+import { readReply } from "../../shared/reply.ts";
 
 export default function AdminAuditLog() {
   const [authorized, setAuthorized] = useState<boolean | null>(null),
@@ -19,7 +21,7 @@ export default function AdminAuditLog() {
         }
         if (!response.ok)
           throw new Error("Could not load the security audit log.");
-        const data = (await response.json()) as AuditLogEntry[];
+        const data = await readReply(response, z.array(auditLogEntrySchema), "Could not load the security audit log.");
         if (active) {
           setAuthorized(true);
           setItems(data);
@@ -44,7 +46,7 @@ export default function AdminAuditLog() {
         `/api/admin/audit?limit=24&offset=${offset}`,
       );
       if (!response.ok) throw new Error("Could not load more audit events.");
-      const data = (await response.json()) as AuditLogEntry[];
+      const data = await readReply(response, z.array(auditLogEntrySchema), "Could not load more audit events.");
       setItems((current) => [...current, ...data]);
       setOffset((value) => value + data.length);
       setHasMore(data.length === 24);

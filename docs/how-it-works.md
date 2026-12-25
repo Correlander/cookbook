@@ -1,6 +1,6 @@
 # How Cookbook works
 
-This is the plain-language guide for the person who owns the project. You don't need to read code to follow it. It describes what the code does today, including the awkward parts, not what is planned. Sizes and behavior were checked against the code in December 2026.
+This guide explains what Cookbook does and the words it uses, without needing to read code. It describes the app as it is today, including the awkward parts.
 
 ## The short version
 
@@ -54,6 +54,17 @@ Most confusion about this app comes from these.
 
 A photo is uploaded separately, after the recipe is saved. That is why a new recipe with a photo starts at version 2, and why a photo can fail while the recipe is safe. When that happens the form stays open and says so, and trying again adds the photo to the same recipe.
 
+## Cooking a whole meal
+
+A **menu** is your own private list of recipes for one meal. **Cook this meal** takes a serving time and counts back to say when to start each dish, then shows every dish on one screen.
+
+- **How long a dish takes.** If every step has minutes, it uses those. Otherwise it uses the recipe's prep and cook times.
+- **Clashes.** Steps can be marked as hands-off, such as baking. The plan warns when two dishes need your hands at once, and names dishes it can't check because a step has no minutes. It only warns. It doesn't move start times.
+- **Shopping list.** It combines the ingredients of every dish for the number of people you choose. It adds amounts only when the units match, and never converts between units.
+- **What is remembered.** The serving time, number of people, progress and shopping ticks stay in that browser. They don't follow you to another device.
+
+If you lose access to a recipe in a menu, its place and your notes stay, but the recipe shows as unavailable.
+
 ## What happens when you share a recipe
 
 There are four separate ways to share, each with its own rules.
@@ -93,33 +104,13 @@ This is separate from federation. It needs no keys, approval or accounts on the 
 
 ## Where the complexity sits
 
-The Go program is about 25,800 lines, with slightly more than that again in tests.
+Useful to know before changing something.
 
-| Area | Rough size | Is it on? |
-|---|---|---|
-| Exchange with other servers, including snapshots and future public identities | 8,300 lines, about a third | Off by default |
-| Following cookbooks on other sites | 780 lines | Yes, but nothing is followed until someone adds it |
-| Personal export and import | 2,600 lines | Always |
-| Everything else: recipes, cookbooks, sign-in, publishing, credits, bookmarks, courses, menus, settings | 14,800 lines | Courses are off by default |
-
-Three things make it harder to follow than its size suggests:
-
+- **Federation is the largest single part** of the Go program, even though it is off by default. Personal export and import is the next largest.
 - **Features reach into each other.** Saving any recipe runs through federation code, even with federation off. If that code fails, the save fails.
-- **The same rule is written in several places.** "Who can read this recipe?" appears in several forms. That has caused a bug before: copying missed half the rule, so people could copy recipes they couldn't open.
+- **The same rule is written in several places.** "Who can read this recipe?" appears in several forms, so a change to it has to reach all of them.
 - **Some code isn't connected to anything.** Public identities (*Person actors*) and the ActivityPub message reader have tests, but nothing in the running app uses them.
-
-## How to steer an AI working on this
-
-The rules for AI tools are in [`AGENTS.md`](../AGENTS.md). They load automatically in Claude Code and many other tools. You can ask for things in ordinary words. These habits help most:
-
-- **Say what a person should be able to do**, not which file to change. "My partner can fix a typo in a recipe in our shared cookbook" is better than "update edit policy".
-- **Say who must not be able to.** "…but people with view access still can't." Access is where mistakes hurt.
-- **Name the area and what is off limits.** "Only the recipe form. Don't touch federation."
-- **Ask for the plan first** when a change affects saving, sharing, or the database.
-- **Ask what you can click to check it**, and which test proves the "must not" part.
-
-Be cautious if a change edits an old database migration, relaxes an access check, deletes a test to make it pass, or adds a new meaning for "share" or "save".
 
 ## Where to read more
 
-These go deeper and are written for engineers: [architecture](../ARCHITECTURE.md), [recipe publication](recipe-publication.md), [creator profiles](creator-profiles.md), [backup and recovery](backup-and-recovery.md), and the [federation protocol](../FEDERATION_PROTOCOL.md). Where a document and the code disagree, trust the code.
+The [README](../README.md#documentation) lists the other guides. To change the code, start with [AGENTS.md](../AGENTS.md).

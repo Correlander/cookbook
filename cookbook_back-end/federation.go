@@ -931,7 +931,7 @@ func serializeFederationV2Event(origin, eventID, eventType string, sequence int6
 			if input.Steps == nil {
 				input.Steps = []recipeStep{}
 			}
-			content := RemoteRecipeContent{Title: input.Title, Description: input.Description, Ingredients: input.Ingredients, Steps: input.Steps, Servings: input.Servings, PrepTime: input.PrepTime, CookTime: input.CookTime, Tags: input.Tags}
+			content := RemoteRecipeContent{Title: input.Title, Description: input.Description, Ingredients: input.Ingredients, Steps: federationSteps(input.Steps), Servings: input.Servings, PrepTime: input.PrepTime, CookTime: input.CookTime, Tags: input.Tags}
 			exactPayload, err = json.Marshal(content)
 			if err != nil {
 				return nil, err
@@ -1032,7 +1032,7 @@ func enqueueFederationOwnerAssertion(ctx context.Context, tx sqliteExecutor, rec
 	if content.Steps == nil {
 		content.Steps = []recipeStep{}
 	}
-	serialized, err := json.Marshal(RemoteRecipeContent{Title: content.Title, Description: content.Description, Ingredients: content.Ingredients, Steps: content.Steps, Servings: content.Servings, PrepTime: content.PrepTime, CookTime: content.CookTime, Tags: content.Tags})
+	serialized, err := json.Marshal(RemoteRecipeContent{Title: content.Title, Description: content.Description, Ingredients: content.Ingredients, Steps: federationSteps(content.Steps), Servings: content.Servings, PrepTime: content.PrepTime, CookTime: content.CookTime, Tags: content.Tags})
 	if err != nil {
 		return err
 	}

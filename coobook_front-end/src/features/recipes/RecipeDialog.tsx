@@ -9,6 +9,7 @@ import type {
 } from "../../apiModels";
 import { errorMessage } from "../../apiModels";
 import { scaleQuantity } from "../../quantity.ts";
+import { stepTiming } from "../../steps.ts";
 import useModalFocus from "../../useModalFocus.ts";
 import BookmarkAction from "../library/BookmarkAction.tsx";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
@@ -573,7 +574,10 @@ function RecipeDialog({
               <h3>Instructions</h3>
               <ol>
                 {(recipe.steps || []).map((step, index) => (
-                  <li key={index}>{step.text}</li>
+                  <li key={index}>
+                    {step.text}
+                    {stepTiming(step) && <small> ({stepTiming(step)})</small>}
+                  </li>
                 ))}
               </ol>
             </div>

@@ -14,6 +14,7 @@ import type { RemoteRecipe } from "./features/recipes/recipeUiTypes.ts";
 import type {
   PublicRecipeDetail,
   Recipe,
+  RecipeStep,
   RemoteRecipeListItem,
   TrashedRecipe,
 } from "./apiModels";
@@ -33,7 +34,7 @@ type RecipeCardItem = {
   source_recipe_id?: string;
   source_origin?: string;
   image?: string;
-  steps: Array<{ text: string }>;
+  steps: RecipeStep[];
 };
 
 function RecipeCard<T extends RecipeCardItem>({

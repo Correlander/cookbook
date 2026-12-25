@@ -9,7 +9,7 @@ import type {
   AuthenticatedUser,
 } from "../../apiModels";
 import { errorMessage } from "../../apiModels";
-import { createStep } from "../../steps.ts";
+import { createStep, recipeSteps } from "../../steps.ts";
 import useModalFocus from "../../useModalFocus.ts";
 import Icon from "./RecipeIcon.tsx";
 import type { RecipeCreatorAttribution } from "../../apiModels";
@@ -74,7 +74,7 @@ function RecipeFormInstance({
     ),
     [steps, setSteps] = useState<ReturnType<typeof createStep>[]>(() =>
       recipe?.steps?.length
-        ? recipe.steps.map((step) => createStep(step.text))
+        ? recipe.steps.map(createStep)
         : [createStep()],
     ),
     [servings, setServings] = useState(String(recipe?.servings || "")),
@@ -234,9 +234,7 @@ function RecipeFormInstance({
             return { name, quantity, notes };
           })
           .filter((item) => item.name),
-        steps: steps
-          .map((step) => ({ text: step.text.trim() }))
-          .filter((item) => item.text),
+        steps: recipeSteps(steps),
         ...(confirmsPublicAccess && publicAccessConfirmed
           ? { confirm_public_access: true }
           : {}),

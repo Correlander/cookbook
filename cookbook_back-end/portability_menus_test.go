@@ -65,7 +65,7 @@ func TestPortableV10OwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T
 		t.Fatalf("v10 export status=%d body=%s", response.Code, response.Body)
 	}
 	bundle := portableManifestFromResponse(t, response.Body.Bytes())
-	if bundle.Format != portableFormatV10 || bundle.Menus == nil || len(*bundle.Menus) != 2 || bundle.OmittedMenuRecipeLinks == nil || *bundle.OmittedMenuRecipeLinks != 2 {
+	if bundle.Format != portableFormatV11 || bundle.Menus == nil || len(*bundle.Menus) != 2 || bundle.OmittedMenuRecipeLinks == nil || *bundle.OmittedMenuRecipeLinks != 2 {
 		t.Fatalf("v10 menu export format/data=%q menus=%+v omitted=%v", bundle.Format, bundle.Menus, bundle.OmittedMenuRecipeLinks)
 	}
 	menu := (*bundle.Menus)[1]

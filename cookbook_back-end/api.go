@@ -184,6 +184,10 @@ type ingredient struct {
 }
 type recipeStep struct {
 	Text string `json:"text"`
+	// Minutes is 0 when the writer gave no time for this step.
+	Minutes int `json:"minutes,omitempty"`
+	// HandsOff marks a step the cook can walk away from, such as roasting.
+	HandsOff bool `json:"hands_off,omitempty"`
 }
 type recipe struct {
 	OwnerID             string                   `json:"owner_id,omitempty"`
@@ -1191,7 +1195,7 @@ func (in *recipeInput) validate() error {
 	}
 	for i := range in.Steps {
 		in.Steps[i].Text = strings.TrimSpace(in.Steps[i].Text)
-		if in.Steps[i].Text == "" || len(in.Steps[i].Text) > 5000 {
+		if in.Steps[i].Text == "" || len(in.Steps[i].Text) > 5000 || in.Steps[i].Minutes < 0 || in.Steps[i].Minutes > 1440 {
 			return errors.New("invalid recipe step")
 		}
 	}

@@ -616,10 +616,18 @@ function parseRecipeIngredient(value: unknown) {
   return { name: value.name, ...(typeof value.quantity === "string" ? { quantity: value.quantity } : {}), ...(typeof value.notes === "string" ? { notes: value.notes } : {}) };
 }
 
-function isRecipeStep(value: unknown): boolean { return isRecord(value) && typeof value.text === "string"; }
+function isRecipeStep(value: unknown): boolean {
+  return isRecord(value) && typeof value.text === "string" &&
+    (value.minutes === undefined || typeof value.minutes === "number") &&
+    (value.hands_off === undefined || typeof value.hands_off === "boolean");
+}
 function parseRecipeStep(value: unknown) {
   if (!isRecord(value) || typeof value.text !== "string") throw new Error("Could not load your recipes Library.");
-  return { text: value.text };
+  return {
+    text: value.text,
+    ...(typeof value.minutes === "number" ? { minutes: value.minutes } : {}),
+    ...(typeof value.hands_off === "boolean" ? { hands_off: value.hands_off } : {}),
+  };
 }
 
 function parseRecipeIngredients(value: unknown) {

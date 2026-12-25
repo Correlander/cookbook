@@ -12,8 +12,8 @@ func TestSiteBrandingFreshDefaultsAndPaletteConstraint(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	if got := migrationVersion(t, db); got != 17 {
-		t.Fatalf("fresh schema version=%d, want v17", got)
+	if got := migrationVersion(t, db); got != latestSchemaVersion() {
+		t.Fatalf("fresh schema version=%d, want latest", got)
 	}
 	var siteName, palette string
 	if err := db.QueryRow(`SELECT site_name,palette FROM instance_settings WHERE id=1`).Scan(&siteName, &palette); err != nil || siteName != defaultSiteName || palette != defaultPalette {
@@ -60,8 +60,8 @@ func TestSiteBrandingUpgradesV16AndSurvivesRestart(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer reopened.Close()
-	if got := migrationVersion(t, reopened); got != 17 {
-		t.Fatalf("reopened schema version=%d, want v17", got)
+	if got := migrationVersion(t, reopened); got != latestSchemaVersion() {
+		t.Fatalf("reopened schema version=%d, want latest", got)
 	}
 	if err := reopened.QueryRow(`SELECT site_name,palette FROM instance_settings WHERE id=1`).Scan(&siteName, &palette); err != nil || siteName != "Crème Kitchen" || palette != "plum" {
 		t.Fatalf("reopened branding=(%q,%q) err=%v", siteName, palette, err)

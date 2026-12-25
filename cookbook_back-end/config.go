@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"net"
+	"net/http"
 	"net/mail"
 	"net/url"
 	"os"
@@ -20,6 +21,8 @@ type config struct {
 	trustedProxies     []*net.IPNet
 	federationOrigin   string
 	federationKeyDir   string
+	// followClient reads followed cookbooks on other sites. Tests replace it.
+	followClient *http.Client
 }
 
 func canonicalFederationOrigin(raw string) (string, error) {

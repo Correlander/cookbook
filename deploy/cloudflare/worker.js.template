@@ -15,6 +15,7 @@ const staticDocuments = new Map([
   ['/cookbook', '/cookbook.html'],
   ['/discover', '/discover.html'],
   ['/create', '/create.html'],
+  ['/following', '/following.html'],
 ])
 
 export default {

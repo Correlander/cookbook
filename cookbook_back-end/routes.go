@@ -50,8 +50,9 @@ func handlerWithAuthConfig(db *sql.DB, auth authHandler, cfg config) http.Handle
 	mux.Handle("GET /api/public/remote-recipes", publicFederationRecipesHandler{db: db})
 	mux.Handle("/api/public/cookbooks", publicCookbooksHandler{db: db})
 	mux.Handle("GET /api/public/cookbooks/{id}", publicCookbookByIDHandler{db: db})
+	mux.Handle("GET /api/public/cookbooks/{id}/feed", cookbookFeedHandler{db: db})
 	mux.Handle("/api/public/cookbooks/{id}/recipes", publicCookbookRecipesHandler{db: db})
-	api := apiHandler{db: db, mediaDir: cfg.mediaDir, federationKeyDir: cfg.federationKeyDir}
+	api := apiHandler{db: db, mediaDir: cfg.mediaDir, federationKeyDir: cfg.federationKeyDir, followClient: cfg.followClient}
 	mux.Handle("GET /api/admin/federation/peers", requireSession(db, api))
 	mux.Handle("PATCH /api/admin/federation/peers", recentPasskeyChange(api))
 	mux.Handle("POST /api/admin/federation/peers", recentPasskeyChange(api))

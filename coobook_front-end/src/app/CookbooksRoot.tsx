@@ -3,6 +3,7 @@ import AppNavigation from "./AppNavigation.tsx";
 import { AppSessionProvider, useAppSession } from "./AppSession.tsx";
 import { SessionCheckError } from "./AppSession.tsx";
 import CookbookDashboard from "../features/cookbooks/CookbookDashboard.tsx";
+import FollowedCookbooks from "../features/following/FollowedCookbooks.tsx";
 import PublicCookbooks from "../PublicCookbooks.tsx";
 
 function CookbooksPage() {
@@ -32,7 +33,10 @@ function CookbooksPage() {
             onRetry={() => void refreshSession()}
           />
         ) : state.status === "authenticated" ? (
-          <CookbookDashboard user={state.currentUser} surface="page" />
+          <>
+            <CookbookDashboard user={state.currentUser} surface="page" />
+            <FollowedCookbooks />
+          </>
         ) : (
           <PublicCookbooks surface="page" initialQuery={initialQuery} />
         )}

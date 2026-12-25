@@ -99,6 +99,11 @@ export default function CookbookForm({ book, onClose, onSaved }: CookbookFormPro
                 <option value="unlisted">Unlisted</option>
                 <option value="public">Public</option>
               </select>
+              {visibility === "public" && (
+                <p className="field-hint">
+                  Anyone can read its published recipes while this site allows public browsing, and other Cookbook sites can follow it. Private recipes are never included.
+                </p>
+              )}
             </>
           )}
           <button

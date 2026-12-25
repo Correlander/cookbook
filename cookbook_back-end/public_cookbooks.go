@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -119,10 +120,20 @@ func (h publicCookbookRecipesHandler) ServeHTTP(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, "invalid_query")
 		return
 	}
-	rows, err := h.db.Query(publicCookbookRecipeRowsQuery+order+` LIMIT ? OFFSET ?`, cookbookID, query, query, tagJSON, tagJSON, limit, offset)
+	items, err := readPublicCookbookRecipes(r.Context(), h.db, cookbookID, query, tagJSON, order, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+// readPublicCookbookRecipes returns only what a signed-out visitor may read,
+// with internal fields blanked. Callers check the cookbook itself first.
+func readPublicCookbookRecipes(ctx context.Context, queryer contentQueryer, cookbookID, query, tagJSON, order string, limit, offset int) ([]recipe, error) {
+	rows, err := queryer.QueryContext(ctx, publicCookbookRecipeRowsQuery+order+` LIMIT ? OFFSET ?`, cookbookID, query, query, tagJSON, tagJSON, limit, offset)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	items := []recipe{}
@@ -130,12 +141,10 @@ func (h publicCookbookRecipesHandler) ServeHTTP(w http.ResponseWriter, r *http.R
 		item := recipe{}
 		var ingredients, steps, tags, imagePath string
 		if err := rows.Scan(&item.ID, &item.OwnerID, &item.CreatorName, &item.Title, &item.Description, &ingredients, &steps, &item.Servings, &item.PrepTime, &item.CookTime, &tags, &item.Visibility, &item.EditPolicy, &item.Version, &item.CreatedAt, &item.UpdatedAt, &imagePath); err != nil {
-			writeError(w, http.StatusInternalServerError, "storage_error")
-			return
+			return nil, err
 		}
-		if json.Unmarshal([]byte(ingredients), &item.Ingredients) != nil || json.Unmarshal([]byte(steps), &item.Steps) != nil || json.Unmarshal([]byte(tags), &item.Tags) != nil {
-			writeError(w, http.StatusInternalServerError, "storage_error")
-			return
+		if err := errors.Join(json.Unmarshal([]byte(ingredients), &item.Ingredients), json.Unmarshal([]byte(steps), &item.Steps), json.Unmarshal([]byte(tags), &item.Tags)); err != nil {
+			return nil, err
 		}
 		item.OwnerID = ""
 		item.CookbookIDs = []string{}
@@ -145,9 +154,5 @@ func (h publicCookbookRecipesHandler) ServeHTTP(w http.ResponseWriter, r *http.R
 		}
 		items = append(items, item)
 	}
-	if err := rows.Err(); err != nil {
-		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
-	}
-	writeJSON(w, http.StatusOK, items)
+	return items, rows.Err()
 }

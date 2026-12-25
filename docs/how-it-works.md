@@ -20,7 +20,7 @@ flowchart LR
 - **The Go program** decides everything that matters: who you are, what you can read, what you can change. Hiding a button on a page is a convenience. The Go program is the lock.
 - **SQLite** is a database kept in a single file. Photos sit next to it in a folder. The federation signing key sits in a third place, the `secrets` folder. A full backup needs all three.
 
-The program also does housekeeping while it runs: it empties old trash and history once a day, clears expired sign-ins once an hour, and checks for recipes to send to other servers every five seconds, even when federation is off.
+The program also does housekeeping while it runs: it empties old trash and history once a day, clears expired sign-ins once an hour, reads followed cookbooks on other sites about once an hour, and checks for recipes to send to other servers every five seconds, even when federation is off.
 
 ## Words that sound alike
 
@@ -38,6 +38,7 @@ Most confusion about this app comes from these.
 | **Published** | A second switch, separate from visibility. A recipe must be public *and* published before strangers see it |
 | **Bookmark** | A pointer to someone else's recipe. If you lose access, the bookmark goes blank |
 | **Copy** (called *fork* in code) | Your own separate recipe, which you can edit. Photos are not copied |
+| **Following** | This site reads a public cookbook on another Cookbook site and keeps an up-to-date, read-only copy for its own people |
 | **Snapshot** | A private frozen copy of a recipe that came from another server |
 | **Export** | One person's recipes in a file, to take elsewhere |
 | **Backup** | The entire server: everyone's data, photos and keys |
@@ -55,7 +56,7 @@ A photo is uploaded separately, after the recipe is saved. That is why a new rec
 
 ## What happens when you share a recipe
 
-There are three separate ways to share, each with its own rules.
+There are four separate ways to share, each with its own rules.
 
 **With people you know: put it in a cookbook.** Invite someone to a cookbook and they can read everything in it. The app gives you an invitation link to pass on yourself; it doesn't email it. The person then signs in by email link to accept, so invitations only work if the server has email set up.
 
@@ -68,7 +69,20 @@ There are three separate ways to share, each with its own rules.
 
 Publishing also requires you to have a creator profile with a name.
 
+**With other Cookbook sites: let them follow a cookbook.** Following works like a podcast. If your site allows public browsing and a cookbook is public, someone who runs another Cookbook site can paste the cookbook's address into theirs. There is no separate switch: whatever a stranger can read in that cookbook can be followed, and nothing else is included. See [Following a cookbook on another site](#following-a-cookbook-on-another-site).
+
 **With another server: federation.** This is off by default. An administrator on each side approves the other server and exchanges keys. The recipe must pass the four rules above, and its owner must also agree to send it. The program then queues signed messages and retries until they arrive.
+
+### Following a cookbook on another site
+
+- **Who chooses.** The instance owner and administrators add and remove followed cookbooks, on the Cookbooks page. Everyone signed in to the site can read them. Signed-out visitors can't.
+- **What you see.** Followed cookbooks sit under their own "Following" heading, always with the other site's address. Their recipes can be read and cooked from, but not edited, and they never mix with your family's own recipes. They can't yet be put in a menu, saved as a copy, or found by the Library's search.
+- **Staying up to date.** Your site asks the other one for changes about once an hour. New and changed recipes are marked for two weeks.
+- **When a cook takes something back.** If a recipe or the whole cookbook stops being public, it disappears from your site at the next check. That relies on your site running this app as it is. Nobody can force a copy off someone else's computer, so treat anything public as copyable.
+- **When the other site is down.** The recipes you already have stay, with a note saying when they were last read. Photos are fetched when someone looks at them, so those are missing until it returns.
+- **What the other site learns.** Only that your server asked. It isn't told who your people are or what they read, though it can see when a photo is fetched.
+
+This is separate from federation. It needs no keys, approval or accounts on the other side.
 
 ### Things that may surprise you
 
@@ -83,6 +97,7 @@ The Go program is about 25,800 lines, with slightly more than that again in test
 | Area | Rough size | Is it on? |
 |---|---|---|
 | Exchange with other servers, including snapshots and future public identities | 8,300 lines, about a third | Off by default |
+| Following cookbooks on other sites | 780 lines | Yes, but nothing is followed until someone adds it |
 | Personal export and import | 2,600 lines | Always |
 | Everything else: recipes, cookbooks, sign-in, publishing, credits, bookmarks, courses, menus, settings | 14,800 lines | Courses are off by default |
 

@@ -632,6 +632,7 @@ export interface Cookbook {
   visibility: "private" | "unlisted" | "public";
   owner_id: string;
   owner_name?: string;
+  can_add_recipes?: boolean;
   creator_attributions?: CreatorAttribution[];
   recipe_count?: number;
   created_at?: string;

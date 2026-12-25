@@ -394,7 +394,8 @@ func TestLibraryRecipesUnionsCanonicalRelationshipsAndPagesUniqueEntries(t *test
 		INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at) VALUES
 		('public-recipe','owner','Owner','Public recipe','','[]','[]',1,0,0,'[]','public','owner_only',1,'created','2026-11-01'),
 		('owned-cookbook-readable','owner','Owner','Readable linked recipe','','[]','[]',1,0,0,'[]','public','owner_only',1,'created','2026-11-03'),
-		('owned-cookbook-private','other','Other','Private linked recipe','','[]','[]',1,0,0,'[]','private','owner_only',1,'created','2026-11-03');
+		('owned-cookbook-private','other','Other','Private linked recipe','','[]','[]',1,0,0,'[]','private','owner_only',1,'created','2026-11-03'),
+		('unlinked-private','other','Other','Private recipe not linked','','[]','[]',1,0,0,'[]','private','owner_only',1,'created','2026-11-03');
 		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('public-recipe','published','off',0,'now'),('owned-cookbook-readable','published','off',0,'now');
 		INSERT INTO users(id,email,display_name,is_admin,created_at) VALUES('book_owner','book-owner@example.test','Book owner',0,'now');
 		INSERT INTO cookbooks(id,owner_id,title,description,visibility,created_at,updated_at) VALUES('owner-book','book_owner','Owned book','','private','now','now');
@@ -471,15 +472,17 @@ func TestLibraryRecipesUnionsCanonicalRelationshipsAndPagesUniqueEntries(t *test
 	}
 	bookOwner := doBookmarkRequest(t, h, "book_owner", http.MethodGet, "/api/library/recipes", "")
 	var ownerPage LibraryRecipePage
-	if bookOwner.Code != http.StatusOK || json.Unmarshal(bookOwner.Body.Bytes(), &ownerPage) != nil || ownerPage.Total != 1 || len(ownerPage.Items) != 1 {
+	if bookOwner.Code != http.StatusOK || json.Unmarshal(bookOwner.Body.Bytes(), &ownerPage) != nil || ownerPage.Total != 2 || len(ownerPage.Items) != 2 {
 		t.Fatalf("owned-cookbook candidates: %d %s", bookOwner.Code, bookOwner.Body)
 	}
-	linked := ownerPage.Items[0]
-	if linked.Recipe == nil || linked.Recipe.ID != "owned-cookbook-readable" || linked.InOwnedCookbook != true || linked.MembershipRole != "" || len(linked.CookbookContexts) != 1 || linked.CookbookContexts[0].ID != "owner-book" || linked.CookbookContexts[0].MembershipRole != "" || len(linked.Relationships) != 1 || linked.Relationships[0] != "in_owned_cookbook" {
-		t.Fatalf("owned cookbook relation synthesized membership or leaked denied private recipe: %+v", linked)
+	for index, id := range []string{"owned-cookbook-private", "owned-cookbook-readable"} {
+		linked := ownerPage.Items[index]
+		if linked.Recipe == nil || linked.Recipe.ID != id || linked.Recipe.CanEdit || linked.InOwnedCookbook != true || linked.MembershipRole != "" || len(linked.CookbookContexts) != 1 || linked.CookbookContexts[0].ID != "owner-book" || linked.CookbookContexts[0].MembershipRole != "" || len(linked.Relationships) != 1 || linked.Relationships[0] != "in_owned_cookbook" {
+			t.Fatalf("owned cookbook relation synthesized membership or edit access: %+v", linked)
+		}
 	}
 	linkedSearch := doBookmarkRequest(t, h, "book_owner", http.MethodGet, "/api/library/recipes?q=linked", "")
-	if linkedSearch.Code != http.StatusOK || !strings.Contains(linkedSearch.Body.String(), `"id":"owned-cookbook-readable"`) || strings.Contains(linkedSearch.Body.String(), `"id":"owned-cookbook-private"`) {
+	if linkedSearch.Code != http.StatusOK || !strings.Contains(linkedSearch.Body.String(), `"id":"owned-cookbook-readable"`) || !strings.Contains(linkedSearch.Body.String(), `"id":"owned-cookbook-private"`) || strings.Contains(linkedSearch.Body.String(), `"id":"unlinked-private"`) {
 		t.Fatalf("owned cookbook search bypassed canonical ACL: %d %s", linkedSearch.Code, linkedSearch.Body)
 	}
 	first := doBookmarkRequest(t, h, "viewer", http.MethodGet, "/api/library/recipes?limit=1&offset=0", "")

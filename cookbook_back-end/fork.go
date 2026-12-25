@@ -48,8 +48,7 @@ func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request, recipeID 
 		return
 	}
 	for _, bookID := range input.CookbookIDs {
-		var owner string
-		if err := h.db.QueryRow(`SELECT owner_id FROM cookbooks WHERE id=?`, bookID).Scan(&owner); err != nil || owner != userID {
+		if allowed, err := canAddRecipesToCookbook(r.Context(), h.db, bookID, userID); err != nil || !allowed {
 			writeError(w, 403, "forbidden")
 			return
 		}

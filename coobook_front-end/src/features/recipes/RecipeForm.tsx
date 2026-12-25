@@ -60,6 +60,8 @@ const StepListEditor = lazy(() => import("../../StepListEditor.tsx"));
 interface RecipeFormProps {
   user: AuthenticatedUser | null;
   recipe: Recipe | null;
+  /** The cookbook a new recipe is being added to, ticked to start with. */
+  initialCookbookID?: string;
   onClose: () => void;
   onCreated: (recipe: Recipe) => void;
   onUpdated: (recipe: Recipe) => void;
@@ -68,6 +70,7 @@ interface RecipeFormProps {
 function RecipeForm({
   user,
   recipe,
+  initialCookbookID,
   onClose,
   onCreated,
   onUpdated,
@@ -81,6 +84,7 @@ function RecipeForm({
       }
       user={user}
       recipe={recipe}
+      initialCookbookID={initialCookbookID}
       onClose={onClose}
       onCreated={onCreated}
       onUpdated={onUpdated}
@@ -91,6 +95,7 @@ function RecipeForm({
 function RecipeFormInstance({
   user,
   recipe: initialRecipe,
+  initialCookbookID,
   onClose,
   onCreated,
   onUpdated,
@@ -140,7 +145,7 @@ function RecipeFormInstance({
     [publicAccessConfirmed, setPublicAccessConfirmed] = useState(false),
     [cookbooks, setCookbooks] = useState<Cookbook[]>([]),
     [cookbookIDs, setCookbookIDs] = useState<string[]>(
-      recipe?.cookbook_ids || [],
+      recipe?.cookbook_ids || (initialCookbookID ? [initialCookbookID] : []),
     ),
     [editorsCanEdit, setEditorsCanEdit] = useState(
       recipe?.edit_policy === "cookbook_editors",
@@ -172,7 +177,12 @@ function RecipeFormInstance({
     (!sharingCapabilityKnown && recipe.owner_id === user?.id);
   const legacySharingSafetyBlocked =
     Boolean(recipe && !sharingCapabilityKnown && !canManageCookbookSharing);
-  const ownedCookbooks = cookbooks.filter((book) => book.owner_id === user?.id);
+  // A recipe already in a cookbook stays listed there, so its owner can always
+  // take it out again.
+  const availableCookbooks = cookbooks.filter(
+    (book) =>
+      book.can_add_recipes || recipe?.cookbook_ids?.includes(book.id),
+  );
   useEffect(
     () => () => {
       operationGeneration.current += 1;
@@ -557,7 +567,7 @@ function RecipeFormInstance({
           {canManageCookbookSharing && (
             <fieldset className="form-choice-group">
               <legend>Add to cookbooks</legend>
-              {ownedCookbooks.map((book) => (
+              {availableCookbooks.map((book) => (
                 <label className="checkbox-row" key={book.id}>
                   <input
                     type="checkbox"

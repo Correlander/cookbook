@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type {
   Cookbook,
@@ -232,4 +232,75 @@ it("uses the bounded status read to show saved state without scanning the Librar
   expect(
     calls.some((url) => url.startsWith("/api/library/cookbook-bookmarks?")),
   ).toBe(false);
+});
+
+function stubFamilyCookbook(recipes: Recipe[]) {
+  const removed: string[] = [];
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (init?.method === "DELETE") {
+      removed.push(url);
+      return Promise.resolve(jsonResponse({ status: "recipe_removed" }));
+    }
+    if (url.startsWith("/api/recipes?cookbook_id=cookbook-1"))
+      return Promise.resolve(jsonResponse(recipes));
+    return Promise.resolve(jsonResponse({ saved: false }));
+  }));
+  return removed;
+}
+
+it("offers adding a recipe only to people who may", async () => {
+  stubFamilyCookbook([recipe]);
+  const view = render(
+    <CookbookDetail
+      initialBook={{ ...cookbook, can_add_recipes: true }}
+      mode="authenticated"
+      currentUserID="editor-1"
+    />,
+  );
+  expect(
+    screen.getByRole("link", { name: "Add a recipe" }).getAttribute("href"),
+  ).toBe("/create?type=recipes&cookbook=cookbook-1");
+  await screen.findByRole("link", { name: "Open Tomato soup" });
+  expect(screen.queryByRole("button", { name: /out of this cookbook/ })).toBeNull();
+  view.unmount();
+
+  render(
+    <CookbookDetail
+      initialBook={{ ...cookbook, can_add_recipes: false }}
+      mode="authenticated"
+      currentUserID="viewer-1"
+    />,
+  );
+  await screen.findByRole("link", { name: "Open Tomato soup" });
+  expect(screen.queryByRole("link", { name: "Add a recipe" })).toBeNull();
+});
+
+it("lets the cookbook's owner take out a relative's recipe after confirming", async () => {
+  const theirs: Recipe = { ...recipe, id: "recipe-2", title: "Adam's bread" };
+  delete theirs.owner_id;
+  const removed = stubFamilyCookbook([recipe, theirs]);
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  render(
+    <CookbookDetail
+      initialBook={{ ...cookbook, can_add_recipes: true }}
+      mode="authenticated"
+      currentUserID="owner-1"
+    />,
+  );
+  const button = await screen.findByRole("button", {
+    name: "Take Adam's bread out of this cookbook",
+  });
+  expect(screen.getAllByRole("button", { name: /out of this cookbook/ })).toHaveLength(1);
+  fireEvent.click(button);
+  expect(removed).toEqual([]);
+
+  confirm.mockReturnValue(true);
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(screen.queryByRole("link", { name: "Open Adam's bread" })).toBeNull(),
+  );
+  expect(removed).toEqual(["/api/cookbooks/cookbook-1/recipes/recipe-2"]);
+  expect(screen.getByRole("link", { name: "Open Tomato soup" })).toBeTruthy();
 });

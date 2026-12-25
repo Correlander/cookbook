@@ -14,7 +14,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, access-control rules,
 
 ## Local development
 
-Requirements: Go 1.24+, Node.js 22.23.4+, and npm.
+Requirements: Go 1.27.5+, Node.js 22.23.4+, and npm.
 
 1. Copy `cookbook_back-end/.env.example` to `cookbook_back-end/.env` and configure the public URL. Email delivery is optional; to disable it, leave `COOKBOOK_EMAIL_COMMAND` empty and clear all four `COOKBOOK_SMTP_*` values. The Go service reads environment variables directly; load the file with your shell or preferred environment loader.
 2. Run the API from `cookbook_back-end` with `go run .` (defaults to `127.0.0.1:8000`). It initializes the SQLite schema and serves API/health routes only.

@@ -25,7 +25,8 @@ type mediaHandler struct {
 	rootDir string
 }
 
-func (h mediaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request, recipeID string) {
+func (h mediaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	recipeID := r.PathValue("id")
 	if r.Method == http.MethodGet || r.Method == http.MethodHead {
 		h.serveImage(w, r, recipeID)
 		return

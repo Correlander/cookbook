@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request, recipeID string) {
+func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
+	recipeID := r.PathValue("id")
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return

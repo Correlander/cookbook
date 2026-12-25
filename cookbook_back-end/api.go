@@ -219,129 +219,6 @@ type recipe struct {
 	Image               string                   `json:"image,omitempty"`
 }
 
-func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodOptions {
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
-		return
-	}
-	path := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/"), "/")
-	parts := strings.Split(path, "/")
-	switch {
-	case len(parts) == 2 && parts[0] == "account" && parts[1] == "creator-profile":
-		h.creatorProfileSelf(w, r)
-	case len(parts) == 2 && parts[0] == "account" && parts[1] == "display-name":
-		h.accountDisplayName(w, r)
-	case len(parts) == 2 && parts[0] == "creator-profiles":
-		h.creatorProfileByID(w, r, parts[1])
-	case len(parts) == 3 && parts[0] == "creator-profiles" && parts[2] == "recipes":
-		h.creatorProfileRecipes(w, r, parts[1])
-	case len(parts) == 3 && parts[0] == "creator-profiles" && parts[2] == "cookbooks":
-		h.creatorProfileCookbooks(w, r, parts[1])
-	case len(parts) == 3 && parts[0] == "creator-profiles" && parts[2] == "courses":
-		h.creatorProfileCourses(w, r, parts[1])
-	case len(parts) == 1 && parts[0] == "export":
-		h.exportData(w, r)
-	case len(parts) == 1 && parts[0] == "import":
-		h.importData(w, r)
-	case len(parts) == 2 && parts[0] == "library" && parts[1] == "menus":
-		h.libraryMenus(w, r)
-	case len(parts) >= 1 && parts[0] == "menus":
-		h.mealMenus(w, r, parts)
-	case len(parts) == 2 && parts[0] == "library" && parts[1] == "bookmarks":
-		h.recipeBookmarks(w, r, "")
-	case len(parts) == 3 && parts[0] == "library" && parts[1] == "bookmarks" && parts[2] == "status":
-		h.recipeBookmarkStatus(w, r)
-	case len(parts) == 4 && parts[0] == "library" && parts[1] == "bookmarks" && parts[3] == "snapshot":
-		h.remoteSnapshotByBookmark(w, r, parts[2])
-	case len(parts) == 4 && parts[0] == "library" && parts[1] == "bookmarks" && parts[3] == "capture":
-		h.captureRemoteSnapshotHTTP(w, r, parts[2])
-	case len(parts) == 3 && parts[0] == "library" && parts[1] == "recipes" && parts[2] == "remote":
-		h.libraryRemoteRecipeDetail(w, r)
-	case len(parts) == 3 && parts[0] == "library" && parts[1] == "bookmarks":
-		h.recipeBookmarks(w, r, parts[2])
-	case len(parts) == 2 && parts[0] == "library" && parts[1] == "recipes":
-		h.libraryRecipes(w, r)
-	case len(parts) == 2 && parts[0] == "library" && parts[1] == "cookbooks":
-		h.libraryCookbooks(w, r)
-	case len(parts) == 2 && parts[0] == "library" && parts[1] == "cookbook-bookmarks":
-		h.cookbookBookmarks(w, r, "")
-	case len(parts) == 3 && parts[0] == "library" && parts[1] == "cookbook-bookmarks" && parts[2] == "status":
-		h.cookbookBookmarkStatus(w, r)
-	case len(parts) == 3 && parts[0] == "library" && parts[1] == "cookbook-bookmarks":
-		h.cookbookBookmarks(w, r, parts[2])
-	case len(parts) == 2 && parts[0] == "library" && parts[1] == "courses":
-		h.libraryCourses(w, r)
-	case len(parts) == 3 && parts[0] == "library" && parts[1] == "course-bookmarks" && parts[2] == "status":
-		h.courseBookmarkStatus(w, r)
-	case len(parts) == 2 && parts[0] == "library" && parts[1] == "course-bookmarks":
-		h.courseBookmarks(w, r, "")
-	case len(parts) == 3 && parts[0] == "library" && parts[1] == "course-bookmarks":
-		h.courseBookmarks(w, r, parts[2])
-	case parts[0] == "following":
-		h.following(w, r, parts[1:])
-	case len(parts) == 1 && parts[0] == "cookbooks":
-		h.cookbooks(w, r)
-	case len(parts) == 2 && parts[0] == "cookbooks":
-		h.cookbookByID(w, r, parts[1])
-	case len(parts) == 3 && parts[0] == "cookbooks" && parts[2] == "members":
-		h.cookbookMembers(w, r, parts[1])
-	case len(parts) == 4 && parts[0] == "cookbooks" && parts[2] == "recipes":
-		h.cookbookRecipe(w, r, parts[1], parts[3])
-	case len(parts) == 4 && parts[0] == "cookbooks" && parts[2] == "members" && parts[3] == "invitations":
-		h.cookbookInvitations(w, r, parts[1])
-	case len(parts) == 2 && parts[0] == "recipes" && parts[1] == "trash":
-		h.recipeTrash(w, r)
-	case len(parts) == 3 && parts[0] == "recipes" && parts[2] == "publication":
-		h.recipePublication(w, r, parts[1])
-	case len(parts) == 3 && parts[0] == "recipes" && parts[2] == "federation-retention":
-		h.federationRetentionAssertion(w, r, parts[1])
-	case len(parts) == 3 && parts[0] == "recipes" && parts[2] == "restore":
-		h.restoreTrashedRecipe(w, r, parts[1])
-	case len(parts) == 1 && parts[0] == "recipes":
-		h.recipes(w, r)
-	case len(parts) == 2 && parts[0] == "admin" && parts[1] == "invitations":
-		h.invitations(w, r)
-	case len(parts) == 2 && parts[0] == "admin" && parts[1] == "audit":
-		h.auditEvents(w, r)
-	case len(parts) == 2 && parts[0] == "admin" && parts[1] == "settings":
-		h.instanceSettings(w, r)
-	case len(parts) == 2 && parts[0] == "admin" && parts[1] == "users":
-		h.adminUsers(w, r)
-	case len(parts) == 3 && parts[0] == "admin" && parts[1] == "federation" && parts[2] == "peers":
-		h.federationPeers(w, r)
-	case len(parts) == 3 && parts[0] == "admin" && parts[1] == "federation" && parts[2] == "keys":
-		h.federationPeerKeys(w, r)
-	case len(parts) == 3 && parts[0] == "admin" && parts[1] == "federation" && parts[2] == "identity":
-		h.federationIdentity(w, r)
-	case len(parts) == 4 && parts[0] == "admin" && parts[1] == "federation" && parts[2] == "identity" && parts[3] == "rotation":
-		h.federationIdentityRotation(w, r)
-	case len(parts) == 3 && parts[0] == "admin" && parts[1] == "federation" && parts[2] == "outbox":
-		h.federationOutbox(w, r)
-	case len(parts) == 3 && parts[0] == "admin" && parts[1] == "users":
-		h.adminUserByID(w, r, parts[2])
-	case len(parts) == 4 && parts[0] == "admin" && parts[1] == "library" && parts[2] == "snapshots":
-		h.moderateRemoteSnapshot(w, r, parts[3])
-	case len(parts) >= 1 && parts[0] == "courses":
-		h.courseRoutes(w, r, parts)
-	case len(parts) >= 2 && parts[0] == "public" && parts[1] == "courses":
-		h.publicCourseRoutes(w, r, parts[2:])
-	case len(parts) == 3 && parts[0] == "recipes" && parts[2] == "fork":
-		h.forkRecipe(w, r, parts[1])
-	case len(parts) == 3 && parts[0] == "recipes" && parts[2] == "transfer":
-		h.transferRecipe(w, r, parts[1])
-	case len(parts) == 2 && parts[0] == "recipes":
-		h.recipeByID(w, r, parts[1])
-	case len(parts) == 3 && parts[0] == "recipes" && parts[2] == "revisions":
-		h.recipeRevisions(w, r, parts[1])
-	case len(parts) == 4 && parts[0] == "recipes" && parts[2] == "revisions" && parts[3] == "diff":
-		h.recipeRevisionDiff(w, r, parts[1])
-	case len(parts) == 5 && parts[0] == "recipes" && parts[2] == "revisions" && parts[4] == "restore":
-		h.restoreRecipeRevision(w, r, parts[1], parts[3])
-	default:
-		writeError(w, http.StatusNotFound, "not_found")
-	}
-}
-
 func (h apiHandler) invitations(w http.ResponseWriter, r *http.Request) {
 	uid := authenticatedUser(r)
 	var admin int
@@ -442,7 +319,8 @@ func (h apiHandler) invitations(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h apiHandler) cookbookMembers(w http.ResponseWriter, r *http.Request, cookbookID string) {
+func (h apiHandler) cookbookMembers(w http.ResponseWriter, r *http.Request) {
+	cookbookID := r.PathValue("id")
 	uid := authenticatedUser(r)
 	var ownerID string
 	if err := h.db.QueryRow(`SELECT owner_id FROM cookbooks WHERE id=?`, cookbookID).Scan(&ownerID); err != nil {
@@ -559,7 +437,8 @@ func (h apiHandler) cookbookMembers(w http.ResponseWriter, r *http.Request, cook
 
 // cookbookRecipe lets a cookbook's owner take any recipe out of it. The recipe
 // itself is untouched; its own owner decides that on the recipe form.
-func (h apiHandler) cookbookRecipe(w http.ResponseWriter, r *http.Request, cookbookID, recipeID string) {
+func (h apiHandler) cookbookRecipe(w http.ResponseWriter, r *http.Request) {
+	cookbookID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
 	if r.Method != http.MethodDelete {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
@@ -576,7 +455,8 @@ func (h apiHandler) cookbookRecipe(w http.ResponseWriter, r *http.Request, cookb
 	writeJSON(w, http.StatusOK, map[string]string{"status": "recipe_removed"})
 }
 
-func (h apiHandler) cookbookInvitations(w http.ResponseWriter, r *http.Request, cookbookID string) {
+func (h apiHandler) cookbookInvitations(w http.ResponseWriter, r *http.Request) {
+	cookbookID := r.PathValue("id")
 	uid := authenticatedUser(r)
 	var ownerID string
 	if err := h.db.QueryRow(`SELECT owner_id FROM cookbooks WHERE id=?`, cookbookID).Scan(&ownerID); err != nil {
@@ -816,7 +696,8 @@ func (h apiHandler) cookbooks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, items)
 }
 
-func (h apiHandler) cookbookByID(w http.ResponseWriter, r *http.Request, id string) {
+func (h apiHandler) cookbookByID(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	if r.Method == http.MethodGet {
 		uid := authenticatedUser(r)
 		tx, err := h.db.BeginTx(r.Context(), &sql.TxOptions{ReadOnly: true})
@@ -1250,7 +1131,8 @@ func (in *recipeInput) validate() error {
 	return nil
 }
 
-func (h apiHandler) recipeByID(w http.ResponseWriter, r *http.Request, id string) {
+func (h apiHandler) recipeByID(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	if r.Method == http.MethodDelete {
 		uid := authenticatedUser(r)
 		if uid == "" {
@@ -1464,7 +1346,8 @@ func (h apiHandler) recipeTrash(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, items)
 }
 
-func (h apiHandler) restoreTrashedRecipe(w http.ResponseWriter, r *http.Request, id string) {
+func (h apiHandler) restoreTrashedRecipe(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
@@ -1524,7 +1407,8 @@ func (h apiHandler) restoreTrashedRecipe(w http.ResponseWriter, r *http.Request,
 	h.writeRecipeDetail(w, r.Context(), ContentActor{AccountID: uid}, id)
 }
 
-func (h apiHandler) recipeRevisions(w http.ResponseWriter, r *http.Request, id string) {
+func (h apiHandler) recipeRevisions(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
@@ -1571,7 +1455,8 @@ func (h apiHandler) recipeRevisions(w http.ResponseWriter, r *http.Request, id s
 	writeJSON(w, 200, items)
 }
 
-func (h apiHandler) recipeRevisionDiff(w http.ResponseWriter, r *http.Request, recipeID string) {
+func (h apiHandler) recipeRevisionDiff(w http.ResponseWriter, r *http.Request) {
+	recipeID := r.PathValue("id")
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
@@ -1652,7 +1537,8 @@ func (h apiHandler) recipeRevisionDiff(w http.ResponseWriter, r *http.Request, r
 	writeJSON(w, http.StatusOK, revisionDiff{FromVersion: fromVersion, ToVersion: toVersion, Changes: changes})
 }
 
-func (h apiHandler) restoreRecipeRevision(w http.ResponseWriter, r *http.Request, recipeID, versionText string) {
+func (h apiHandler) restoreRecipeRevision(w http.ResponseWriter, r *http.Request) {
+	recipeID, versionText := r.PathValue("id"), r.PathValue("version")
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return

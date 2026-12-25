@@ -375,7 +375,8 @@ func publicationAuditActions(old RecipePublicationPolicy, input recipePublicatio
 	return actions
 }
 
-func (h apiHandler) recipePublication(w http.ResponseWriter, r *http.Request, recipeID string) {
+func (h apiHandler) recipePublication(w http.ResponseWriter, r *http.Request) {
+	recipeID := r.PathValue("id")
 	uid := authenticatedUser(r)
 	if uid == "" {
 		writeError(w, http.StatusUnauthorized, "unauthorized")
@@ -407,7 +408,8 @@ func (h apiHandler) recipePublication(w http.ResponseWriter, r *http.Request, re
 	}
 }
 
-func (h apiHandler) federationRetentionAssertion(w http.ResponseWriter, r *http.Request, recipeID string) {
+func (h apiHandler) federationRetentionAssertion(w http.ResponseWriter, r *http.Request) {
+	recipeID := r.PathValue("id")
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return

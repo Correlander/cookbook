@@ -267,7 +267,8 @@ func (h apiHandler) remoteRecipeBookmarkStatus(w http.ResponseWriter, r *http.Re
 	writeJSON(w, http.StatusOK, response)
 }
 
-func (h apiHandler) remoteSnapshotByBookmark(w http.ResponseWriter, r *http.Request, bookmarkID string) {
+func (h apiHandler) remoteSnapshotByBookmark(w http.ResponseWriter, r *http.Request) {
+	bookmarkID := r.PathValue("id")
 	setPrivateSnapshotHeaders(w)
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
@@ -318,7 +319,8 @@ func (h apiHandler) remoteSnapshotByBookmark(w http.ResponseWriter, r *http.Requ
 	writeJSON(w, http.StatusOK, response)
 }
 
-func (h apiHandler) captureRemoteSnapshotHTTP(w http.ResponseWriter, r *http.Request, bookmarkID string) {
+func (h apiHandler) captureRemoteSnapshotHTTP(w http.ResponseWriter, r *http.Request) {
+	bookmarkID := r.PathValue("id")
 	setPrivateSnapshotHeaders(w)
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")

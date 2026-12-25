@@ -11,7 +11,8 @@ type remoteSnapshotModerationInput struct {
 	Reason  string `json:"reason_category"`
 }
 
-func (h apiHandler) moderateRemoteSnapshot(w http.ResponseWriter, r *http.Request, bookmarkID string) {
+func (h apiHandler) moderateRemoteSnapshot(w http.ResponseWriter, r *http.Request) {
+	bookmarkID := r.PathValue("id")
 	setPrivateSnapshotHeaders(w)
 	if r.Method != http.MethodPatch {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")

@@ -97,57 +97,60 @@ func canManageFederationIdentity(ctx context.Context, db *sql.DB, actorID string
 	return canManageInstanceRoles(ctx, db, actorID)
 }
 
-func (h apiHandler) instanceOwnerAPI(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	actorID := authenticatedUser(r)
-	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/api/instance/authority":
-		capabilities, err := InstanceOwnerCapabilitiesFor(ctx, h.db, actorID)
-		if err != nil {
-			writeOwnerAPIError(w, err)
-			return
-		}
-		canManageRoles, err := canManageInstanceRoles(ctx, h.db, actorID)
-		if err != nil {
-			writeOwnerAPIError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, instanceAuthorityResponse{
-			IsInstanceOwner:           capabilities.IsInstanceOwner,
-			IsAdmin:                   capabilities.IsAdmin,
-			OwnerClaimed:              capabilities.OwnerClaimed,
-			CanManageInstanceRoles:    canManageRoles,
-			CanManageInstanceSettings: capabilities.CanManageInstanceSettings(),
-		})
-	case r.Method == http.MethodPost && r.URL.Path == "/api/instance/owner-transfers":
-		var input struct {
-			TargetUserID string `json:"target_user_id"`
-		}
-		if !decodeJSON(w, r, &input) {
-			return
-		}
-		transfer, err := CreateInstanceOwnerTransfer(ctx, h.db, actorID, input.TargetUserID)
-		if err != nil {
-			writeOwnerAPIError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, ownerTransferResponse(transfer))
-	case r.Method == http.MethodPost && r.PathValue("id") != "" && strings.HasSuffix(r.URL.Path, "/accept"):
-		authority, err := AcceptInstanceOwnerTransfer(ctx, h.db, actorID, r.PathValue("id"))
-		if err != nil {
-			writeOwnerAPIError(w, err)
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"owner_claimed": authority.Claimed(), "generation": authority.Generation})
-	case r.Method == http.MethodDelete && r.PathValue("id") != "":
-		if err := CancelInstanceOwnerTransfer(ctx, h.db, actorID, r.PathValue("id")); err != nil {
-			writeOwnerAPIError(w, err)
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	default:
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
+func (h apiHandler) instanceAuthority(w http.ResponseWriter, r *http.Request) {
+	ctx, actorID := r.Context(), authenticatedUser(r)
+	capabilities, err := InstanceOwnerCapabilitiesFor(ctx, h.db, actorID)
+	if err != nil {
+		writeOwnerAPIError(w, err)
+		return
 	}
+	canManageRoles, err := canManageInstanceRoles(ctx, h.db, actorID)
+	if err != nil {
+		writeOwnerAPIError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, instanceAuthorityResponse{
+		IsInstanceOwner:           capabilities.IsInstanceOwner,
+		IsAdmin:                   capabilities.IsAdmin,
+		OwnerClaimed:              capabilities.OwnerClaimed,
+		CanManageInstanceRoles:    canManageRoles,
+		CanManageInstanceSettings: capabilities.CanManageInstanceSettings(),
+	})
+}
+
+func (h apiHandler) createOwnerTransfer(w http.ResponseWriter, r *http.Request) {
+	ctx, actorID := r.Context(), authenticatedUser(r)
+	var input struct {
+		TargetUserID string `json:"target_user_id"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	transfer, err := CreateInstanceOwnerTransfer(ctx, h.db, actorID, input.TargetUserID)
+	if err != nil {
+		writeOwnerAPIError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, ownerTransferResponse(transfer))
+}
+
+func (h apiHandler) acceptOwnerTransfer(w http.ResponseWriter, r *http.Request) {
+	ctx, actorID := r.Context(), authenticatedUser(r)
+	authority, err := AcceptInstanceOwnerTransfer(ctx, h.db, actorID, r.PathValue("id"))
+	if err != nil {
+		writeOwnerAPIError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"owner_claimed": authority.Claimed(), "generation": authority.Generation})
+}
+
+func (h apiHandler) cancelOwnerTransfer(w http.ResponseWriter, r *http.Request) {
+	ctx, actorID := r.Context(), authenticatedUser(r)
+	if err := CancelInstanceOwnerTransfer(ctx, h.db, actorID, r.PathValue("id")); err != nil {
+		writeOwnerAPIError(w, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }
 
 func ownerTransferResponse(transfer InstanceOwnerTransfer) instanceOwnerTransferResponse {

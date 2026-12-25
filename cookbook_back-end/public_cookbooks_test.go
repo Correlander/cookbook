@@ -223,8 +223,8 @@ func TestPublicCookbookEndpointsValidateMethodsPaginationAndSearch(t *testing.T)
 	}
 	wrongMethod := httptest.NewRecorder()
 	handler.ServeHTTP(wrongMethod, httptest.NewRequest(http.MethodPost, "/api/public/cookbooks", nil))
-	if wrongMethod.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("public cookbook write status=%d, want 405", wrongMethod.Code)
+	if wrongMethod.Code != http.StatusForbidden || wrongMethod.Body.String() != "{\"error\":\"csrf_origin_required\"}\n" {
+		t.Fatalf("public cookbook write = %d %s, want it refused like a public recipe write", wrongMethod.Code, wrongMethod.Body)
 	}
 }
 

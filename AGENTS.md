@@ -41,7 +41,7 @@ npm run e2e                    # browser tests; needs Go and Playwright's Chromi
 
 ## Common changes
 
-**Add an API route.** There are two route tables. `routes.go` holds public routes and any needing recent sign-in. Everything else falls through to the `switch` in `apiHandler.ServeHTTP` (`api.go`), already behind session, same-origin and audit checks. Anything registered in `routes.go` must add its own wrappers.
+**Add an API route.** Add one line to `apiRoutes` in `routes.go`: method and address, who may use it, and the handler. That access level only covers sign-in; the handler still checks what this person may see or change.
 
 **Add a recipe field.** Recipe columns are listed by hand in many queries. Check all of these: a new migration; `recipe`, `recipeInput` and `recipeRevision` in `api.go`; `recipe_mutation.go`; `content_queries.go`; `creator_profile_queries.go`; `public_recipe_detail.go`; `public_cookbooks.go`; `fork.go`; `media.go` (it writes revisions); `portability.go`; then `apiModels.ts`, `RecipeForm.tsx` and `RecipeDialog.tsx`. Decide explicitly whether federation sends it.
 

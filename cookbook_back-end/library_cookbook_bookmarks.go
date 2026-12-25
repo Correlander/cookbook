@@ -81,7 +81,8 @@ type cookbookBookmarkRecord struct {
 	CreatedAt       string
 }
 
-func (h apiHandler) cookbookBookmarks(w http.ResponseWriter, r *http.Request, bookmarkID string) {
+func (h apiHandler) cookbookBookmarks(w http.ResponseWriter, r *http.Request) {
+	bookmarkID := r.PathValue("id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	userID := authenticatedUser(r)
 	if userID == "" {

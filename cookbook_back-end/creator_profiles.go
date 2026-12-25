@@ -114,7 +114,8 @@ func (h apiHandler) creatorProfileSelf(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h apiHandler) creatorProfileByID(w http.ResponseWriter, r *http.Request, creatorID string) {
+func (h apiHandler) creatorProfileByID(w http.ResponseWriter, r *http.Request) {
+	creatorID := r.PathValue("id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")

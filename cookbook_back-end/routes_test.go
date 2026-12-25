@@ -88,7 +88,8 @@ func TestApplicationRoutesPreserveMethodsAndMiddleware(t *testing.T) {
 		{name: "federation resources read after session", method: http.MethodGet, path: "/api/admin/federation/resources", session: "fresh", wantStatus: http.StatusOK},
 		{name: "federation resources update checks origin", method: http.MethodPatch, path: "/api/admin/federation/resources", wantStatus: http.StatusForbidden, wantBody: `{"error":"csrf_origin_required"}`},
 		{name: "federation resources update requires recent authentication", method: http.MethodPatch, path: "/api/admin/federation/resources", origin: true, session: "old", wantStatus: http.StatusForbidden, wantBody: `{"error":"reauthentication_required"}`},
-		{name: "unknown auth route bypasses API session middleware", method: http.MethodGet, path: "/api/auth/unknown", wantStatus: http.StatusNotFound, wantBody: `{"error":"not_found"}`},
+		{name: "wrong method on a known address", method: http.MethodPost, path: "/api/library/recipes/remote", origin: true, session: "fresh", wantStatus: http.StatusMethodNotAllowed, wantBody: `{"error":"method_not_allowed"}`},
+		{name: "unknown auth route requires session like any other", method: http.MethodGet, path: "/api/auth/unknown", wantStatus: http.StatusUnauthorized, wantBody: `{"error":"unauthorized"}`},
 		{name: "SPA fallback serves unknown page", method: http.MethodGet, path: "/missing", wantStatus: http.StatusOK, wantBody: "<!doctype html"},
 		{name: "SPA fallback rejects mutation", method: http.MethodPost, path: "/missing", wantStatus: http.StatusNotFound},
 	}
@@ -325,10 +326,7 @@ func TestApplicationAPICanonicalPathGuardRejectsAliasesBeforeDispatch(t *testing
 	if publicSubtree.Code != http.StatusNotFound || !strings.Contains(publicSubtree.Body.String(), `"error":"courses_disabled"`) {
 		t.Fatalf("valid deep API subtree was blocked by canonicality guard: status=%d body=%q", publicSubtree.Code, publicSubtree.Body.String())
 	}
-	publicSubtreeRoot := request(http.MethodGet, "/api/public/courses/", "", false)
-	if publicSubtreeRoot.Code != http.StatusNotFound || !strings.Contains(publicSubtreeRoot.Body.String(), `"error":"courses_disabled"`) {
-		t.Fatalf("registered API subtree root changed: status=%d body=%q", publicSubtreeRoot.Code, publicSubtreeRoot.Body.String())
-	}
+	assertDenied("public course list slash is not an address", http.MethodGet, "/api/public/courses/", "", false)
 	staticFallback := request(http.MethodGet, "/missing", "", false)
 	if staticFallback.Code != http.StatusOK || staticFallback.Header().Get("Cache-Control") == "no-store" {
 		t.Fatalf("non-API static behavior changed: status=%d cache=%q", staticFallback.Code, staticFallback.Header().Get("Cache-Control"))
@@ -353,5 +351,63 @@ func TestApplicationAPICanonicalPathGuardRejectsAliasesBeforeDispatch(t *testing
 	}
 	if ownerID != "owner" || registrationPolicy != "invite_only" || snapshotState != "removed" || keyCount != 0 || outboxCount != 0 {
 		t.Fatalf("rejected aliases mutated protected state: owner=%q registration=%q snapshot=%q keys=%d outbox=%d", ownerID, registrationPolicy, snapshotState, keyCount, outboxCount)
+	}
+}
+
+// ServeHTTP lets tests call the API as a given user without the sign-in and
+// same-origin checks. The real server goes through handlerWithAuthConfig.
+func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	cfg := config{mediaDir: h.mediaDir, federationKeyDir: h.federationKeyDir, followClient: h.followClient}
+	newAPIMux(apiRoutes(h.db, authHandler{db: h.db}, cfg), func(_ routeAccess, handler http.Handler) http.Handler {
+		return handler
+	}).ServeHTTP(w, r)
+}
+
+func TestEveryAPIRouteRequiresTheAccessItNames(t *testing.T) {
+	db := testDatabase(t)
+	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,is_admin,created_at) VALUES('admin','admin@example.test','Admin',1,'now')`); err != nil {
+		t.Fatal(err)
+	}
+	oldSession, _, err := issueSession(db, "admin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`UPDATE sessions SET created_at=?`, time.Now().UTC().Add(-recentAuthenticationWindow-time.Minute).Format(time.RFC3339Nano)); err != nil {
+		t.Fatal(err)
+	}
+	auth := testAuth(db)
+	cfg := config{mediaDir: t.TempDir(), federationKeyDir: t.TempDir()}
+	handler := handlerWithAuthConfig(db, auth, cfg)
+	for _, route := range apiRoutes(db, auth, cfg) {
+		method, path, _ := strings.Cut(route.pattern, " ")
+		path = strings.NewReplacer("{", "", "}", "").Replace(path)
+		answer := func(origin, session string) string {
+			request := httptest.NewRequest(method, path, strings.NewReader("{}"))
+			if origin != "" {
+				request.Host = "localhost:5173"
+				request.Header.Set("Origin", origin)
+			}
+			if session != "" {
+				request.AddCookie(&http.Cookie{Name: sessionCookie, Value: session})
+			}
+			response := httptest.NewRecorder()
+			handler.ServeHTTP(response, request)
+			return response.Body.String()
+		}
+		if method != http.MethodGet && route.access != signedByPeer {
+			if got := answer("https://elsewhere.example", oldSession); !strings.Contains(got, "csrf_origin_mismatch") {
+				t.Errorf("%s accepted a change sent from another site: %s", route.pattern, got)
+			}
+		}
+		if route.access == signedIn || route.access == recentlySignedIn {
+			if got := answer(auth.origin, ""); !strings.Contains(got, `"unauthorized"`) {
+				t.Errorf("%s answered a signed-out visitor: %s", route.pattern, got)
+			}
+		}
+		if route.access == recentlySignedIn {
+			if got := answer(auth.origin, oldSession); !strings.Contains(got, "reauthentication_required") {
+				t.Errorf("%s accepted an old sign-in: %s", route.pattern, got)
+			}
+		}
 	}
 }

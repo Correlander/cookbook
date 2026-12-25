@@ -65,7 +65,7 @@ func TestLibraryRemoteRecipeDetailUsesExactValidatedCacheOnPrivateInstance(t *te
 	}
 }
 
-func TestLibraryRemoteRecipeDetailRejectsUnavailableMalformedAndWrongMethod(t *testing.T) {
+func TestLibraryRemoteRecipeDetailRejectsUnavailableAndMalformed(t *testing.T) {
 	db := testDatabase(t)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('viewer','viewer@example.test','Viewer','now')`); err != nil {
 		t.Fatal(err)
@@ -85,7 +85,6 @@ func TestLibraryRemoteRecipeDetailRejectsUnavailableMalformedAndWrongMethod(t *t
 		{name: "malformed query escape", method: http.MethodGet, query: "remote_object_uri=" + url.QueryEscape(uri) + "&extra=%ZZ", user: "viewer", want: http.StatusBadRequest},
 		{name: "malformed URI", method: http.MethodGet, query: "remote_object_uri=" + url.QueryEscape(uri+"?fetch=true"), user: "viewer", want: http.StatusBadRequest},
 		{name: "anonymous", method: http.MethodGet, query: "remote_object_uri=" + url.QueryEscape(uri), want: http.StatusUnauthorized},
-		{name: "wrong method", method: http.MethodPost, query: "remote_object_uri=" + url.QueryEscape(uri), user: "viewer", want: http.StatusMethodNotAllowed},
 		{name: "missing cache", method: http.MethodGet, query: "remote_object_uri=" + url.QueryEscape(uri), user: "viewer", want: http.StatusNotFound},
 	} {
 		t.Run(test.name, func(t *testing.T) {

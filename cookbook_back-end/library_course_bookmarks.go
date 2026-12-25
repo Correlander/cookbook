@@ -50,7 +50,8 @@ type CourseBookmarkView struct {
 	CreatedAt  string `json:"created_at"`
 }
 
-func (h apiHandler) courseBookmarks(w http.ResponseWriter, r *http.Request, bookmarkID string) {
+func (h apiHandler) courseBookmarks(w http.ResponseWriter, r *http.Request) {
+	bookmarkID := r.PathValue("id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	uid := authenticatedUser(r)
 	if uid == "" {

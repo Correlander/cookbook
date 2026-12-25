@@ -152,7 +152,8 @@ func validLibraryInstanceID(value string) bool {
 	return true
 }
 
-func (h apiHandler) recipeBookmarks(w http.ResponseWriter, r *http.Request, bookmarkID string) {
+func (h apiHandler) recipeBookmarks(w http.ResponseWriter, r *http.Request) {
+	bookmarkID := r.PathValue("id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	userID := authenticatedUser(r)
 	if userID == "" {

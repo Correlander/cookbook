@@ -45,6 +45,15 @@ export async function signInWithSyntheticEmail(
     data: { email, display_name: displayName },
   });
   expect(response.status()).toBe(200);
+  return openCapturedSignInLink(page, email);
+}
+
+/** Finishes signing in from the email link that was just requested. */
+export async function openCapturedSignInLink(
+  page: Page,
+  email: string,
+): Promise<{ is_admin: boolean }> {
+  const request = page.request;
 
   const capturePath = process.env.E2E_EMAIL_CAPTURE;
   if (!capturePath) throw new Error("E2E_EMAIL_CAPTURE is missing");

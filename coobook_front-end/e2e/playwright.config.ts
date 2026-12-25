@@ -13,6 +13,8 @@ export default defineConfig({
     baseURL: process.env.PLAYWRIGHT_BASE_URL ?? 'http://127.0.0.1:4178',
     browserName: 'chromium',
     headless: true,
+    // Fail on the stuck click or fill, not on the whole test's time limit.
+    actionTimeout: 12_000,
     trace: 'off',
     screenshot: 'off',
     video: 'off',

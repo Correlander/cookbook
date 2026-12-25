@@ -20,6 +20,7 @@ The owner is not steering from the code. Explain changes by what a person using 
 # from cookbook_back-end/
 go test -run TestName .        # one test while working
 go test ./... && go vet ./...  # before finishing
+golangci-lint run              # finds unchecked errors and unused code; settings in .golangci.yml
 
 # from coobook_front-end/ (Node 22.23.4+; run npm ci first)
 npx vitest run src/path/File.component.test.tsx

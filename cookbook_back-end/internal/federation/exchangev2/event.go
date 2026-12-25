@@ -589,9 +589,8 @@ func schemaFields(kind, eventType string) (map[string]bool, map[string]bool, map
 			required["payload_sha256"] = true
 			children["attribution"] = "attribution"
 			children["retention_grant"] = "grant"
-		} else {
-			// recipe.withdrawal requires exactly the eight common fields.
 		}
+		// recipe.withdrawal requires exactly the eight common fields.
 		return allowed, required, children
 	case "attribution":
 		return fields("creator_name"), fields("creator_name"), nil

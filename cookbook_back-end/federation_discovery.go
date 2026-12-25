@@ -57,6 +57,8 @@ type federationActorPublicKeyJSON struct {
 
 // resolveFederationActor fetches only the canonical actor URL using the
 // existing public-DNS-pinned, TLS-verifying, no-proxy, no-redirect client.
+//
+//nolint:unused // Nothing looks up Person actors yet; whether to is undecided.
 func resolveFederationActor(ctx context.Context, actorID string, profile federationActivityProfile) (resolvedFederationActor, error) {
 	return resolveFederationActorWithClient(ctx, buildFederationDeliveryClient(nil), actorID, profile)
 }

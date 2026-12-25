@@ -83,7 +83,7 @@ function RecipeDetailSession() {
             creator_name: snapshot.creator_name,
             source_origin: snapshot.source_origin,
             ...(snapshot.sequence === undefined ? {} : { sequence: snapshot.sequence }),
-          } as FrozenRemoteRecipe,
+          },
           bookmark: {
             id: target.bookmarkID,
             target_kind: "remote" as const,
@@ -215,7 +215,7 @@ function RecipeDetailSession() {
                     creator_name: snapshot.creator_name,
                     source_origin: snapshot.source_origin,
                     ...(snapshot.sequence === undefined ? {} : { sequence: snapshot.sequence }),
-                  } as FrozenRemoteRecipe);
+                  });
                 }
               }}
               onCopied={(copy: Recipe) => {

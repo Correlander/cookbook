@@ -56,13 +56,6 @@ func normalizeCreatorProfileInput(publicName, bio, visibility string) (string, s
 	return publicName, bio, visibility, nil
 }
 
-func readCreatorProfile(ctx context.Context, queryer contentQueryer, creatorID string) (creatorProfile, error) {
-	var profile creatorProfile
-	err := queryer.QueryRowContext(ctx, `SELECT creator_id,public_name,bio,visibility,created_at,updated_at FROM creator_profiles WHERE creator_id=?`, creatorID).
-		Scan(&profile.ID, &profile.PublicName, &profile.Bio, &profile.Visibility, &profile.CreatedAt, &profile.UpdatedAt)
-	return profile, err
-}
-
 func (h apiHandler) creatorProfileSelf(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	uid := authenticatedUser(r)

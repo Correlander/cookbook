@@ -52,7 +52,7 @@ export default function LibraryCollection({
             ? "target_kind" in item ? <RecipeLibraryCard key={libraryKey(item, index)} item={item} userID={userID} busy={busyBookmarkID === item.bookmark_id} onChange={onBookmarkChange} onMutationUncertain={onMutationUncertain} onRemoveUnavailable={onRemoveUnavailable} /> : null
             : type === "cookbooks" ? ! ("target_kind" in item) && !("course" in item) ? <CookbookLibraryCard key={libraryKey(item, index)} item={item as LibraryCookbookItem} userID={userID} onChange={onBookmarkChange} onMutationUncertain={onMutationUncertain} onRemoveUnavailable={onRemoveUnavailable} /> : null
             : "menu" in item ? <MenuLibraryCard key={libraryKey(item, index)} item={item} />
-            : "course" in item || item.availability === "unavailable" && "relationships" in item && Array.isArray(item.relationships) && item.relationships.includes("saved") ? <CourseLibraryCard key={libraryKey(item, index)} item={item as LibraryCourseItem} userID={userID} busy={busyBookmarkID === item.bookmark_id} onChange={onBookmarkChange} onMutationUncertain={onMutationUncertain} onRemoveUnavailable={onRemoveUnavailable} /> : null)}
+            : "course" in item || item.availability === "unavailable" && "relationships" in item && Array.isArray(item.relationships) && item.relationships.includes("saved") ? <CourseLibraryCard key={libraryKey(item, index)} item={item} userID={userID} busy={busyBookmarkID === item.bookmark_id} onChange={onBookmarkChange} onMutationUncertain={onMutationUncertain} onRemoveUnavailable={onRemoveUnavailable} /> : null)}
         </div>
       )}
     </section>

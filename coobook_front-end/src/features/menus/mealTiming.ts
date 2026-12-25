@@ -77,7 +77,7 @@ export function busyMoments(dishes: { name: string; startAt: number; steps: Reci
   const edges = [...new Set(handsOn.flatMap(({ from, to }) => [from, to]))].sort((a, b) => a - b);
   const moments: (BusyMoment & { key: string })[] = [];
   edges.slice(0, -1).forEach((from, index) => {
-    const to = edges[index + 1]!;
+    const to = edges[index + 1];
     const busy = handsOn.filter((time) => time.from <= from && time.to >= to);
     if (busy.length < 2) return;
     const key = busy.map((time) => time.dish).join();

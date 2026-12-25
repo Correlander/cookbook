@@ -4,7 +4,6 @@ import {
   cookbookBookmarkSchema,
   libraryPageSchemas,
   privateSnapshotRecipeSchema,
-  recipeBookmarkPageSchema,
   recipeBookmarkSchema,
   remoteRecipeSchema,
   savedBookmarkSchema,
@@ -20,7 +19,6 @@ import type {
   LibraryPage,
   LibraryRecipeItem,
   PrivateSnapshotRecipeReadView,
-  RecipeBookmarkPage,
   RecipeBookmarkStatus,
   RecipeBookmarkTarget,
   RecipeBookmarkView,
@@ -28,7 +26,7 @@ import type {
 } from "../../apiModels.ts";
 import { parseReply, readErrorCode, readReply } from "../../shared/reply.ts";
 
-export const LIBRARY_PAGE_SIZE = 24;
+const LIBRARY_PAGE_SIZE = 24;
 
 function requestedPage<Page extends { offset: number }>(page: Page, offset: number, failure: string): Page {
   if (page.offset !== offset) throw new Error(failure);
@@ -138,21 +136,6 @@ export async function fetchRecipeBookmarkStatus(
 export interface RecipeBookmarkSaveResult {
   bookmark: RecipeBookmarkView;
   created: boolean;
-}
-
-export async function fetchRecipeBookmarks(
-  offset = 0,
-): Promise<RecipeBookmarkPage> {
-  const params = new URLSearchParams({
-    limit: String(LIBRARY_PAGE_SIZE),
-    offset: String(offset),
-  });
-  const response = await fetch(`/api/library/bookmarks?${params}`, {
-    cache: "no-store",
-    credentials: "same-origin",
-  });
-  if (!response.ok) throw new Error("Could not load Saved recipes.");
-  return requestedPage(await readReply(response, recipeBookmarkPageSchema, "Could not load Saved recipes."), offset, "Could not load Saved recipes.");
 }
 
 export async function saveRecipeBookmark(

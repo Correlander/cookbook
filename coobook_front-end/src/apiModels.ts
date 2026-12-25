@@ -291,7 +291,7 @@ const followedRecipeSummarySchema = z.object({
   image: z.string().optional(),
   news: z.enum(["new", "changed"]).optional(),
 });
-export type FollowedRecipeSummary = z.infer<typeof followedRecipeSummarySchema>;
+type FollowedRecipeSummary = z.infer<typeof followedRecipeSummarySchema>;
 
 export const followedCookbookSchema = z.object({
   id: z.string(),
@@ -431,7 +431,7 @@ export const remoteRecipeListItemSchema = z.object({
   recipe: publicRecipeContentSchema,
   updated_at: z.string(),
 });
-export type RemoteRecipeListItem = z.infer<typeof remoteRecipeListItemSchema>;
+type RemoteRecipeListItem = z.infer<typeof remoteRecipeListItemSchema>;
 
 // The Library: what someone owns, shares or saved
 
@@ -475,8 +475,6 @@ export const recipeBookmarkSchema = z.union([
 ]);
 export type RecipeBookmarkView = z.infer<typeof recipeBookmarkSchema>;
 
-export const recipeBookmarkPageSchema = pageOf(recipeBookmarkSchema);
-export type RecipeBookmarkPage = z.infer<typeof recipeBookmarkPageSchema>;
 
 export const cookbookBookmarkSchema = z.discriminatedUnion("availability", [
   z.object({
@@ -507,11 +505,11 @@ export const savedStatusSchema = z.discriminatedUnion("saved", [
 ]);
 
 const libraryRelationshipSchema = z.enum(["owned", "shared", "saved"]);
-export type LibraryRelationship = z.infer<typeof libraryRelationshipSchema>;
+type LibraryRelationship = z.infer<typeof libraryRelationshipSchema>;
 const savedMatchesBookmark = (item: { relationships: string[]; bookmark_id?: string }) =>
   item.relationships.includes("saved") === Boolean(item.bookmark_id);
 
-export const libraryRecipeItemSchema = z.union([
+const libraryRecipeItemSchema = z.union([
   z.object({
     availability: z.literal("unavailable"),
     target_kind: z.enum(["local", "remote"]),
@@ -543,7 +541,7 @@ export const libraryRecipeItemSchema = z.union([
 ]);
 export type LibraryRecipeItem = z.infer<typeof libraryRecipeItemSchema>;
 
-export const libraryCookbookItemSchema = z.union([
+const libraryCookbookItemSchema = z.union([
   z.object({ availability: z.literal("unavailable"), bookmark_id: id, created_at: z.string() }),
   z.object({
     availability: z.literal("available"),
@@ -555,7 +553,7 @@ export const libraryCookbookItemSchema = z.union([
 ]);
 export type LibraryCookbookItem = z.infer<typeof libraryCookbookItemSchema>;
 
-export const libraryCourseItemSchema = z.discriminatedUnion("availability", [
+const libraryCourseItemSchema = z.discriminatedUnion("availability", [
   // Nothing about a course someone can no longer open may reach the page.
   z.strictObject({
     availability: z.literal("unavailable"),
@@ -689,7 +687,7 @@ export interface OwnerTransferCreatePayload {
 
 export type InstancePalette = "garden" | "plum";
 
-export interface AuthMethods {
+interface AuthMethods {
   email_link: boolean;
   passkey: boolean;
 }
@@ -772,9 +770,9 @@ export type RecipeCreatorAttribution =
   | { kind: "name_claim"; name: string }
   | { kind: "unknown" };
 
-export type InitialPublicationState = Exclude<PublicationState, "withdrawn">;
+type InitialPublicationState = Exclude<PublicationState, "withdrawn">;
 
-export interface InitialPublicationInput {
+interface InitialPublicationInput {
   publication_state: InitialPublicationState;
   federation_mode: "off";
   index_eligible: false;

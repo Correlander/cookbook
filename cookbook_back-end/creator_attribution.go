@@ -90,11 +90,6 @@ type portableAttribution struct {
 	Provenance       string `json:"provenance"`
 }
 
-type creatorAttribution struct {
-	Role       string `json:"role"`
-	Provenance string `json:"provenance"`
-}
-
 func validateCreatorAttributionInput(input *creatorAttributionInput) error {
 	if input == nil {
 		return nil

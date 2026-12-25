@@ -235,7 +235,7 @@ func TestSignedRetentionReceiptCaptureIsOwnerScopedAndModerationCollectsBytes(t 
 	if _, err := db.Exec(`UPDATE instance_settings SET private_snapshot_storage_limit_bytes=? WHERE id=1`, captureRecord.EncodedBytes); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := readOwnedActiveSnapshotForExport(context.Background(), db, "other", bookmarkID); err != errRemoteSnapshotNotFound {
+	if _, err := readOwnedActiveSnapshotForExport(context.Background(), db, "other", bookmarkID); !errors.Is(err, errRemoteSnapshotNotFound) {
 		t.Fatalf("cross-account export error=%v, want not found", err)
 	}
 	if _, err := readOwnedActiveSnapshotForExport(context.Background(), db, "viewer", bookmarkID); err != nil {
@@ -350,7 +350,7 @@ func TestSignedRetentionReceiptCaptureIsOwnerScopedAndModerationCollectsBytes(t 
 	if versions != 0 || state != "removed" || marker == "" {
 		t.Fatalf("removed snapshot retained bytes or lost marker: versions=%d state=%q marker=%q", versions, state, marker)
 	}
-	if _, err := readOwnedActiveSnapshotForExport(context.Background(), db, "viewer", bookmarkID); err != errRemoteSnapshotRemoved {
+	if _, err := readOwnedActiveSnapshotForExport(context.Background(), db, "viewer", bookmarkID); !errors.Is(err, errRemoteSnapshotRemoved) {
 		t.Fatalf("removed snapshot export error=%v, want explicit blocked status", err)
 	}
 	status := doBookmarkRequest(t, h, "viewer", http.MethodGet, "/api/library/bookmarks/status?remote_object_uri="+objectURI, "")

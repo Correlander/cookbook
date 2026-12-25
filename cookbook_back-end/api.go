@@ -162,12 +162,6 @@ func (h publicRecipeHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
-type user struct {
-	ID          string `json:"id"`
-	Email       string `json:"email"`
-	DisplayName string `json:"display_name"`
-}
-
 type cookbook struct {
 	ID                  string                   `json:"id"`
 	OwnerID             string                   `json:"owner_id"`
@@ -1647,21 +1641,6 @@ func insertRecipeRevision(tx *sql.Tx, recipeID string, version int, editorID, ti
 	return err
 }
 
-func (h apiHandler) userExists(id string) bool {
-	var n int
-	return h.db.QueryRow(`SELECT COUNT(*) FROM users WHERE id=?`, id).Scan(&n) == nil && n == 1
-}
-func (h apiHandler) setRecipeCookbooks(recipeID, userID string, ids []string) error {
-	tx, err := h.db.Begin()
-	if err != nil {
-		return err
-	}
-	if err = replaceCookbookRefs(tx, recipeID, userID, ids); err != nil {
-		tx.Rollback()
-		return err
-	}
-	return tx.Commit()
-}
 func replaceCookbookRefs(tx *sql.Tx, recipeID, userID string, ids []string) error {
 	var recipeOwnerID string
 	if err := tx.QueryRow(`SELECT owner_id FROM recipes WHERE id=? AND deleted_at IS NULL`, recipeID).Scan(&recipeOwnerID); err != nil {
@@ -1764,21 +1743,6 @@ func sameCookbookIDs(left, right []string) bool {
 		delete(seen, id)
 	}
 	return len(seen) == 0
-}
-func (h apiHandler) recipeCookbooks(id, userID string) []string {
-	rows, err := h.db.Query(`SELECT cr.cookbook_id FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id JOIN instance_settings s ON s.id=1 WHERE cr.recipe_id=? AND (c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?) OR (s.public_instance=1 AND c.visibility='public')) ORDER BY cr.cookbook_id`, id, userID, userID)
-	if err != nil {
-		return []string{}
-	}
-	defer rows.Close()
-	ids := []string{}
-	for rows.Next() {
-		var v string
-		if rows.Scan(&v) == nil {
-			ids = append(ids, v)
-		}
-	}
-	return ids
 }
 func validVisibility(v visibility) bool {
 	return v == visibilityPrivate || v == visibilityPublic || v == visibilityUnlisted

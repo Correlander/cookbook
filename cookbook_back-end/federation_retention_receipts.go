@@ -161,14 +161,6 @@ func closeFederationRetentionReceipt(ctx context.Context, tx sqliteExecutor, ori
 	return err
 }
 
-func setFederationCatalogSourceState(ctx context.Context, tx sqliteExecutor, origin, objectID, sourceState string) error {
-	if sourceState != "published" && sourceState != "withdrawn" && sourceState != "disconnected" && sourceState != "unknown_legacy" {
-		return errors.New("invalid federation source state")
-	}
-	_, err := tx.ExecContext(ctx, `UPDATE federation_remote_catalog SET logical_bytes=logical_bytes-length(CAST(source_state AS BLOB))+length(CAST(? AS BLOB)),source_state=? WHERE source_origin=? AND object_id=?`, sourceState, sourceState, origin, objectID)
-	return err
-}
-
 // closeFederationOriginForDisable is called inside the same transaction as the
 // peer disable. It preserves cursor rows and updates their byte accounting.
 func closeFederationOriginForDisable(ctx context.Context, tx sqliteExecutor, origin string) error {

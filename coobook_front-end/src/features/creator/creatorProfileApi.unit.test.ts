@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  getMyCreatorProfile,
+  getSelfCreatorProfile,
   listCreatorCourses,
 } from "./creatorProfileApi.ts";
 import { ownCreatorProfileEnvelopeSchema } from "../../apiModels.ts";
@@ -29,7 +29,7 @@ it("recognizes only the frozen self-profile envelope and requests it privately",
       new Response(JSON.stringify({ profile }), { status: 200 }),
     );
   vi.stubGlobal("fetch", fetchMock);
-  await expect(getMyCreatorProfile()).resolves.toEqual({ profile });
+  await expect(getSelfCreatorProfile()).resolves.toEqual({ profile });
   expect(fetchMock).toHaveBeenCalledWith("/api/account/creator-profile", {
     cache: "no-store",
   });
@@ -40,7 +40,7 @@ it("preserves unsupported status for an explicit legacy-create choice", async ()
     "fetch",
     vi.fn().mockResolvedValue(new Response("{}", { status: 404 })),
   );
-  await expect(getMyCreatorProfile()).rejects.toMatchObject({ status: 404 });
+  await expect(getSelfCreatorProfile()).rejects.toMatchObject({ status: 404 });
 });
 
 it("does not treat a malformed 200 body as typed-profile support", async () => {
@@ -65,7 +65,7 @@ it("does not treat a malformed 200 body as typed-profile support", async () => {
         ),
       ),
   );
-  await expect(getMyCreatorProfile()).rejects.toMatchObject({
+  await expect(getSelfCreatorProfile()).rejects.toMatchObject({
     status: 502,
     code: "invalid_creator_profile_response",
   });

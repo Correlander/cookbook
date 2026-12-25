@@ -64,7 +64,6 @@ export function getSelfCreatorProfile(): Promise<CreatorProfileEnvelope> {
   return requestJSON("/api/account/creator-profile", ownCreatorProfileEnvelopeSchema);
 }
 
-export const getMyCreatorProfile = getSelfCreatorProfile;
 
 export function saveSelfCreatorProfile(
   input: Pick<CreatorProfile, "public_name" | "bio" | "visibility">,

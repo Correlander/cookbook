@@ -39,7 +39,7 @@ function publicationStateLabel(state: PublicationState): string {
       return "Published for public browsing";
     case "withdrawn":
       return "Withdrawn";
-    default:
+    case "unpublished":
       return "Not published";
   }
 }

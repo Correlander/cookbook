@@ -738,10 +738,3 @@ func sha256Digest(value []byte) []byte {
 	digest := sha256.Sum256(value)
 	return digest[:]
 }
-
-func remoteSnapshotSearchMatch(query string, title, description, tags string) bool {
-	if query == "" {
-		return true
-	}
-	return strings.Contains(sqliteASCIILower(title+" "+description+" "+tags), sqliteASCIILower(query))
-}

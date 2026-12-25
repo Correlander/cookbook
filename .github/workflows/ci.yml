@@ -28,6 +28,10 @@ jobs:
           cache-dependency-path: cookbook_back-end/go.sum
       - run: go test -p=2 -timeout 120s ./...
       - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          working-directory: cookbook_back-end
 
   pages:
     name: Page tests

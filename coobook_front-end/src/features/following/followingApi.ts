@@ -8,7 +8,7 @@ import {
 import type { FollowedCookbook } from "../../apiModels.ts";
 import { readErrorCode, readReply } from "../../shared/reply.ts";
 
-export type { FollowedCookbook, FollowedCookbookList, FollowedRecipeSummary } from "../../apiModels.ts";
+export type { FollowedCookbook, FollowedCookbookList,  } from "../../apiModels.ts";
 
 const problems: Record<string, string> = {
   invalid_cookbook_address:

@@ -10,7 +10,7 @@ import { readErrorCode } from "../../shared/reply.ts";
 interface CourseFormProps {
   course: Course | null;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: () => void | Promise<void>;
 }
 
 export default function CourseForm({ course, onClose, onSaved }: CourseFormProps) {

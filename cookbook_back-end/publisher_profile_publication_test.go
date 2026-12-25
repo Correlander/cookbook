@@ -176,7 +176,7 @@ func TestRecipePublicationAndFederationExpansionRequireProfileOnlyWhenAudienceGr
 	if published := publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff}); published.Code != http.StatusOK {
 		t.Fatalf("profiled publish status=%d body=%s", published.Code, published.Body)
 	}
-	view, etag = publicationGET(t, env)
+	view, _ = publicationGET(t, env)
 	if view.PublicationState != RecipePublicationPublished || view.FederationMode != RecipeFederationOff {
 		t.Fatalf("unexpected publication after profile gate: %+v", view)
 	}

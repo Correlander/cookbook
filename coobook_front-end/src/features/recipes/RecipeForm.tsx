@@ -16,7 +16,7 @@ import useModalFocus from "../../useModalFocus.ts";
 import Icon from "./RecipeIcon.tsx";
 import {
   CreatorProfileRequestError,
-  getMyCreatorProfile,
+  getSelfCreatorProfile,
   saveSelfCreatorProfile,
 } from "../creator/creatorProfileApi.ts";
 import PublisherProfileSetupGuidance from "../creator/PublisherProfileSetupGuidance.tsx";
@@ -201,7 +201,7 @@ function RecipeFormInstance({
     let active = true;
     const generation = ++supportCheckGeneration.current;
     setCreatorSupport("checking");
-    void getMyCreatorProfile().then(({ profile }) => {
+    void getSelfCreatorProfile().then(({ profile }) => {
       if (!active || generation !== supportCheckGeneration.current) return;
       setCreatorProfile(profile);
       setCreatorSupport("ready");
@@ -221,7 +221,7 @@ function RecipeFormInstance({
     const generation = ++supportCheckGeneration.current;
     setCreatorSupport("checking");
     try {
-      const { profile } = await getMyCreatorProfile();
+      const { profile } = await getSelfCreatorProfile();
       if (generation !== supportCheckGeneration.current) return;
       setCreatorProfile(profile);
       setCreatorSupport("ready");

@@ -160,7 +160,7 @@ func (s federationNonceStorage) Seen(ctx context.Context, nonce string) (bool, e
 		return nil
 	})
 	if err != nil {
-		return false, fmt.Errorf("%w: %v", errFederationNonceUnavailable, err)
+		return false, fmt.Errorf("%w: %w", errFederationNonceUnavailable, err)
 	}
 	if seen {
 		return true, nil
@@ -288,10 +288,6 @@ func federationSignatureMiddlewareForTag(db *sql.DB, origin string, trustedProxi
 	})
 }
 
-func federationSignaturePeerOrigin(r *http.Request, db *sql.DB) string {
-	return federationSignaturePeerOriginForTag(r, db, federationSignatureTag)
-}
-
 func federationSignaturePeerOriginForTag(r *http.Request, db *sql.DB, tag string) string {
 	set, err := sigset.Unmarshal(r)
 	if err != nil {
@@ -341,10 +337,6 @@ func (r *federationSignatureResponse) writeTo(w http.ResponseWriter) {
 	_, _ = w.Write(r.body.Bytes())
 }
 
-func validateFederationSignatureProfile(r *http.Request) error {
-	return validateFederationSignatureProfileForTag(r, federationSignatureTag)
-}
-
 func validateFederationSignatureProfileForTag(r *http.Request, tag string) error {
 	set, err := sigset.Unmarshal(r)
 	if err != nil {
@@ -365,15 +357,6 @@ func validateFederationSignatureProfileForTag(r *http.Request, tag string) error
 		}
 	}
 	return nil
-}
-
-func federationServerOrigin(db *sql.DB) (string, bool) {
-	var origin string
-	var enabled int
-	if err := db.QueryRow(`SELECT federation_origin,federation_enabled FROM instance_settings WHERE id=1`).Scan(&origin, &enabled); err != nil {
-		return "", false
-	}
-	return origin, enabled == 1 && origin != ""
 }
 
 func registerFederationPeer(db *sql.DB, origin string, enabled bool) error {

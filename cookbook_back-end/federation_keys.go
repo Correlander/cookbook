@@ -120,21 +120,21 @@ func writeNewFederationSigningKey(path string) (federationSigningKey, error) {
 		return federationSigningKey{}, fmt.Errorf("create federation private key: %w", err)
 	}
 	if _, err := file.Write(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})); err != nil {
-		file.Close()
-		os.Remove(path)
+		_ = file.Close()
+		_ = os.Remove(path)
 		return federationSigningKey{}, err
 	}
 	if err := file.Sync(); err != nil {
-		file.Close()
-		os.Remove(path)
+		_ = file.Close()
+		_ = os.Remove(path)
 		return federationSigningKey{}, err
 	}
 	if err := file.Close(); err != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 		return federationSigningKey{}, err
 	}
 	if err := syncFederationKeyDirectory(filepath.Dir(path)); err != nil {
-		os.Remove(path)
+		_ = os.Remove(path)
 		return federationSigningKey{}, err
 	}
 	return federationKeyFromPrivate(privateKey), nil

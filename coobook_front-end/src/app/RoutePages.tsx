@@ -60,18 +60,3 @@ export function SignInRequired() {
     </section>
   );
 }
-
-export function AdminRequired() {
-  return (
-    <section
-      className="cookbook-dashboard"
-      aria-labelledby="admin-required-title"
-    >
-      <h2 id="admin-required-title">Administrator access required</h2>
-      <p>This page is available to instance administrators.</p>
-      <a className="text-link" href="/#home">
-        Return to Browse
-      </a>
-    </section>
-  );
-}

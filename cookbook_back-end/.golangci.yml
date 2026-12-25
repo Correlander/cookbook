@@ -1,0 +1,34 @@
+version: "2"
+linters:
+  # Only checks that find real mistakes. Style-only checks are left out.
+  default: none
+  enable:
+    - bodyclose    # a reply from another site that is never closed
+    - errcheck     # an error nobody looks at
+    - errorlint    # comparing errors in a way that misses wrapped ones
+    - exhaustive   # a switch that forgets one of the known values
+    - govet
+    - ineffassign
+    - rowserrcheck # a database read that stops early and looks complete
+    - staticcheck
+    - unused       # code nothing calls
+  settings:
+    errcheck:
+      exclude-functions:
+        # Closing after a read and undoing after a commit fail harmlessly.
+        - (*database/sql.DB).Close
+        - (*database/sql.Rows).Close
+        - (*database/sql.Stmt).Close
+        - (*database/sql.Tx).Rollback
+    staticcheck:
+      checks: ["SA*", "S1*"]
+  exclusions:
+    rules:
+      # Files that were written are closed and checked before this runs.
+      - linters: [errcheck]
+        source: "^\\s*defer .*\\.Close\\(\\)"
+      - linters: [bodyclose, errcheck, rowserrcheck]
+        path: _test\.go
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

@@ -2,10 +2,10 @@ import { privateMenuPageSchema, privateMenuSchema } from "../../apiModels.ts";
 import type { MenuCreatorChoice, PrivateMenu, PrivateMenuPage } from "../../apiModels.ts";
 import { parseReply, readErrorCode } from "../../shared/reply.ts";
 
-export const MENU_PAGE_SIZE = 24;
-export const MENU_MAX_PAGE_SIZE = 100;
-export const MENU_MAX_OFFSET = 1_000_000;
-export const MENU_MAX_ENTRIES = 64;
+const MENU_PAGE_SIZE = 24;
+const MENU_MAX_PAGE_SIZE = 100;
+const MENU_MAX_OFFSET = 1_000_000;
+const MENU_MAX_ENTRIES = 64;
 
 const MENU_LIST_PATH = "/api/library/menus";
 
@@ -33,14 +33,14 @@ export interface UpdateMenuInput {
   version: number;
 }
 
-export interface MenuEntryFields {
+interface MenuEntryFields {
   recipe_id: string;
   label?: string;
   note?: string;
   serving_note?: string;
 }
 
-export interface UpdateMenuEntryFields {
+interface UpdateMenuEntryFields {
   recipe_id?: string;
   label?: string;
   note?: string;

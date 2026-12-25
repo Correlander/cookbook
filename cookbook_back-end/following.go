@@ -54,7 +54,7 @@ type followedCookbook struct {
 	LastReadAt         string                  `json:"last_read_at"`
 	Recipes            []followedRecipeSummary `json:"recipes,omitempty"`
 
-	origin, cookbookID, etag string
+	origin, cookbookID string
 }
 
 type followedRecipeSummary struct {

@@ -62,6 +62,7 @@ func requireAccess(db *sql.DB, origin string, needed routeAccess, handler http.H
 		return csrfProtection(origin, handler)
 	case recentlySignedIn:
 		handler = requireRecentAuthentication(db, handler)
+	case signedIn:
 	}
 	return csrfProtection(origin, requireSession(db, auditChanges(db, handler)))
 }

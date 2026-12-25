@@ -12,6 +12,8 @@ export interface MealPlanState {
   minutes: Record<string, number>;
   /** Current step by menu entry ID. The step count itself means the dish is ready. */
   steps: Record<string, number>;
+  /** Amount already bought, by shopping list item. */
+  bought: Record<string, string>;
 }
 
 export interface DishTiming {
@@ -24,7 +26,7 @@ export interface PlannedDish extends DishTiming {
   startAt: number | null;
 }
 
-export const EMPTY_PLAN: MealPlanState = { serveAt: null, people: null, minutes: {}, steps: {} };
+export const EMPTY_PLAN: MealPlanState = { serveAt: null, people: null, minutes: {}, steps: {}, bought: {} };
 
 /** The next time the clock shows the given "HH:MM", or null when it is not a time. */
 export function nextClockTime(value: string, now: number): number | null {
@@ -106,6 +108,11 @@ function countRecord(value: unknown, minimum: number): Record<string, number> {
   );
 }
 
+function textRecord(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object") return {};
+  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
+}
+
 export function parseMealPlan(raw: string | null, now: number): MealPlanState {
   let value: unknown;
   try {
@@ -120,9 +127,10 @@ export function parseMealPlan(raw: string | null, now: number): MealPlanState {
     people: typeof saved.people === "number" && Number.isInteger(saved.people) && saved.people > 0 ? saved.people : null,
     minutes: countRecord(saved.minutes, 1),
     steps: countRecord(saved.steps, 0),
+    bought: textRecord(saved.bought),
   };
   return plan.serveAt !== null && now - plan.serveAt > FINISHED_MEAL_AGE_MS
-    ? { ...plan, serveAt: null, steps: {} }
+    ? { ...plan, serveAt: null, steps: {}, bought: {} }
     : plan;
 }
 

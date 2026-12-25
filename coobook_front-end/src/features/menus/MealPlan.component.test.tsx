@@ -104,3 +104,33 @@ it("warns when two dishes need the cook at once, using step times", async () => 
   expect(screen.getByText(/ to .*: Greens and Steak$/).textContent?.replaceAll("\u202f", " ")).toBe("6:15 PM to 6:23 PM: Greens and Steak");
   expect(screen.getByText("To see when two dishes need you at once, add minutes to every step of Salad.")).toBeTruthy();
 });
+
+it("keeps shopping ticks after a reload until the amount changes, and copies what is left", async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  vi.stubGlobal("navigator", { clipboard: { writeText } });
+  const view = plan([entry("chicken", 0), entry("salad", 1)]);
+  fireEvent.click(await screen.findByRole("button", { name: "Shopping list" }));
+  await vi.waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
+  fireEvent.click(screen.getByRole("checkbox", { name: /8 chicken thighs/ }));
+  expect(screen.getByText("1 of 2 left to buy")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Copy list" }));
+  expect(await screen.findByText("Copied what’s left to buy.")).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith("Sunday dinner\n- 1 lettuce");
+
+  view.unmount();
+  plan([entry("chicken", 0), entry("salad", 1)]);
+  await vi.waitFor(() => expect(screen.getByRole<HTMLButtonElement>("button", { name: "Shopping list" }).disabled).toBe(false));
+  fireEvent.click(screen.getByRole("button", { name: "Shopping list" }));
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /8 chicken thighs/ }).checked).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Close shopping list" }));
+  fireEvent.change(screen.getByLabelText("People"), { target: { value: "6" } });
+  fireEvent.click(screen.getByRole("button", { name: "Shopping list" }));
+  expect(screen.getByRole<HTMLInputElement>("checkbox", { name: /12 chicken thighs/ }).checked).toBe(false);
+  expect(within(screen.getByRole("dialog")).getByText(/^Amounts for Salad stay as written/)).toBeTruthy();
+});
+
+it("says which dishes the shopping list leaves out", async () => {
+  failing.add("salad");
+  render(<MealPlan actorID="actor" menuID="menu" title="Sunday dinner" entries={[entry("chicken", 0), entry("salad", 1)]} startShopping />);
+  expect((await screen.findByText(/^Not on this list/)).textContent).toBe("Not on this list: salad.");
+});

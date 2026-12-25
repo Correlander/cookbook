@@ -62,11 +62,7 @@ func TestCookbookEditorCannotExpandPrivateRecipeAudience(t *testing.T) {
 			VALUES('0123456789abcdef0123456789abcdef','owner','Recipe Owner','Private soup','','[]','[]','[]','private','cookbook_editors',1,'now','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at)
 			VALUES('source-book','0123456789abcdef0123456789abcdef','owner','now');
-		UPDATE instance_settings SET public_instance=1,federation_enabled=1,federation_origin='https://cookbook.example.test' WHERE id=1;
-		INSERT INTO federation_peers(origin,enabled,created_at,updated_at)
-			VALUES('https://peer.example.test',1,'now','now');
-		INSERT INTO federation_local_peer_objects(peer_origin,recipe_id,published,updated_at)
-			VALUES('https://peer.example.test','0123456789abcdef0123456789abcdef',1,'now');
+		UPDATE instance_settings SET public_instance=1 WHERE id=1;
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -87,14 +83,8 @@ func TestCookbookEditorCannotExpandPrivateRecipeAudience(t *testing.T) {
 		t.Fatalf("unlinked cookbook member read status=%d, want 404: %s", readerBefore.Code, readerBefore.Body)
 	}
 
-	var revisionsBefore, outboxBefore, localObjectsBefore int
+	var revisionsBefore int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_revisions WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&revisionsBefore); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_outbox`).Scan(&outboxBefore); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_local_objects`).Scan(&localObjectsBefore); err != nil {
 		t.Fatal(err)
 	}
 
@@ -116,21 +106,15 @@ func TestCookbookEditorCannotExpandPrivateRecipeAudience(t *testing.T) {
 	if err := db.QueryRow(`SELECT version,title FROM recipes WHERE id='0123456789abcdef0123456789abcdef'`).Scan(&version, &title); err != nil {
 		t.Fatal(err)
 	}
-	var editorBookLink, revisionsAfter, outboxAfter, localObjectsAfter int
+	var editorBookLink, revisionsAfter int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_recipes WHERE cookbook_id='editor-book' AND recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&editorBookLink); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_revisions WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&revisionsAfter); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_outbox`).Scan(&outboxAfter); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_local_objects`).Scan(&localObjectsAfter); err != nil {
-		t.Fatal(err)
-	}
-	if version != 1 || title != "Private soup" || editorBookLink != 0 || revisionsAfter != revisionsBefore || outboxAfter != outboxBefore || localObjectsAfter != localObjectsBefore {
-		t.Errorf("denied share changed recipe state: version=%d title=%q link=%d revisions=%d/%d outbox=%d/%d federation_objects=%d/%d", version, title, editorBookLink, revisionsAfter, revisionsBefore, outboxAfter, outboxBefore, localObjectsAfter, localObjectsBefore)
+	if version != 1 || title != "Private soup" || editorBookLink != 0 || revisionsAfter != revisionsBefore {
+		t.Errorf("denied share changed recipe state: version=%d title=%q link=%d revisions=%d/%d", version, title, editorBookLink, revisionsAfter, revisionsBefore)
 	}
 
 	readerAfter := callAPI(handler, http.MethodGet, "/api/recipes/0123456789abcdef0123456789abcdef", nil, readerCookie)

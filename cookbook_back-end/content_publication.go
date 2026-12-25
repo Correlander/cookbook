@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
@@ -9,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -18,66 +16,32 @@ import (
 const fixedPolicyTimeLayout = "2006-01-02T15:04:05.000000000Z"
 
 type recipePublicationView struct {
-	RecipeID          string                 `json:"recipe_id"`
-	PublicationState  RecipePublicationState `json:"publication_state"`
-	FederationMode    RecipeFederationMode   `json:"federation_mode"`
-	IndexEligible     bool                   `json:"index_eligible"`
-	UpdatedBy         *string                `json:"updated_by"`
-	UpdatedAt         string                 `json:"updated_at"`
-	PublishedAt       *string                `json:"published_at"`
-	Visibility        visibility             `json:"visibility"`
-	PublicInstance    bool                   `json:"public_instance"`
-	FederationEnabled bool                   `json:"federation_enabled"`
-	FederationOrigin  string                 `json:"federation_origin"`
+	RecipeID         string                 `json:"recipe_id"`
+	PublicationState RecipePublicationState `json:"publication_state"`
+	UpdatedBy        *string                `json:"updated_by"`
+	UpdatedAt        string                 `json:"updated_at"`
+	PublishedAt      *string                `json:"published_at"`
+	Visibility       visibility             `json:"visibility"`
+	PublicInstance   bool                   `json:"public_instance"`
 }
 
 type recipePublicationRecord struct {
-	OwnerID           string
-	Deleted           bool
-	Visibility        visibility
-	PublicInstance    bool
-	FederationEnabled bool
-	FederationOrigin  string
-	Policy            RecipePublicationPolicy
-	RawUpdatedAt      string
+	OwnerID        string
+	Deleted        bool
+	Visibility     visibility
+	PublicInstance bool
+	Policy         RecipePublicationPolicy
+	RawUpdatedAt   string
 }
 
 type recipePublicationInput struct {
 	PublicationState RecipePublicationState `json:"publication_state"`
-	FederationMode   RecipeFederationMode   `json:"federation_mode"`
-	IndexEligible    bool                   `json:"index_eligible"`
-}
-
-func (input *recipePublicationInput) UnmarshalJSON(data []byte) error {
-	var fields struct {
-		PublicationState *RecipePublicationState `json:"publication_state"`
-		FederationMode   *RecipeFederationMode   `json:"federation_mode"`
-		IndexEligible    *bool                   `json:"index_eligible"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&fields); err != nil {
-		return err
-	}
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return errors.New("multiple JSON values")
-		}
-		return err
-	}
-	if fields.PublicationState == nil || fields.FederationMode == nil || fields.IndexEligible == nil {
-		return errors.New("publication policy requires all fields")
-	}
-	input.PublicationState = *fields.PublicationState
-	input.FederationMode = *fields.FederationMode
-	input.IndexEligible = *fields.IndexEligible
-	return nil
 }
 
 type recipeCreateInput struct {
 	recipeInput
-	ConfirmPublicAccess bool                           `json:"confirm_public_access"`
-	InitialPublication  *initialRecipePublicationInput `json:"initial_publication"`
+	ConfirmPublicAccess bool                    `json:"confirm_public_access"`
+	InitialPublication  *recipePublicationInput `json:"initial_publication"`
 }
 
 type recipeUpdateInput struct {
@@ -88,38 +52,6 @@ type recipeUpdateInput struct {
 type revisionRestoreInput struct {
 	ExpectedVersion     int  `json:"expected_version"`
 	ConfirmPublicAccess bool `json:"confirm_public_access"`
-}
-
-type initialRecipePublicationInput struct {
-	PublicationState RecipePublicationState `json:"publication_state"`
-	FederationMode   RecipeFederationMode   `json:"federation_mode"`
-	IndexEligible    bool                   `json:"index_eligible"`
-}
-
-func (input *initialRecipePublicationInput) UnmarshalJSON(data []byte) error {
-	var fields struct {
-		PublicationState *RecipePublicationState `json:"publication_state"`
-		FederationMode   *RecipeFederationMode   `json:"federation_mode"`
-		IndexEligible    *bool                   `json:"index_eligible"`
-	}
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&fields); err != nil {
-		return err
-	}
-	if err := decoder.Decode(new(any)); !errors.Is(err, io.EOF) {
-		if err == nil {
-			return errors.New("multiple JSON values")
-		}
-		return err
-	}
-	if fields.PublicationState == nil || fields.FederationMode == nil || fields.IndexEligible == nil {
-		return errors.New("initial publication requires all fields")
-	}
-	input.PublicationState = *fields.PublicationState
-	input.FederationMode = *fields.FederationMode
-	input.IndexEligible = *fields.IndexEligible
-	return nil
 }
 
 type recipePublicationQueryer interface {
@@ -151,26 +83,22 @@ func nextPublicationTime(previous string) (string, error) {
 
 func readRecipePublicationRecord(ctx context.Context, queryer recipePublicationQueryer, recipeID string) (recipePublicationRecord, error) {
 	var record recipePublicationRecord
-	var deleted, publicInstance, federationEnabled int
-	var state, mode, updatedAt sql.NullString
-	var indexEligible sql.NullInt64
-	if err := queryer.QueryRowContext(ctx, `SELECT r.owner_id,r.deleted_at IS NOT NULL,r.visibility,s.public_instance,s.federation_enabled,s.federation_origin,
-		p.publication_state,p.federation_mode,p.index_eligible,p.updated_by,p.updated_at,p.published_at
+	var deleted, publicInstance int
+	var state, updatedAt sql.NullString
+	if err := queryer.QueryRowContext(ctx, `SELECT r.owner_id,r.deleted_at IS NOT NULL,r.visibility,s.public_instance,
+		p.publication_state,p.updated_by,p.updated_at,p.published_at
 		FROM recipes r JOIN instance_settings s ON s.id=1 LEFT JOIN recipe_publication_policy p ON p.recipe_id=r.id WHERE r.id=?`, recipeID).
-		Scan(&record.OwnerID, &deleted, &record.Visibility, &publicInstance, &federationEnabled, &record.FederationOrigin,
-			&state, &mode, &indexEligible, &record.Policy.UpdatedBy, &updatedAt, &record.Policy.PublishedAt); err != nil {
+		Scan(&record.OwnerID, &deleted, &record.Visibility, &publicInstance,
+			&state, &record.Policy.UpdatedBy, &updatedAt, &record.Policy.PublishedAt); err != nil {
 		return recipePublicationRecord{}, err
 	}
 	record.Deleted = deleted == 1
 	record.PublicInstance = publicInstance == 1
-	record.FederationEnabled = federationEnabled == 1
-	if !state.Valid || !mode.Valid || !indexEligible.Valid || !updatedAt.Valid || (indexEligible.Int64 != 0 && indexEligible.Int64 != 1) {
+	if !state.Valid || !updatedAt.Valid {
 		return record, errors.New("missing or corrupt recipe publication policy")
 	}
 	record.Policy.RecipeID = recipeID
 	record.Policy.PublicationState = RecipePublicationState(state.String)
-	record.Policy.FederationMode = RecipeFederationMode(mode.String)
-	record.Policy.IndexEligible = indexEligible.Int64 == 1
 	record.RawUpdatedAt = updatedAt.String
 	record.Policy.UpdatedAt = updatedAt.String
 	if err := validateRecipePublicationPolicy(record.Policy); err != nil {
@@ -194,9 +122,7 @@ func (record recipePublicationRecord) view() (recipePublicationView, error) {
 	}
 	view := recipePublicationView{
 		RecipeID: record.Policy.RecipeID, PublicationState: record.Policy.PublicationState,
-		FederationMode: record.Policy.FederationMode, IndexEligible: record.Policy.IndexEligible,
 		UpdatedAt: updatedAt, Visibility: record.Visibility, PublicInstance: record.PublicInstance,
-		FederationEnabled: record.FederationEnabled, FederationOrigin: record.FederationOrigin,
 	}
 	if record.Policy.UpdatedBy.Valid {
 		value := record.Policy.UpdatedBy.String
@@ -255,10 +181,9 @@ func parsePublicationIfMatch(r *http.Request) (string, int, string) {
 	return values[0], 0, ""
 }
 
-func insertInitialRecipePublicationPolicy(ctx context.Context, tx *sql.Tx, recipeID, ownerID string, input initialRecipePublicationInput, now string) error {
+func insertInitialRecipePublicationPolicy(ctx context.Context, tx *sql.Tx, recipeID, ownerID string, input recipePublicationInput, now string) error {
 	policy := RecipePublicationPolicy{
 		RecipeID: recipeID, PublicationState: input.PublicationState,
-		FederationMode: input.FederationMode, IndexEligible: input.IndexEligible,
 		UpdatedBy: sql.NullString{String: ownerID, Valid: true}, UpdatedAt: now,
 	}
 	if input.PublicationState == RecipePublicationPublished {
@@ -268,19 +193,17 @@ func insertInitialRecipePublicationPolicy(ctx context.Context, tx *sql.Tx, recip
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `INSERT INTO recipe_publication_policy
-		(recipe_id,publication_state,federation_mode,index_eligible,updated_by,updated_at,published_at)
-		VALUES(?,?,?,?,?,?,?)`, policy.RecipeID, policy.PublicationState, policy.FederationMode,
-		policy.IndexEligible, policy.UpdatedBy.String, policy.UpdatedAt, nullablePolicyString(policy.PublishedAt))
+		(recipe_id,publication_state,updated_by,updated_at,published_at)
+		VALUES(?,?,?,?,?)`, policy.RecipeID, policy.PublicationState, policy.UpdatedBy.String, policy.UpdatedAt, nullablePolicyString(policy.PublishedAt))
 	return err
 }
 
-func validateRecipeCreationGates(ctx context.Context, tx *sql.Tx, visibilityValue visibility, confirmPublicAccess bool, initial initialRecipePublicationInput) string {
+func validateRecipeCreationGates(ctx context.Context, tx *sql.Tx, visibilityValue visibility, confirmPublicAccess bool, initial recipePublicationInput) string {
 	if visibilityValue == visibilityPublic && !confirmPublicAccess {
 		return "publication_confirmation_required"
 	}
-	var publicInstance, federationEnabled int
-	var origin string
-	if err := tx.QueryRowContext(ctx, `SELECT public_instance,federation_enabled,federation_origin FROM instance_settings WHERE id=1`).Scan(&publicInstance, &federationEnabled, &origin); err != nil {
+	var publicInstance int
+	if err := tx.QueryRowContext(ctx, `SELECT public_instance FROM instance_settings WHERE id=1`).Scan(&publicInstance); err != nil {
 		return "storage_error"
 	}
 	if visibilityValue != visibilityPrivate && publicInstance != 1 {
@@ -288,9 +211,6 @@ func validateRecipeCreationGates(ctx context.Context, tx *sql.Tx, visibilityValu
 	}
 	if initial.PublicationState == RecipePublicationPublished && (visibilityValue != visibilityPublic || publicInstance != 1) {
 		return "publication_unavailable"
-	}
-	if initial.FederationMode == RecipeFederationFollowers && (initial.PublicationState != RecipePublicationPublished || visibilityValue != visibilityPublic || publicInstance != 1 || federationEnabled != 1 || !validFederationEgressOrigin(origin)) {
-		return "federation_unavailable"
 	}
 	return ""
 }
@@ -302,14 +222,11 @@ func nullablePolicyString(value sql.NullString) any {
 	return value.String
 }
 
-func validateInitialPublication(input initialRecipePublicationInput, provided bool) (initialRecipePublicationInput, string) {
+func validateInitialPublication(input recipePublicationInput, provided bool) (recipePublicationInput, string) {
 	if !provided {
-		return initialRecipePublicationInput{PublicationState: RecipePublicationUnpublished, FederationMode: RecipeFederationOff}, ""
+		return recipePublicationInput{PublicationState: RecipePublicationUnpublished}, ""
 	}
-	if input.IndexEligible {
-		return input, "index_submission_unavailable"
-	}
-	policy := RecipePublicationPolicy{RecipeID: "validate", PublicationState: input.PublicationState, FederationMode: input.FederationMode, IndexEligible: input.IndexEligible}
+	policy := RecipePublicationPolicy{RecipeID: "validate", PublicationState: input.PublicationState}
 	if input.PublicationState == RecipePublicationWithdrawn || validateRecipePublicationPolicy(policy) != nil {
 		return input, "invalid_publication_policy"
 	}
@@ -317,10 +234,7 @@ func validateInitialPublication(input initialRecipePublicationInput, provided bo
 }
 
 func validatePublicationChange(current recipePublicationRecord, input recipePublicationInput) string {
-	policy := RecipePublicationPolicy{RecipeID: current.Policy.RecipeID, PublicationState: input.PublicationState, FederationMode: input.FederationMode, IndexEligible: input.IndexEligible}
-	if input.IndexEligible {
-		return "index_submission_unavailable"
-	}
+	policy := RecipePublicationPolicy{RecipeID: current.Policy.RecipeID, PublicationState: input.PublicationState}
 	if err := validateRecipePublicationPolicy(policy); err != nil {
 		return "invalid_publication_policy"
 	}
@@ -344,12 +258,6 @@ func validatePublicationChange(current recipePublicationRecord, input recipePubl
 		(current.Visibility != visibilityPublic || !current.PublicInstance) {
 		return "publication_unavailable"
 	}
-	if current.Policy.FederationMode != RecipeFederationFollowers && input.FederationMode == RecipeFederationFollowers {
-		if input.PublicationState != RecipePublicationPublished || current.Visibility != visibilityPublic || !current.PublicInstance ||
-			!current.FederationEnabled || !validFederationEgressOrigin(current.FederationOrigin) {
-			return "federation_unavailable"
-		}
-	}
 	return ""
 }
 
@@ -364,13 +272,6 @@ func publicationAuditActions(old RecipePublicationPolicy, input recipePublicatio
 		}
 	case old.PublicationState == RecipePublicationPublished && input.PublicationState == RecipePublicationWithdrawn:
 		actions = append(actions, "recipe.publication.withdraw")
-	}
-	if old.FederationMode != input.FederationMode {
-		if input.FederationMode == RecipeFederationFollowers {
-			actions = append(actions, "recipe.federation.enable_followers")
-		} else {
-			actions = append(actions, "recipe.federation.disable_followers")
-		}
 	}
 	return actions
 }
@@ -406,51 +307,6 @@ func (h apiHandler) recipePublication(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 	}
-}
-
-func (h apiHandler) federationRetentionAssertion(w http.ResponseWriter, r *http.Request) {
-	recipeID := r.PathValue("id")
-	if r.Method != http.MethodPost {
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
-		return
-	}
-	uid := authenticatedUser(r)
-	if uid == "" {
-		writeError(w, http.StatusUnauthorized, "unauthorized")
-		return
-	}
-	var input struct {
-		ExpectedRecipeVersion int `json:"expected_recipe_version"`
-	}
-	if !decodeJSON(w, r, &input) {
-		return
-	}
-	if input.ExpectedRecipeVersion < 1 {
-		writeError(w, http.StatusBadRequest, "invalid_recipe_version")
-		return
-	}
-	err := withImmediateSQLiteWriteTx(r.Context(), h.db, func(tx sqliteExecutor) error {
-		if err := enqueueFederationOwnerAssertion(r.Context(), tx, recipeID, uid, input.ExpectedRecipeVersion); err != nil {
-			return err
-		}
-		_, err := tx.ExecContext(r.Context(), `INSERT INTO audit_events(id,actor_id,action,resource_type,resource_id,response_status,created_at) VALUES(?,?,?,?,?,?,?)`, newID(), uid, "recipe.federation.retention.assert", "recipes", recipeID, http.StatusAccepted, timestamp())
-		return err
-	})
-	if errors.Is(err, errFederationOwnerAssertionConflict) {
-		writeError(w, http.StatusConflict, "federation_assertion_conflict")
-		return
-	}
-	if err != nil {
-		if strings.Contains(err.Error(), "outbox capacity") {
-			w.Header().Set("Retry-After", "3600")
-			writeError(w, http.StatusServiceUnavailable, "federation_queue_unavailable")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
-	}
-	markTransactionalAuditSuccess(r)
-	writeJSON(w, http.StatusAccepted, map[string]string{"status": "queued"})
 }
 
 func (h apiHandler) updateRecipePublication(w http.ResponseWriter, r *http.Request, recipeID, uid string) {
@@ -494,11 +350,7 @@ func (h apiHandler) updateRecipePublication(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusPreconditionFailed, "precondition_failed")
 		return
 	}
-	if input.IndexEligible {
-		writeError(w, http.StatusConflict, "index_submission_unavailable")
-		return
-	}
-	if input.PublicationState == record.Policy.PublicationState && input.FederationMode == record.Policy.FederationMode && input.IndexEligible == record.Policy.IndexEligible {
+	if input.PublicationState == record.Policy.PublicationState {
 		if err := tx.Rollback(); err != nil {
 			writeError(w, http.StatusInternalServerError, "storage_error")
 			return
@@ -513,9 +365,7 @@ func (h apiHandler) updateRecipePublication(w http.ResponseWriter, r *http.Reque
 		writeError(w, publicationInputStatus(code), code)
 		return
 	}
-	increasesAudience := (record.Policy.PublicationState != RecipePublicationPublished && input.PublicationState == RecipePublicationPublished) ||
-		(record.Policy.FederationMode != RecipeFederationFollowers && input.FederationMode == RecipeFederationFollowers)
-	if increasesAudience {
+	if record.Policy.PublicationState != RecipePublicationPublished && input.PublicationState == RecipePublicationPublished {
 		if profileErr := requireCompletedPublisherProfile(r.Context(), tx, uid); profileErr != nil {
 			if !writePublisherProfileError(w, profileErr) {
 				writeError(w, http.StatusInternalServerError, "storage_error")
@@ -532,14 +382,14 @@ func (h apiHandler) updateRecipePublication(w http.ResponseWriter, r *http.Reque
 	if record.Policy.PublicationState != RecipePublicationPublished && input.PublicationState == RecipePublicationPublished {
 		publishedAt = sql.NullString{String: updatedAt, Valid: true}
 	}
-	result, err := tx.ExecContext(r.Context(), `UPDATE recipe_publication_policy SET publication_state=?,federation_mode=?,index_eligible=?,updated_by=?,updated_at=?,published_at=?
-		WHERE recipe_id=? AND publication_state=? AND federation_mode=? AND index_eligible=? AND updated_by IS ? AND updated_at=? AND published_at IS ?
+	result, err := tx.ExecContext(r.Context(), `UPDATE recipe_publication_policy SET publication_state=?,updated_by=?,updated_at=?,published_at=?
+		WHERE recipe_id=? AND publication_state=? AND updated_by IS ? AND updated_at=? AND published_at IS ?
 		AND EXISTS(SELECT 1 FROM recipes WHERE id=? AND owner_id=? AND deleted_at IS NULL AND visibility=?)
-		AND EXISTS(SELECT 1 FROM instance_settings WHERE id=1 AND public_instance=? AND federation_enabled=? AND federation_origin=?)`,
-		input.PublicationState, input.FederationMode, input.IndexEligible, uid, updatedAt, nullablePolicyString(publishedAt),
-		recipeID, record.Policy.PublicationState, record.Policy.FederationMode, record.Policy.IndexEligible,
+		AND EXISTS(SELECT 1 FROM instance_settings WHERE id=1 AND public_instance=?)`,
+		input.PublicationState, uid, updatedAt, nullablePolicyString(publishedAt),
+		recipeID, record.Policy.PublicationState,
 		nullablePolicyString(record.Policy.UpdatedBy), record.RawUpdatedAt, nullablePolicyString(record.Policy.PublishedAt),
-		recipeID, uid, record.Visibility, boolInt(record.PublicInstance), boolInt(record.FederationEnabled), record.FederationOrigin)
+		recipeID, uid, record.Visibility, boolInt(record.PublicInstance))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
@@ -559,7 +409,7 @@ func (h apiHandler) updateRecipePublication(w http.ResponseWriter, r *http.Reque
 			writeError(w, http.StatusInternalServerError, "storage_error")
 			return
 		}
-		if gateCode := validatePublicationChange(latest, input); gateCode == "publication_unavailable" || gateCode == "federation_unavailable" || gateCode == "index_submission_unavailable" {
+		if gateCode := validatePublicationChange(latest, input); gateCode == "publication_unavailable" {
 			writePublicationError(w, gateCode)
 			return
 		}
@@ -584,18 +434,12 @@ func (h apiHandler) updateRecipePublication(w http.ResponseWriter, r *http.Reque
 			return
 		}
 	}
-	if err := enqueueFederationChange(tx, recipeID); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "federation_queue_unavailable")
-		return
-	}
 	if err := tx.Commit(); err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
 	markTransactionalAuditSuccess(r)
 	record.Policy.PublicationState = input.PublicationState
-	record.Policy.FederationMode = input.FederationMode
-	record.Policy.IndexEligible = input.IndexEligible
 	record.Policy.UpdatedBy = sql.NullString{String: uid, Valid: true}
 	record.Policy.UpdatedAt = updatedAt
 	record.RawUpdatedAt = updatedAt
@@ -612,7 +456,7 @@ func (h apiHandler) updateRecipePublication(w http.ResponseWriter, r *http.Reque
 
 func publicationInputStatus(code string) int {
 	switch code {
-	case "index_submission_unavailable", "publication_unavailable", "federation_unavailable":
+	case "publication_unavailable":
 		return http.StatusConflict
 	default:
 		return http.StatusBadRequest
@@ -648,10 +492,10 @@ func advanceLifecyclePolicy(ctx context.Context, tx *sql.Tx, record recipePublic
 	if state == RecipePublicationPublished {
 		state = RecipePublicationWithdrawn
 	}
-	result, err := tx.ExecContext(ctx, `UPDATE recipe_publication_policy SET publication_state=?,federation_mode='off',index_eligible=0,updated_by=?,updated_at=?
-		WHERE recipe_id=? AND publication_state=? AND federation_mode=? AND index_eligible=? AND updated_by IS ? AND updated_at=? AND published_at IS ?`,
-		state, actorID, updatedAt, record.Policy.RecipeID, record.Policy.PublicationState, record.Policy.FederationMode,
-		record.Policy.IndexEligible, nullablePolicyString(record.Policy.UpdatedBy), record.RawUpdatedAt, nullablePolicyString(record.Policy.PublishedAt))
+	result, err := tx.ExecContext(ctx, `UPDATE recipe_publication_policy SET publication_state=?,updated_by=?,updated_at=?
+		WHERE recipe_id=? AND publication_state=? AND updated_by IS ? AND updated_at=? AND published_at IS ?`,
+		state, actorID, updatedAt, record.Policy.RecipeID, record.Policy.PublicationState,
+		nullablePolicyString(record.Policy.UpdatedBy), record.RawUpdatedAt, nullablePolicyString(record.Policy.PublishedAt))
 	if err != nil {
 		return err
 	}

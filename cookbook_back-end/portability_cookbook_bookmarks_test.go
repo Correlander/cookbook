@@ -217,8 +217,7 @@ func TestPortableV9V10CookbookRecipeAssociationsAreReciprocalAndAtomic(t *testin
 		if portableFormatVersion(format) >= 9 {
 			courses := []portableCourse{}
 			omittedCourseLinks := 0
-			snapshots := []portableSnapshotReference{}
-			bundle.Courses, bundle.OmittedCourseRecipeLinks, bundle.SnapshotEntries = &courses, &omittedCourseLinks, &snapshots
+			bundle.Courses, bundle.OmittedCourseRecipeLinks = &courses, &omittedCourseLinks
 		}
 		if portableFormatVersion(format) >= 10 {
 			menus := []portableMenu{}

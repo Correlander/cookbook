@@ -30,7 +30,7 @@ func TestPublishedRecipeCreationRequiresCompletedProfileButDraftDoesNot(t *testi
 	request := map[string]any{
 		"title": "Public soup", "ingredients": []ingredient{{Name: "beans"}},
 		"steps": []recipeStep{{Text: "Cook"}}, "visibility": "public", "confirm_public_access": true,
-		"initial_publication": map[string]any{"publication_state": "published", "federation_mode": "off", "index_eligible": false},
+		"initial_publication": map[string]any{"publication_state": "published"},
 	}
 	assertPublisherProfileRequired(t, callAPI(handler, http.MethodPost, "/api/recipes", request, cookie))
 	var recipes int
@@ -90,8 +90,8 @@ func TestRecipePublicVersionUsesActingEditorProfileForPutAndRestore(t *testing.T
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('book','owner','Book','private','now','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,version,created_at,updated_at)
 		VALUES('recipe','owner','Original creator','Soup','[]','[]','[]','public','cookbook_editors',1,'now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at,published_at)
-		VALUES('recipe','published','off',0,'now','now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at,published_at)
+		VALUES('recipe','published','now','now');
 		INSERT INTO recipe_revisions(id,recipe_id,version,editor_id,title,description,ingredients_json,steps_json,tags_json,visibility,created_at)
 		VALUES('revision','recipe',1,'owner','Soup','','[]','[]','[]','public','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('book','recipe','owner','now');
@@ -134,8 +134,8 @@ func TestRecipePublishedOwnerPutRequiresAndAcceptsProfile(t *testing.T) {
 		INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,version,created_at,updated_at)
 		VALUES('recipe','owner','Original creator','Soup','[]','[]','[]','public','owner_only',1,'now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at,published_at)
-		VALUES('recipe','published','off',0,'now','now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at,published_at)
+		VALUES('recipe','published','now','now');
 		INSERT INTO recipe_revisions(id,recipe_id,version,editor_id,title,description,ingredients_json,steps_json,tags_json,visibility,created_at)
 		VALUES('revision','recipe',1,'owner','Soup','','[]','[]','[]','public','now')`); err != nil {
 		t.Fatal(err)
@@ -162,10 +162,10 @@ func TestRecipePublishedOwnerPutRequiresAndAcceptsProfile(t *testing.T) {
 	}
 }
 
-func TestRecipePublicationAndFederationExpansionRequireProfileOnlyWhenAudienceGrows(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationUnpublished, RecipeFederationOff, false)
+func TestRecipePublicationRequiresProfileOnlyWhenAudienceGrows(t *testing.T) {
+	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationUnpublished)
 	view, etag := publicationGET(t, env)
-	if denied := publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff}); denied.Code != http.StatusConflict || denied.Body.String() != "{\"error\":\"publisher_profile_required\"}\n" {
+	if denied := publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished}); denied.Code != http.StatusConflict || denied.Body.String() != "{\"error\":\"publisher_profile_required\"}\n" {
 		t.Fatalf("publish without profile status=%d body=%s", denied.Code, denied.Body)
 	}
 	view, etag = publicationGET(t, env)
@@ -173,23 +173,12 @@ func TestRecipePublicationAndFederationExpansionRequireProfileOnlyWhenAudienceGr
 		t.Fatalf("denied publication changed state: %+v", view)
 	}
 	insertCompletedPublisherProfile(t, env.db, "owner", "Private publisher")
-	if published := publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff}); published.Code != http.StatusOK {
+	if published := publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished}); published.Code != http.StatusOK {
 		t.Fatalf("profiled publish status=%d body=%s", published.Code, published.Body)
 	}
 	view, _ = publicationGET(t, env)
-	if view.PublicationState != RecipePublicationPublished || view.FederationMode != RecipeFederationOff {
+	if view.PublicationState != RecipePublicationPublished {
 		t.Fatalf("unexpected publication after profile gate: %+v", view)
-	}
-
-	federated := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationOff, true)
-	_, federationETag := publicationGET(t, federated)
-	if denied := publicationPUT(t, federated, federated.owner, federationETag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationFollowers}); denied.Code != http.StatusConflict || denied.Body.String() != "{\"error\":\"publisher_profile_required\"}\n" {
-		t.Fatalf("federation expansion without profile status=%d body=%s", denied.Code, denied.Body)
-	}
-	insertCompletedPublisherProfile(t, federated.db, "owner", "Private publisher")
-	_, federationETag = publicationGET(t, federated)
-	if expanded := publicationPUT(t, federated, federated.owner, federationETag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationFollowers}); expanded.Code != http.StatusOK {
-		t.Fatalf("profiled federation expansion status=%d body=%s", expanded.Code, expanded.Body)
 	}
 }
 
@@ -266,8 +255,8 @@ func TestAudienceSettingsCheckOnlyOwnersNewlyExposedInResultingState(t *testing.
 		('public-book','publisher','Public book','public','now','now'),('second-book','second-publisher','Second public book','public','now','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at)
 		VALUES('public-recipe','publisher','Original','Public recipe','[]','[]','[]','public','owner_only','now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at,published_at)
-		VALUES('public-recipe','published','off',0,'now','now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at,published_at)
+		VALUES('public-recipe','published','now','now');
 		INSERT INTO courses(id,owner_id,title,visibility,created_at,updated_at) VALUES('public-course','course-owner','Public course','public','now','now')`); err != nil {
 		t.Fatal(err)
 	}

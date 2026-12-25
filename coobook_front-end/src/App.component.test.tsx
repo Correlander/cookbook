@@ -157,7 +157,7 @@ it("keeps private-instance catalog requests off even when discovery-first is sto
     if (url === "/api/auth/me") return Promise.resolve(jsonResponse({}, 401));
     if (url === "/api/public/config")
       return Promise.resolve(jsonResponse(publicConfig(true, true, "invite_only", false, "discovery_first")));
-    if (/^\/api\/(?:public\/)?(?:recipes|remote-recipes|cookbooks|courses)/.test(url)) {
+    if (/^\/api\/(?:public\/)?(?:recipes|cookbooks|courses)/.test(url)) {
       requestedCatalog.push(url);
     }
     return Promise.resolve(jsonResponse({}, 404));
@@ -179,8 +179,6 @@ it("uses discovery-first only on a public instance and links to existing Browse"
     if (url === "/api/public/config")
       return Promise.resolve(jsonResponse(publicConfig(true, true, "invite_only", true, "discovery_first")));
     if (url === "/api/public/recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
     return Promise.resolve(jsonResponse({}, 404));
   });
@@ -250,8 +248,6 @@ it("keeps public Home cards on the legacy byline even if a response has a typed 
     if (url === "/api/auth/me") return Promise.resolve(jsonResponse({}, 401));
     if (url === "/api/public/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     return Promise.resolve(jsonResponse({}, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -301,8 +297,6 @@ it("preserves hidden cookbook references when an editor cannot manage sharing", 
       );
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     if (url === "/api/recipes/recipe-1" && init?.method === "PUT") {
       updateBody = JSON.parse(String(init.body)) as Record<string, unknown>;
       return Promise.resolve(jsonResponse(recipe));
@@ -368,8 +362,6 @@ it("shows cookbook sharing only when the API grants sharing management", async (
         );
       if (url === "/api/recipes?limit=24&offset=0")
         return Promise.resolve(jsonResponse([recipe]));
-      if (url === "/api/public/remote-recipes?limit=24&offset=0")
-        return Promise.resolve(jsonResponse([]));
       if (url === "/api/cookbooks")
         return Promise.resolve(
           jsonResponse([
@@ -432,8 +424,6 @@ it("loads publication settings only after the canonical owner opens the panel", 
       );
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     if (url === "/api/recipes/recipe-1/publication")
       return Promise.resolve(jsonResponse({ error: "forbidden" }, 403));
     return Promise.resolve(jsonResponse({}, 404));
@@ -498,8 +488,6 @@ it("hides publication controls from an editor who is not the recipe owner", asyn
       );
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     return Promise.resolve(jsonResponse({}, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -546,8 +534,6 @@ it("hides publication controls from guests even when a projection has an owner i
       return Promise.resolve(jsonResponse(publicConfig(true, true, "invite_only", true)));
     if (url === "/api/public/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     return Promise.resolve(jsonResponse({}, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -555,58 +541,6 @@ it("hides publication controls from guests even when a projection has an owner i
   renderApp();
   fireEvent.click(
     await screen.findByRole("button", { name: "Open Apple pie" }),
-  );
-  expect(
-    screen.queryByRole("button", { name: "Manage publication", hidden: true }),
-  ).toBeNull();
-  expect(
-    fetchMock.mock.calls.some(([input]) =>
-      String(input).endsWith("/publication"),
-    ),
-  ).toBe(false);
-});
-
-it("does not show or fetch publication settings for a remote recipe", async () => {
-  const remote = {
-    object_id: "https://remote.example/recipes/1",
-    creator_name: "Remote cook",
-    source_origin: "https://remote.example",
-    sequence: 1,
-    updated_at: "2026-01-01T00:00:00Z",
-    recipe: {
-      title: "Remote soup",
-      description: "A remote recipe.",
-      ingredients: [],
-      steps: [],
-      servings: 0,
-      prep_time_minutes: 0,
-      cook_time_minutes: 0,
-      tags: [],
-    },
-  };
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url === "/api/auth/me")
-      return Promise.resolve(
-        jsonResponse({
-          id: "user-1",
-          email: "owner@example.test",
-          display_name: "Owner",
-          is_admin: false,
-          created_at: "2026-01-01T00:00:00Z",
-        }),
-      );
-    if (url === "/api/recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([remote]));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  renderApp();
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Open Remote soup" }),
   );
   expect(
     screen.queryByRole("button", { name: "Manage publication", hidden: true }),
@@ -633,8 +567,6 @@ it("sends explicit safe initial publication fields and public access confirmatio
         }),
       );
     if (url === "/api/recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
     if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
     if (url === "/api/account/creator-profile")
@@ -671,8 +603,6 @@ it("sends explicit safe initial publication fields and public access confirmatio
   expect(createBody).toMatchObject({
     initial_publication: {
       publication_state: "unpublished",
-      federation_mode: "off",
-      index_eligible: false,
     },
   });
   expect(createBody).not.toHaveProperty("confirm_public_access");
@@ -693,8 +623,6 @@ it("requires public-access confirmation and retains form values after a denied c
         }),
       );
     if (url === "/api/recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
     if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
     if (url === "/api/account/creator-profile")
@@ -780,8 +708,6 @@ it("ignores an actor A create completion after session refresh switches the form
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
     if (url === "/api/public/recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
     if (url === "/api/account/creator-profile") {
       profileChecks += 1;
@@ -911,8 +837,6 @@ it("discards a same-recipe actor A image upload completion after Home switches t
       return Promise.resolve(jsonResponse(publicConfig(true, false)));
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
     if (url === "/api/recipes/recipe-1" && init?.method === "PUT")
       return Promise.resolve(
@@ -1016,8 +940,6 @@ it("sends only local-access confirmation on a visibility-expanding update", asyn
       );
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
     if (url === "/api/recipes/recipe-1" && init?.method === "PUT") {
       updateBody = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -1079,9 +1001,6 @@ it("keeps instance account management off Home", async () => {
   expect(calls.some((url) => url.startsWith("/api/admin/users?"))).toBe(false);
   expect(calls.includes("/api/admin/invitations")).toBe(false);
   expect(calls.includes("/api/admin/audit?limit=24&offset=0")).toBe(false);
-  expect(calls.some((url) => url.startsWith("/api/admin/federation/"))).toBe(
-    false,
-  );
   expect(screen.queryByRole("heading", { name: "Accounts" })).toBeNull();
   expect(screen.queryByRole("link", { name: "Instance" })).toBeNull();
 });
@@ -1108,8 +1027,6 @@ it.each([
       if (url === "/api/public/config")
         return Promise.resolve(jsonResponse(publicConfig(true, false, policy)));
       if (url === "/api/auth/me") return Promise.resolve(jsonResponse({}, 401));
-      if (url === "/api/public/remote-recipes?limit=24&offset=0")
-        return Promise.resolve(jsonResponse([]));
       if (url === "/api/public/recipes?limit=24&offset=0")
         return Promise.resolve(jsonResponse([]));
       return Promise.resolve(jsonResponse({}, 404));
@@ -1136,8 +1053,6 @@ it("shows only the enabled passkey action when email sign-in is disabled", async
           jsonResponse(publicConfig(false, true, "disabled")),
         );
       if (url === "/api/auth/me") return Promise.resolve(jsonResponse({}, 401));
-      if (url === "/api/public/remote-recipes?limit=24&offset=0")
-        return Promise.resolve(jsonResponse([]));
       if (url === "/api/public/recipes?limit=24&offset=0")
         return Promise.resolve(jsonResponse([]));
       return Promise.resolve(jsonResponse({}, 404));
@@ -1164,8 +1079,6 @@ it("reports when neither sign-in method is available", async () => {
       if (url === "/api/public/config")
         return Promise.resolve(jsonResponse(publicConfig(false, false)));
       if (url === "/api/auth/me") return Promise.resolve(jsonResponse({}, 401));
-      if (url === "/api/public/remote-recipes?limit=24&offset=0")
-        return Promise.resolve(jsonResponse([]));
       if (url === "/api/public/recipes?limit=24&offset=0")
         return Promise.resolve(jsonResponse([]));
       return Promise.resolve(jsonResponse({}, 404));
@@ -1196,8 +1109,6 @@ it("shows a retryable configuration error instead of guessing available methods"
         ? Promise.resolve(jsonResponse({}, 503))
         : configRetry.promise;
     if (url === "/api/auth/me") return Promise.resolve(jsonResponse({}, 401));
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     if (url === "/api/public/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
     return Promise.resolve(jsonResponse({}, 404));
@@ -1230,8 +1141,6 @@ it("preserves the explicit email-unavailable message", async () => {
       if (url === "/api/public/config")
         return Promise.resolve(jsonResponse(publicConfig(true, false)));
       if (url === "/api/auth/me") return Promise.resolve(jsonResponse({}, 401));
-      if (url === "/api/public/remote-recipes?limit=24&offset=0")
-        return Promise.resolve(jsonResponse([]));
       if (url === "/api/public/recipes?limit=24&offset=0")
         return Promise.resolve(jsonResponse([]));
       if (url === "/api/auth/email")
@@ -1275,8 +1184,6 @@ it("defers optional passkey setup until config loads without blocking confirmed 
             }),
       );
     }
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     if (url === "/api/public/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
     if (url === "/api/auth/consume") return Promise.resolve(jsonResponse({}));
@@ -1335,8 +1242,6 @@ it("does not offer first-passkey setup when passkeys are disabled", async () => 
             }),
       );
     }
-    if (url === "/api/public/remote-recipes?limit=24&offset=0")
-      return Promise.resolve(jsonResponse([]));
     if (url === "/api/public/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
     if (url === "/api/auth/consume") return Promise.resolve(jsonResponse({}));
@@ -1403,8 +1308,6 @@ it("closes auth-bound dialogs on sign-out so public sign-in can open", async () 
         );
       if (url === "/api/recipes?limit=24&offset=0")
         return Promise.resolve(jsonResponse([recipe]));
-      if (url === "/api/public/remote-recipes?limit=24&offset=0")
-        return Promise.resolve(jsonResponse([]));
       if (url === "/api/auth/logout") {
         signedOut = true;
         return Promise.resolve(jsonResponse({}));

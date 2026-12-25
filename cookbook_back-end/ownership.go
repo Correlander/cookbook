@@ -79,10 +79,6 @@ func (h apiHandler) transferRecipe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	if err := enqueueFederationChange(tx, recipeID); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "federation_queue_unavailable")
-		return
-	}
 	if err := tx.Commit(); err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return

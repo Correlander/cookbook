@@ -20,7 +20,7 @@ import (
 
 // Following is a one-way subscription to a public cookbook on another Cookbook
 // site. This site reads the other site's feed about once an hour and keeps a
-// read-only copy. It shares no accounts, keys or messages with federation.
+// read-only copy.
 const (
 	followCheckInterval  = time.Hour
 	followWorkerPoll     = 5 * time.Minute
@@ -76,10 +76,8 @@ type followFeed struct {
 	unchanged                          bool
 }
 
-// buildFollowClient reuses the federation transport, which only connects to
-// public addresses over verified HTTPS and does not follow redirects.
 func buildFollowClient() *http.Client {
-	client := buildFederationDeliveryClient(nil)
+	client := buildOutboundClient(nil)
 	client.Timeout = followRequestTimeout
 	if transport, ok := client.Transport.(*http.Transport); ok {
 		transport.MaxConnsPerHost = 4
@@ -101,7 +99,7 @@ func parseFollowAddress(raw string) (origin, cookbookID string, err error) {
 	if err != nil || parsed.User != nil || (parsed.Path != "/cookbook" && parsed.Path != "/cookbook.html") {
 		return "", "", errFollowAddress
 	}
-	origin, err = canonicalFederationOrigin(parsed.Scheme + "://" + parsed.Host)
+	origin, err = canonicalSiteOrigin(parsed.Scheme + "://" + parsed.Host)
 	if err != nil {
 		return "", "", errFollowAddress
 	}

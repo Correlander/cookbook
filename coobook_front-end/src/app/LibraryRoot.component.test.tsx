@@ -63,7 +63,7 @@ it("reads only the selected canonical recipes page and renders current relations
     const url = String(input); calls.push(url);
     if (url === "/api/auth/me") return Promise.resolve(jsonResponse(user));
     if (url === "/api/library/recipes?limit=24&offset=0") return Promise.resolve(jsonResponse({
-      items: [{ availability: "available", target_kind: "local", relationships: ["shared", "saved"], membership_role: "editor", bookmark_id: "saved-1", in_owned_cookbook: false, recipe }],
+      items: [{ availability: "available", relationships: ["shared", "saved"], membership_role: "editor", bookmark_id: "saved-1", in_owned_cookbook: false, recipe }],
       total: 1, limit: 24, offset: 0,
     }));
     return Promise.resolve(jsonResponse({}, 404));
@@ -134,7 +134,7 @@ it("restores a multiword URL query and ignores a stale query response", async ()
   fireEvent.change(input, { target: { value: "lentil soup" } });
   await screen.findByText("Unavailable saved references cannot be searched because their source content is unavailable.");
   expect(window.location.search).toBe("?type=recipes&q=lentil+soup");
-  await act(async () => resolveOld(jsonResponse({ items: [{ availability: "available", target_kind: "local", relationships: ["owned"], recipe: { ...recipe, id: "old", title: "Stale tomato soup" } }], total: 25, limit: 24, offset: 0 })));
+  await act(async () => resolveOld(jsonResponse({ items: [{ availability: "available", relationships: ["owned"], recipe: { ...recipe, id: "old", title: "Stale tomato soup" } }], total: 25, limit: 24, offset: 0 })));
   expect(screen.queryByText("Stale tomato soup")).toBeNull();
   expect(calls).toContain("/api/library/recipes?limit=24&offset=0&q=tomato+soup");
   expect(calls).toContain("/api/library/recipes?limit=24&offset=0&q=lentil+soup");
@@ -146,7 +146,7 @@ it("resets a later recipe page to offset zero when the search query changes", as
   const calls: string[] = [];
   const firstItems = Array.from({ length: 24 }, (_, index) => ({
     availability: "available",
-    target_kind: "local",
+   
     relationships: ["owned"],
     recipe: { ...recipe, id: `older-${index}`, title: `Older recipe ${index}` },
   }));
@@ -156,7 +156,7 @@ it("resets a later recipe page to offset zero when the search query changes", as
     if (url === "/api/library/recipes?limit=24&offset=0&q=older")
       return Promise.resolve(jsonResponse({ items: firstItems, total: 50, limit: 24, offset: 0 }));
     if (url === "/api/library/recipes?limit=24&offset=24&q=older")
-      return Promise.resolve(jsonResponse({ items: [{ availability: "available", target_kind: "local", relationships: ["owned"], recipe: { ...recipe, id: "older-24", title: "Older recipe 24" } }], total: 50, limit: 24, offset: 24 }));
+      return Promise.resolve(jsonResponse({ items: [{ availability: "available", relationships: ["owned"], recipe: { ...recipe, id: "older-24", title: "Older recipe 24" } }], total: 50, limit: 24, offset: 24 }));
     if (url === "/api/library/recipes?limit=24&offset=0&q=newer")
       return Promise.resolve(jsonResponse({ items: [], total: 0, limit: 24, offset: 0 }));
     return Promise.resolve(jsonResponse({}, 404));
@@ -190,7 +190,7 @@ it("ignores a pending recipe search response after the signed-in actor changes",
     if (url === "/api/library/recipes?limit=24&offset=0&q=actor") {
       searchRequests += 1;
       if (searchRequests === 1) return new Promise<Response>((resolve) => { resolveFirstSearch = resolve; });
-      return Promise.resolve(jsonResponse({ items: [{ availability: "available", target_kind: "local", relationships: ["owned"], recipe: { ...recipe, id: "second-actor", title: "Second actor recipe" } }], total: 1, limit: 24, offset: 0 }));
+      return Promise.resolve(jsonResponse({ items: [{ availability: "available", relationships: ["owned"], recipe: { ...recipe, id: "second-actor", title: "Second actor recipe" } }], total: 1, limit: 24, offset: 0 }));
     }
     return Promise.resolve(jsonResponse({}, 404));
   });
@@ -200,7 +200,7 @@ it("ignores a pending recipe search response after the signed-in actor changes",
   fireEvent.click(screen.getByRole("button", { name: "Reader account menu" }));
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
   expect(await screen.findByRole("link", { name: "Open Second actor recipe" })).toBeTruthy();
-  await act(async () => resolveFirstSearch(jsonResponse({ items: [{ availability: "available", target_kind: "local", relationships: ["owned"], recipe: { ...recipe, id: "first-actor-secret", title: "First actor stale recipe" } }], total: 25, limit: 24, offset: 0 })));
+  await act(async () => resolveFirstSearch(jsonResponse({ items: [{ availability: "available", relationships: ["owned"], recipe: { ...recipe, id: "first-actor-secret", title: "First actor stale recipe" } }], total: 25, limit: 24, offset: 0 })));
   expect(screen.queryByText("First actor stale recipe")).toBeNull();
   expect(screen.getByRole("link", { name: "Open Second actor recipe" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
@@ -213,7 +213,7 @@ it("hides old-query Load more after the new query fails", async () => {
   const calls: string[] = [];
   const oldItems = Array.from({ length: 24 }, (_, index) => ({
     availability: "available",
-    target_kind: "local",
+   
     relationships: ["owned"],
     recipe: { ...recipe, id: `old-${index}`, title: `Old recipe ${index}` },
   }));
@@ -296,7 +296,7 @@ it("does not apply a recipes page that completes after switching to cookbooks", 
   fireEvent.click(screen.getByRole("button", { name: "Cookbooks" }));
   await screen.findByText(/^Nothing here yet/);
   await act(async () => {
-    resolveRecipes(jsonResponse({ items: [{ availability: "available", target_kind: "local", relationships: ["owned"], recipe: { ...recipe, id: "late-recipe", title: "Late recipes result" } }], total: 1, limit: 24, offset: 0 }));
+    resolveRecipes(jsonResponse({ items: [{ availability: "available", relationships: ["owned"], recipe: { ...recipe, id: "late-recipe", title: "Late recipes result" } }], total: 1, limit: 24, offset: 0 }));
   });
   expect(screen.getByRole("heading", { name: "Your cookbooks" })).toBeTruthy();
   expect(screen.queryByText("Late recipes result")).toBeNull();

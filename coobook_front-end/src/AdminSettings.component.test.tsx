@@ -9,8 +9,6 @@ const settings: AdminSettingsModel = {
   registration_policy: "open",
   revision_retention_days: 365,
   audit_retention_days: 365,
-  federation_enabled: false,
-  federation_origin: "",
   public_cookbooks: 0,
   public_recipes: 0,
   public_courses: 0,
@@ -98,17 +96,17 @@ it("clears the editor on an expired session and offers sign-in and settings relo
 
   render(<AdminSettings />);
 
-  expect(await screen.findByRole("checkbox", { name: /Enable recipe federation/ })).toBeTruthy();
+  expect(await screen.findByRole("checkbox", { name: /Enable courses/ })).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Save instance settings" }));
 
   expect(await screen.findByRole("heading", { name: "Settings session expired" })).toBeTruthy();
   expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/?signin=1");
-  expect(screen.queryByRole("checkbox", { name: /Enable recipe federation/ })).toBeNull();
+  expect(screen.queryByRole("checkbox", { name: /Enable courses/ })).toBeNull();
   expect(settingsReads).toBe(1);
   expect(writes).toBe(1);
 
   fireEvent.click(screen.getByRole("button", { name: "Reload settings" }));
-  expect(await screen.findByRole("checkbox", { name: /Enable recipe federation/ })).toBeTruthy();
+  expect(await screen.findByRole("checkbox", { name: /Enable courses/ })).toBeTruthy();
   expect(settingsReads).toBe(2);
   expect(writes).toBe(1);
 });
@@ -139,7 +137,7 @@ it("keeps the draft and editor on validation failures", async () => {
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/admin/settings" && init?.method === "PATCH")
-      return Promise.resolve(jsonResponse({ error: "federation_origin_required" }, 400));
+      return Promise.resolve(jsonResponse({ error: "publication_confirmation_required" }, 400));
     if (url === "/api/admin/settings") return Promise.resolve(jsonResponse(settings));
     return Promise.resolve(jsonResponse({}, 404));
   });
@@ -147,14 +145,14 @@ it("keeps the draft and editor on validation failures", async () => {
 
   render(<AdminSettings />);
 
-  const federation = await screen.findByRole("checkbox", { name: /Enable recipe federation/ });
-  fireEvent.click(federation);
+  const courses = await screen.findByRole("checkbox", { name: /Enable courses/ });
+  fireEvent.click(courses);
   fireEvent.click(screen.getByRole("button", { name: "Save instance settings" }));
 
   expect((await screen.findByRole("alert")).textContent).toContain(
-    "Set the instance’s stable HTTPS federation origin before enabling federation.",
+    "Review the existing public content, then confirm before enabling public browsing or courses.",
   );
-  expect(screen.getByRole("checkbox", { name: /Enable recipe federation/ })).toHaveProperty("checked", true);
+  expect(screen.getByRole("checkbox", { name: /Enable courses/ })).toHaveProperty("checked", true);
   expect(screen.getByRole("button", { name: "Save instance settings" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Reload settings" })).toBeNull();
 });
@@ -188,7 +186,7 @@ it("keeps audience settings and confirmation after a generic publisher-profile d
   expect(writes).toBe(1);
 });
 
-it("saves a presentation-only change without sending access or federation settings", async () => {
+it("saves a presentation-only change without sending access settings", async () => {
   const presetSettings = { ...settings, anonymous_home_preset: "library_first" as const };
   let patchBody: Record<string, unknown> | undefined;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -351,7 +349,7 @@ it("does not show publisher setup guidance when the server uses that code with a
 
 it("keeps the editor active after an allowed save", async () => {
   let writes = 0;
-  const savedSettings = { ...settings, federation_enabled: true };
+  const savedSettings = { ...settings, courses_enabled: true };
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
     if (url === "/api/admin/settings" && init?.method === "PATCH") {
@@ -364,11 +362,11 @@ it("keeps the editor active after an allowed save", async () => {
   vi.stubGlobal("fetch", fetchMock);
 
   render(<AdminSettings />);
-  fireEvent.click(await screen.findByRole("checkbox", { name: /Enable recipe federation/ }));
+  fireEvent.click(await screen.findByRole("checkbox", { name: /Enable courses/ }));
   fireEvent.click(screen.getByRole("button", { name: "Save instance settings" }));
 
   expect((await screen.findByRole("status")).textContent).toContain("Instance settings saved.");
-  expect(screen.getByRole("checkbox", { name: /Enable recipe federation/ })).toHaveProperty("checked", true);
+  expect(screen.getByRole("checkbox", { name: /Enable courses/ })).toHaveProperty("checked", true);
   expect(screen.getByRole("button", { name: "Save instance settings" })).toBeTruthy();
   expect(writes).toBe(1);
 });

@@ -19,7 +19,6 @@ import useOwnerTransfers from "./features/instance/useOwnerTransfers.ts";
 
 const AdminInvitations = lazy(() => import("./features/instance/AdminInvitations.tsx"));
 const AdminAuditLog = lazy(() => import("./features/instance/AdminAuditLog.tsx"));
-const FederationAdmin = lazy(() => import("./features/instance/FederationAdmin.tsx"));
 
 function SignInRequired() {
   return (
@@ -76,7 +75,6 @@ export default function InstanceWorkbench() {
   const [noticeState, setNoticeState] = useState<{ userID: string; message: string } | null>(null);
   const [errorState, setErrorState] = useState<{ userID: string; message: string } | null>(null);
   const [busyState, setBusyState] = useState<{ userID: string; action: string } | null>(null);
-  const [federationActorID, setFederationActorID] = useState<string | null>(null);
   const notice = noticeState?.userID === principalID ? noticeState.message : "";
   const error = errorState?.userID === principalID ? errorState.message : "";
   const busyAction = busyState?.userID === actorID ? busyState.action : "";
@@ -162,18 +160,6 @@ export default function InstanceWorkbench() {
   const authorityValue = authority.state.status === "ready" && authority.state.userID === actorID
     ? authority.state.authority
     : null;
-  useEffect(() => {
-    if (!principalID) {
-      setFederationActorID(null);
-      return;
-    }
-    if (authority.state.status === "ready" && authority.state.userID === principalID) {
-      const canViewFederation =
-        authority.state.authority.is_admin ||
-        authority.state.authority.can_manage_instance_roles;
-      setFederationActorID(canViewFederation ? principalID : null);
-    }
-  }, [authority.state, principalID]);
   const transferItems = transfers.state.status === "ready" && transfers.state.userID === actorID
     ? transfers.state.transfers
     : null;
@@ -212,7 +198,6 @@ export default function InstanceWorkbench() {
             {(authorityValue.is_instance_owner || incoming || (!authorityValue.owner_claimed && authorityValue.is_admin)) && <a href="#ownership">Ownership</a>}
             {authorityValue.is_admin && <a href="#invitations">Invitations</a>}
             {authorityValue.is_admin && <a href="#activity">Activity</a>}
-            {(authorityValue.is_admin || authorityValue.can_manage_instance_roles) && <a href="#federation">Federation</a>}
             {authorityValue.can_manage_instance_settings === true && <a href="/admin/settings#visibility">Settings</a>}
           </nav>
         )}
@@ -400,20 +385,6 @@ export default function InstanceWorkbench() {
             )}
           </>
         ) : null}
-        {sessionState.status === "authenticated" && (
-          (authorityValue?.is_admin || authorityValue?.can_manage_instance_roles ||
-            (federationActorID === actorID && authority.state.status !== "ready")) && (
-          <div id="federation" className="instance-section-target">
-          <FeatureIsland name="Federation administration" loading="federation administration">
-            <FederationAdmin
-              actorID={sessionState.currentUser.id}
-              authorityState={authority.state}
-              onRefreshAuthority={authority.retry}
-            />
-          </FeatureIsland>
-          </div>
-          )
-        )}
       </main>
     </div>
   );

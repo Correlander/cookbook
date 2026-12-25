@@ -20,10 +20,9 @@ import (
 )
 
 type apiHandler struct {
-	db               *sql.DB
-	mediaDir         string
-	federationKeyDir string
-	followClient     *http.Client
+	db           *sql.DB
+	mediaDir     string
+	followClient *http.Client
 }
 type publicRecipeHandler struct{ db *sql.DB }
 
@@ -801,7 +800,7 @@ func (h apiHandler) recipes(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
 		}
-		initial, code := validateInitialPublication(initialRecipePublicationInput{}, input.InitialPublication != nil)
+		initial, code := validateInitialPublication(recipePublicationInput{}, input.InitialPublication != nil)
 		if input.InitialPublication != nil {
 			initial, code = validateInitialPublication(*input.InitialPublication, true)
 		}
@@ -888,11 +887,6 @@ func (h apiHandler) recipes(w http.ResponseWriter, r *http.Request) {
 				writeError(w, http.StatusInternalServerError, "storage_error")
 				return
 			}
-		}
-		if err = enqueueFederationChange(tx, id); err != nil {
-			_ = tx.Rollback()
-			writeError(w, 503, "federation_queue_unavailable")
-			return
 		}
 		if err = insertAuditEvent(tx, in.OwnerID, "recipe.publication.initialize", "recipes", id, http.StatusOK); err != nil {
 			_ = tx.Rollback()
@@ -1176,11 +1170,6 @@ func (h apiHandler) recipeByID(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "storage_error")
 			return
 		}
-		if err := enqueueFederationChange(tx, id); err != nil {
-			_ = tx.Rollback()
-			writeError(w, 503, "federation_queue_unavailable")
-			return
-		}
 		if err := tx.Commit(); err != nil {
 			writeError(w, 500, "storage_error")
 			return
@@ -1280,10 +1269,6 @@ func (h apiHandler) recipeByID(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, errRecipeMutationCookbookRefs) {
 		writeError(w, http.StatusForbidden, "cookbook_access_denied")
-		return
-	}
-	if errors.Is(err, errRecipeMutationFederation) {
-		writeError(w, http.StatusServiceUnavailable, "federation_queue_unavailable")
 		return
 	}
 	if err != nil {
@@ -1387,10 +1372,6 @@ func (h apiHandler) restoreTrashedRecipe(w http.ResponseWriter, r *http.Request)
 	}
 	if err := insertAuditEvent(tx, uid, "recipe.restore", "recipes", id, http.StatusOK); err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
-	}
-	if err := enqueueFederationChange(tx, id); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "federation_queue_unavailable")
 		return
 	}
 	if err := tx.Commit(); err != nil {
@@ -1607,10 +1588,6 @@ func (h apiHandler) restoreRecipeRevision(w http.ResponseWriter, r *http.Request
 	}
 	if errors.Is(err, errRecipeMutationDenied) {
 		writeError(w, http.StatusForbidden, "forbidden")
-		return
-	}
-	if errors.Is(err, errRecipeMutationFederation) {
-		writeError(w, http.StatusServiceUnavailable, "federation_queue_unavailable")
 		return
 	}
 	if err != nil {

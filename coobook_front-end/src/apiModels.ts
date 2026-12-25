@@ -74,8 +74,6 @@ export const adminSettingsSchema = z.object({
   registration_policy: registrationPolicySchema,
   revision_retention_days: count,
   audit_retention_days: count,
-  federation_enabled: z.boolean(),
-  federation_origin: z.string(),
   public_cookbooks: count,
   public_recipes: count,
   public_courses: count,
@@ -162,7 +160,6 @@ const publicRecipeContentSchema = z.object({
   cook_time_minutes: count,
   tags: listOf(z.string()),
 });
-export type PublicRecipeContent = z.infer<typeof publicRecipeContentSchema>;
 
 export const publicRecipeDetailSchema = publicRecipeContentSchema.extend({
   id,
@@ -216,21 +213,15 @@ export type RecipeRevisionDiff = z.infer<typeof recipeRevisionDiffSchema>;
 
 const publicationStateSchema = z.enum(["unpublished", "published", "withdrawn"]);
 export type PublicationState = z.infer<typeof publicationStateSchema>;
-const federationModeSchema = z.enum(["off", "followers"]);
-export type FederationMode = z.infer<typeof federationModeSchema>;
 
 export const recipePublicationSchema = z.object({
   recipe_id: z.string(),
   publication_state: publicationStateSchema,
-  federation_mode: federationModeSchema,
-  index_eligible: z.literal(false),
   updated_by: z.string().nullable(),
   updated_at: z.string(),
   published_at: z.string().nullable(),
   visibility: recipeSchema.shape.visibility,
   public_instance: z.boolean(),
-  federation_enabled: z.boolean(),
-  federation_origin: z.string(),
 });
 export type RecipePublicationView = z.infer<typeof recipePublicationSchema>;
 
@@ -389,89 +380,17 @@ export const privateMenuPageSchema = z.object({
 }).refine((page) => page.menus.length <= page.limit, "more menus than the page holds");
 export type PrivateMenuPage = z.infer<typeof privateMenuPageSchema>;
 
-// Recipes received from other sites, and private copies of them
-
-const remoteRecipeFields = {
-  object_uri: id,
-  source_origin: id,
-  source_recipe_id: id,
-  creator_name: id,
-  recipe: publicRecipeContentSchema.extend({ title: id }),
-};
-export const remoteRecipeSchema = z.object({
-  ...remoteRecipeFields,
-  sequence: z.int().positive(),
-  updated_at: id,
-});
-export type RemoteRecipeReadView = z.infer<typeof remoteRecipeSchema>;
-
-const provenanceStateSchema = z.enum(["publisher_verified", "user_imported_unverified"]);
-export const privateSnapshotRecipeSchema = z.object({
-  ...remoteRecipeFields,
-  sequence: z.int().positive().nullish(),
-  updated_at: id.optional(),
-  received_at: z.string().optional(),
-  version_id: z.string().optional(),
-  provenance_state: provenanceStateSchema.optional(),
-  publisher_retention_claim: z.string().optional(),
-  source_state: z.string().optional(),
-}).transform(({ sequence, ...snapshot }, context) => {
-  const updatedAt = snapshot.updated_at ?? snapshot.received_at;
-  if (updatedAt) return { ...snapshot, updated_at: updatedAt, ...(sequence ? { sequence } : {}) };
-  context.addIssue({ code: "custom", path: ["updated_at"], message: "neither updated_at nor received_at" });
-  return z.NEVER;
-});
-export type PrivateSnapshotRecipeReadView = z.infer<typeof privateSnapshotRecipeSchema>;
-
-export const remoteRecipeListItemSchema = z.object({
-  object_id: z.string(),
-  source_origin: z.string(),
-  creator_name: z.string(),
-  sequence: count,
-  recipe: publicRecipeContentSchema,
-  updated_at: z.string(),
-});
-type RemoteRecipeListItem = z.infer<typeof remoteRecipeListItemSchema>;
-
 // The Library: what someone owns, shares or saved
 
-const saveStateFields = {
-  save_state: z.enum(["reference", "snapshot", "restricted", "removed"]).optional(),
-  version_id: z.string().optional(),
-  source_state: z.string().optional(),
-  provenance_state: provenanceStateSchema.optional(),
-  publisher_retention_claim: z.string().optional(),
-  moderation_reason: z.enum(["legal", "security", "privacy", "policy"]).optional(),
-  moderated_at: z.string().optional(),
-  moderation_outcome: z.enum(["restricted", "removed"]).optional(),
-};
-const hasRemoteBody = (item: { remote_recipe?: unknown; snapshot_recipe?: unknown }) =>
-  Boolean(item.remote_recipe ?? item.snapshot_recipe);
-
-export const recipeBookmarkSchema = z.union([
+export const recipeBookmarkSchema = z.discriminatedUnion("availability", [
+  z.object({ id, availability: z.literal("unavailable"), created_at: z.string() }),
   z.object({
     id,
-    target_kind: z.enum(["local", "remote"]),
-    availability: z.literal("unavailable"),
-    created_at: z.string(),
-    ...saveStateFields,
-  }),
-  z.object({
-    id,
-    target_kind: z.enum(["local", "remote"]),
     availability: z.literal("available"),
-    target: z.object({ local_recipe_id: id.optional(), remote_object_uri: id.optional() }),
+    target: z.object({ local_recipe_id: id }),
     local_recipe: recipeSchema.optional(),
-    remote_recipe: remoteRecipeSchema.optional(),
-    snapshot_recipe: privateSnapshotRecipeSchema.optional(),
-    ...saveStateFields,
-    snapshot_available: z.boolean().optional(),
-    can_capture_snapshot: z.boolean().optional(),
-    saved: z.boolean().optional(),
     created_at: z.string(),
-  })
-    .refine((item) => item.target_kind === "local" ? item.target.local_recipe_id : item.target.remote_object_uri, "no address for the saved recipe")
-    .refine((item) => item.target_kind === "local" || hasRemoteBody(item), "no recipe"),
+  }),
 ]);
 export type RecipeBookmarkView = z.infer<typeof recipeBookmarkSchema>;
 
@@ -498,10 +417,9 @@ export const cookbookBookmarkPageSchema = pageOf(cookbookBookmarkSchema);
 export type CookbookBookmarkPage = z.infer<typeof cookbookBookmarkPageSchema>;
 
 /** Whether something is saved, when only its bookmark's id matters. */
-export const savedBookmarkSchema = z.object({ saved: z.literal(true), bookmark_id: id });
 export const savedStatusSchema = z.discriminatedUnion("saved", [
   z.object({ saved: z.literal(false) }),
-  savedBookmarkSchema,
+  z.object({ saved: z.literal(true), bookmark_id: id }),
 ]);
 
 const libraryRelationshipSchema = z.enum(["owned", "shared", "saved"]);
@@ -509,17 +427,10 @@ type LibraryRelationship = z.infer<typeof libraryRelationshipSchema>;
 const savedMatchesBookmark = (item: { relationships: string[]; bookmark_id?: string }) =>
   item.relationships.includes("saved") === Boolean(item.bookmark_id);
 
-const libraryRecipeItemSchema = z.union([
-  z.object({
-    availability: z.literal("unavailable"),
-    target_kind: z.enum(["local", "remote"]),
-    bookmark_id: id,
-    created_at: z.string(),
-    ...saveStateFields,
-  }),
+const libraryRecipeItemSchema = z.discriminatedUnion("availability", [
+  z.object({ availability: z.literal("unavailable"), bookmark_id: id, created_at: z.string() }),
   z.object({
     availability: z.literal("available"),
-    target_kind: z.literal("local"),
     relationships: z.array(z.enum([...libraryRelationshipSchema.options, "in_owned_cookbook"])),
     bookmark_id: z.string().optional(),
     membership_role: z.string().optional(),
@@ -529,15 +440,6 @@ const libraryRecipeItemSchema = z.union([
   })
     .refine(savedMatchesBookmark, "saved without a bookmark, or the reverse")
     .refine((item) => item.relationships.includes("in_owned_cookbook") === (item.in_owned_cookbook === true), "unclear whether it is in an owned cookbook"),
-  z.object({
-    availability: z.literal("available"),
-    target_kind: z.literal("remote"),
-    relationships: z.tuple([z.literal("saved")]),
-    bookmark_id: id,
-    remote_recipe: remoteRecipeSchema.optional(),
-    snapshot_recipe: privateSnapshotRecipeSchema.optional(),
-    ...saveStateFields,
-  }).refine(hasRemoteBody, "no recipe"),
 ]);
 export type LibraryRecipeItem = z.infer<typeof libraryRecipeItemSchema>;
 
@@ -636,49 +538,6 @@ export const creatorCourseListSchema = z.strictObject({
 export type CreatorProfileList<Item> = Omit<z.infer<typeof creatorRecipeListSchema>, "items"> & { items: Item[] };
 export type CreatorCourseProfileList = z.infer<typeof creatorCourseListSchema>;
 
-// Federation administration
-
-export const federationIdentitySchema = z.object({
-  origin: z.string(),
-  key_id: z.string(),
-  public_key: z.string(),
-  pending_key_id: z.string().optional(),
-  pending_public_key: z.string().optional(),
-});
-export type FederationIdentity = z.infer<typeof federationIdentitySchema>;
-
-export const federationPeerAdminSchema = z.object({
-  origin: z.string(),
-  enabled: z.boolean(),
-  /** The page names a profile it doesn't know instead of hiding every site. */
-  exchange_profile: z.string().optional(),
-  created_at: z.string(),
-  updated_at: z.string(),
-  keys: z.array(z.object({
-    key_id: z.string(),
-    public_key: z.string(),
-    status: z.string(),
-    created_at: z.string(),
-    revoked_at: z.string().optional(),
-  })),
-});
-export type FederationPeerAdmin = z.infer<typeof federationPeerAdminSchema>;
-
-export const federationDeliverySchema = z.object({
-  id: z.string(),
-  peer_origin: z.string(),
-  event_id: z.string(),
-  object_id: z.string(),
-  sequence: z.int(),
-  attempts: count,
-  next_attempt: z.int(),
-  last_error: z.string(),
-  created_at: z.string(),
-  /** Only sent when one event is opened. */
-  payload: z.unknown().optional(),
-});
-export type FederationDelivery = z.infer<typeof federationDeliverySchema>;
-
 // What the browser sends, and other shared shapes
 
 export interface OwnerTransferCreatePayload {
@@ -719,8 +578,7 @@ export type MenuCreatorChoice =
   | { kind: "unknown" };
 
 export interface RecipeBookmarkTarget {
-  local_recipe_id?: string;
-  remote_object_uri?: string;
+  local_recipe_id: string;
 }
 
 export type LibraryType = "recipes" | "cookbooks" | "courses" | "menus";
@@ -728,14 +586,7 @@ export interface LibraryMenuItem {
   menu: PrivateMenu;
 }
 
-export type RecipeBookmarkStatus =
-  | { saved: false }
-  | {
-      saved: true;
-      bookmark_id: string;
-      can_capture_snapshot?: boolean;
-      bookmark?: RecipeBookmarkView;
-    };
+export type RecipeBookmarkStatus = { saved: false } | { saved: true; bookmark_id: string };
 
 export type CookbookBookmarkStatus =
   { saved: false } | { saved: true; bookmark_id: string };
@@ -774,8 +625,6 @@ type InitialPublicationState = Exclude<PublicationState, "withdrawn">;
 
 interface InitialPublicationInput {
   publication_state: InitialPublicationState;
-  federation_mode: "off";
-  index_eligible: false;
 }
 
 export interface RecipeCreatePayload extends Omit<
@@ -788,8 +637,6 @@ export interface RecipeCreatePayload extends Omit<
 
 export interface RecipePublicationInput {
   publication_state: PublicationState;
-  federation_mode: FederationMode;
-  index_eligible: false;
 }
 
 export type PublicRecipe = PublicRecipeDetail;
@@ -797,4 +644,3 @@ export type PublicRecipe = PublicRecipeDetail;
 export function errorMessage(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback;
 }
-

@@ -319,8 +319,6 @@ function RecipeFormInstance({
           ...payload,
           initial_publication: {
             publication_state: audience === "public" ? "published" : "unpublished",
-            federation_mode: "off",
-            index_eligible: false,
           },
           ...(creatorSupport === "ready"
             ? { creator_attribution: creatorChoice === "name_claim" ? { kind: "name_claim", name: trimmedCreatorName } : { kind: creatorChoice } }

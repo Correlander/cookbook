@@ -158,9 +158,9 @@ INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,
 	('unpublished','owner','Hidden Chef','Unpublished recipe','','[]','[]',0,0,0,'[]','public','owner_only',1,'now','now',NULL),
 	('withdrawn','owner','Hidden Chef','Withdrawn recipe','','[]','[]',0,0,0,'[]','public','owner_only',1,'now','now',NULL),
 	('deleted','owner','Hidden Chef','Deleted recipe','','[]','[]',0,0,0,'[]','public','owner_only',1,'now','now','2026-11-02T00:00:00Z');
-INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES
-	('public','published','off',0,'now'),('private','published','off',0,'now'),('unlisted','published','off',0,'now'),
-	('withdrawn','withdrawn','off',0,'now'),('deleted','published','off',0,'now');`); err != nil {
+INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
+	('public','published','now'),('private','published','now'),('unlisted','published','now'),
+	('withdrawn','withdrawn','now'),('deleted','published','now');`); err != nil {
 		t.Fatal(err)
 	}
 	return db

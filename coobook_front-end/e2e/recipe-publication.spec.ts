@@ -263,7 +263,7 @@ test("owners can publish and withdraw a public recipe without losing owner acces
     await test.step("Withdraw and preserve owner access", async () => {
       await page.getByLabel("Public browsing status").selectOption("withdrawn");
       await page
-        .getByRole("checkbox", { name: /withdrawal stops new distribution/i })
+        .getByRole("checkbox", { name: /withdrawing hides this recipe/i })
         .check();
       const withdrawResponsePromise = page.waitForResponse(
         (response) =>

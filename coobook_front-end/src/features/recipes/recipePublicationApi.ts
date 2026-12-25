@@ -84,8 +84,6 @@ export async function updateRecipePublication(
     },
     body: JSON.stringify({
       publication_state: input.publication_state,
-      federation_mode: input.federation_mode,
-      index_eligible: false,
     }),
   });
   return readSnapshot(response);

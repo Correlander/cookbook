@@ -3,8 +3,6 @@ module Cookbook_Database_Backend
 go 1.24.0
 
 require (
-	github.com/common-fate/httpsig v0.2.1
-	github.com/dunglas/httpsfv v1.0.2
 	github.com/go-webauthn/webauthn v0.14.0
 	golang.org/x/image v0.26.0
 	modernc.org/sqlite v1.34.5

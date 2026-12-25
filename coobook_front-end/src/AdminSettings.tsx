@@ -39,7 +39,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
     useState<RegistrationPolicy>("invite_only");
   const [revisionRetention, setRevisionRetention] = useState(365);
   const [auditRetention, setAuditRetention] = useState(365);
-  const [federationEnabled, setFederationEnabled] = useState(false);
   const [anonymousHomePreset, setAnonymousHomePreset] = useState<"library_first" | "discovery_first">("library_first");
   const [supportsAnonymousHomePreset, setSupportsAnonymousHomePreset] = useState(false);
   const [siteName, setSiteName] = useState("Cookbook");
@@ -62,7 +61,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
     setRegistrationPolicy("invite_only");
     setRevisionRetention(365);
     setAuditRetention(365);
-    setFederationEnabled(false);
     setAnonymousHomePreset("library_first");
     setSupportsAnonymousHomePreset(false);
     setSiteName("Cookbook");
@@ -104,7 +102,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
       setRegistrationPolicy(data.registration_policy);
       setRevisionRetention(data.revision_retention_days);
       setAuditRetention(data.audit_retention_days);
-      setFederationEnabled(data.federation_enabled);
       setAnonymousHomePreset(anonymousHomePreset ?? "library_first");
       setSupportsAnonymousHomePreset(anonymousHomePreset !== undefined);
     } catch (loadError) {
@@ -153,8 +150,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
         payload.revision_retention_days = Number(revisionRetention);
       if (Number(auditRetention) !== settings.audit_retention_days)
         payload.audit_retention_days = Number(auditRetention);
-      if (federationEnabled !== settings.federation_enabled)
-        payload.federation_enabled = federationEnabled;
       if (confirmPublication) payload.confirm_publication = true;
       const response = await fetch("/api/admin/settings", {
         method: "PATCH",
@@ -181,12 +176,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
             "Sign in again before changing administrator settings.",
           publication_confirmation_required:
             "Review the existing public content, then confirm before enabling public browsing or courses.",
-          federation_identity_unavailable:
-            "The federation signing key is unavailable. Check the persistent key directory and its permissions.",
-          federation_origin_required:
-            "Set the instance’s stable HTTPS federation origin before enabling federation.",
-          enabled_peer_required:
-            "Add and enable at least one peer with an approved public key before enabling federation.",
         };
         if (response.status === 409 && reason === "publisher_profile_required")
           throw new Error("Some owners of content affected by this change must complete a creator profile before the audience can expand. No owner details are shown here, and these settings were not changed.");
@@ -210,7 +199,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
       setRegistrationPolicy(updated.registration_policy);
       setRevisionRetention(updated.revision_retention_days);
       setAuditRetention(updated.audit_retention_days);
-      setFederationEnabled(updated.federation_enabled);
       setAnonymousHomePreset(updatedPreset ?? "library_first");
       setSupportsAnonymousHomePreset(updatedPreset !== undefined);
       setConfirmPublication(false);
@@ -300,7 +288,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
         <a href="#courses">Courses</a>
         <a href="#accounts">Accounts</a>
         <a href="#retention">Data retention</a>
-        <a href="#federation">Federation</a>
       </nav>
       {error && (
         <p className="form-message" role="alert">
@@ -483,30 +470,6 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
               </small>
             </span>
           </label>
-          </section>
-          <section className="instance-settings-section" id="federation" aria-labelledby="federation-heading">
-          <h3 id="federation-heading">Federation</h3>
-          <label className="admin-settings-option" htmlFor="federation-enabled">
-            <input
-              id="federation-enabled"
-              type="checkbox"
-              checked={federationEnabled}
-              onChange={(event) => setFederationEnabled(event.target.checked)}
-            />
-            <span>
-              <strong>Enable recipe federation</strong>
-              <small>
-                Exchange public recipe snapshots with peers you approve. A
-                stable HTTPS origin and at least one enabled peer key are
-                required. Private and unlisted recipes are never sent.
-              </small>
-            </span>
-          </label>
-          <p className="admin-settings-note">
-            Configured origin: {settings.federation_origin || "not configured"}.
-            Federation is {settings.federation_enabled ? "enabled" : "disabled"}
-            .
-          </p>
           </section>
           <button
             className="button button--green"

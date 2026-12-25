@@ -3,10 +3,7 @@ import {
   cookbookBookmarkPageSchema,
   cookbookBookmarkSchema,
   libraryPageSchemas,
-  privateSnapshotRecipeSchema,
   recipeBookmarkSchema,
-  remoteRecipeSchema,
-  savedBookmarkSchema,
   savedStatusSchema,
 } from "../../apiModels.ts";
 import type {
@@ -18,11 +15,9 @@ import type {
   LibraryCourseItem,
   LibraryPage,
   LibraryRecipeItem,
-  PrivateSnapshotRecipeReadView,
   RecipeBookmarkStatus,
   RecipeBookmarkTarget,
   RecipeBookmarkView,
-  RemoteRecipeReadView,
 } from "../../apiModels.ts";
 import { parseReply, readErrorCode, readReply } from "../../shared/reply.ts";
 
@@ -85,52 +80,17 @@ export async function fetchLibraryPage(
     : requestedPage(parseReply(libraryPageSchemas.cookbooks, value, failure), offset, failure);
 }
 
-export async function fetchCachedRemoteRecipe(
-  remoteObjectURI: string,
-): Promise<RemoteRecipeReadView> {
-  if (!remoteObjectURI) throw new Error("Recipe unavailable");
-  const params = new URLSearchParams({ remote_object_uri: remoteObjectURI });
-  const response = await fetch(`/api/library/recipes/remote?${params}`, {
-    cache: "no-store",
-    credentials: "same-origin",
-  });
-  if (!response.ok) throw new Error("Recipe unavailable");
-  const remote = await readReply(response, remoteRecipeSchema, "Recipe unavailable");
-  if (remote.object_uri !== remoteObjectURI) throw new Error("Recipe unavailable");
-  return remote;
-}
-
 export async function fetchRecipeBookmarkStatus(
   target: RecipeBookmarkTarget,
 ): Promise<RecipeBookmarkStatus> {
-  const hasLocal = typeof target.local_recipe_id === "string" && Boolean(target.local_recipe_id);
-  const hasRemote = typeof target.remote_object_uri === "string" && Boolean(target.remote_object_uri);
-  if (hasLocal === hasRemote) throw new Error("Could not check saved status.");
-  const params = new URLSearchParams(
-    hasLocal
-      ? { local_recipe_id: target.local_recipe_id! }
-      : { remote_object_uri: target.remote_object_uri! },
-  );
+  if (!target.local_recipe_id) throw new Error("Could not check saved status.");
+  const params = new URLSearchParams({ local_recipe_id: target.local_recipe_id });
   const response = await fetch(`/api/library/bookmarks/status?${params}`, {
     cache: "no-store",
     credentials: "same-origin",
   });
   if (!response.ok) throw new Error("Could not check saved status.");
-  const value: unknown = await response.json();
-  const failure = "Could not check saved status.";
-  // A saved recipe comes back as the whole bookmark.
-  const status = parseReply(
-    z.object({ saved: z.boolean(), id: z.string().optional(), bookmark_id: z.string().optional(), can_capture_snapshot: z.boolean().optional() }),
-    value,
-    failure,
-  );
-  if (!status.saved) return { saved: false };
-  const capture = status.can_capture_snapshot === undefined ? {} : { can_capture_snapshot: status.can_capture_snapshot };
-  if (status.id === undefined)
-    return { ...parseReply(savedBookmarkSchema, value, failure), ...capture };
-  const bookmark = parseReply(recipeBookmarkSchema, value, failure);
-  if (status.bookmark_id !== undefined && status.bookmark_id !== bookmark.id) throw new Error(failure);
-  return { saved: true, bookmark_id: bookmark.id, bookmark, ...capture };
+  return readReply(response, savedStatusSchema, "Could not check saved status.");
 }
 
 export interface RecipeBookmarkSaveResult {
@@ -140,13 +100,12 @@ export interface RecipeBookmarkSaveResult {
 
 export async function saveRecipeBookmark(
   target: RecipeBookmarkTarget,
-  saveMode?: "conditional" | "reference" | "snapshot",
 ): Promise<RecipeBookmarkSaveResult> {
   const response = await fetch("/api/library/bookmarks", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "same-origin",
-    body: JSON.stringify({ target, ...(saveMode ? { save_mode: saveMode } : {}) }),
+    body: JSON.stringify({ target }),
   });
   if (!response.ok) {
     const code = await readErrorCode(response);
@@ -158,37 +117,6 @@ export async function saveRecipeBookmark(
     bookmark: await readReply(response, recipeBookmarkSchema, "Could not save this recipe to your Library."),
     created: response.status === 201,
   };
-}
-
-export async function fetchPrivateSnapshot(bookmarkID: string): Promise<PrivateSnapshotRecipeReadView> {
-  if (!bookmarkID) throw new Error("Recipe unavailable");
-  const response = await fetch(`/api/library/bookmarks/${encodeURIComponent(bookmarkID)}/snapshot`, { cache: "no-store", credentials: "same-origin" });
-  if (!response.ok) {
-    const code = await readErrorCode(response);
-    if (code === "snapshot_restricted" || code === "snapshot_removed")
-      throw new PrivateSnapshotUnavailableError(code === "snapshot_restricted" ? "restricted" : "removed");
-    throw new Error("Recipe unavailable");
-  }
-  return readReply(response, privateSnapshotRecipeSchema, "Recipe unavailable");
-}
-
-export class PrivateSnapshotUnavailableError extends Error {
-  constructor(readonly state: "restricted" | "removed") {
-    super("This saved copy is blocked and cannot be opened.");
-  }
-}
-
-export async function captureRecipeBookmark(bookmarkID: string): Promise<RecipeBookmarkView> {
-  const response = await fetch(`/api/library/bookmarks/${encodeURIComponent(bookmarkID)}/capture`, { method: "POST", credentials: "same-origin" });
-  if (!response.ok) {
-    const code = await readErrorCode(response);
-    if (code === "snapshot_not_eligible") throw new Error("A private copy is not available for this version.");
-    if (code === "snapshot_limit_reached" || code === "snapshot_storage_limit_reached") throw new Error("Your private snapshot storage limit has been reached.");
-    if (code === "snapshot_capture_too_large") throw new Error("This version is too large to save as a private copy.");
-    if (code === "snapshot_restricted" || code === "snapshot_removed") throw new Error("This saved copy is blocked and cannot be opened.");
-    throw new Error("Could not save a private copy of this version.");
-  }
-  return readReply(response, recipeBookmarkSchema, "Could not save a private copy of this version.");
 }
 
 export async function removeRecipeBookmark(bookmarkID: string): Promise<void> {

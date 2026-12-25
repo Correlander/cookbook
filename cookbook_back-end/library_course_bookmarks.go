@@ -10,37 +10,6 @@ import (
 
 const maxCourseBookmarksPerAccount = 10000
 
-const courseBookmarkSchemaDDL = `
-CREATE TABLE course_bookmarks (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  local_instance_id TEXT NOT NULL CHECK (length(local_instance_id)=32 AND local_instance_id NOT GLOB '*[^0-9a-f]*'),
-  local_course_id TEXT NOT NULL CHECK (length(trim(local_course_id)) BETWEEN 1 AND 80 AND instr(local_course_id,char(0))=0),
-  created_at TEXT NOT NULL
-);
-CREATE UNIQUE INDEX course_bookmarks_identity_uq ON course_bookmarks(user_id,local_instance_id,local_course_id);
-CREATE INDEX idx_course_bookmarks_user_created ON course_bookmarks(user_id,created_at DESC,id);
-`
-
-const courseBookmarkLimitTriggerDDL = `CREATE TRIGGER course_bookmarks_account_limit
-BEFORE INSERT ON course_bookmarks
-WHEN (SELECT COUNT(*) FROM course_bookmarks WHERE user_id=NEW.user_id) >= 10000
-BEGIN SELECT RAISE(ABORT, 'course bookmark limit reached'); END`
-
-func ApplyCourseBookmarkMigration(ctx context.Context, exec sqliteExecutor) error {
-	for _, statement := range strings.Split(courseBookmarkSchemaDDL, ";") {
-		statement = strings.TrimSpace(statement)
-		if statement == "" {
-			continue
-		}
-		if _, err := exec.ExecContext(ctx, statement); err != nil {
-			return err
-		}
-	}
-	_, err := exec.ExecContext(ctx, courseBookmarkLimitTriggerDDL)
-	return err
-}
-
 type CourseBookmarkInput struct {
 	LocalCourseID string `json:"local_course_id"`
 }

@@ -1,54 +1,13 @@
 package main
 
 import (
-	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 )
 
 const maxCookbookBookmarksPerAccount = 10000
-
-const cookbookBookmarkSchemaDDL = `
-CREATE TABLE cookbook_bookmarks (
-  id TEXT PRIMARY KEY,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  local_instance_id TEXT NOT NULL
-    CHECK (length(local_instance_id)=32 AND local_instance_id NOT GLOB '*[^0-9a-f]*'),
-  local_cookbook_id TEXT NOT NULL
-    CHECK (length(trim(local_cookbook_id)) BETWEEN 1 AND 80 AND instr(local_cookbook_id,char(0))=0),
-  created_at TEXT NOT NULL
-);
-CREATE UNIQUE INDEX cookbook_bookmarks_identity_uq
-  ON cookbook_bookmarks(user_id,local_instance_id,local_cookbook_id);
-CREATE INDEX idx_cookbook_bookmarks_user_created
-  ON cookbook_bookmarks(user_id,created_at DESC,id);
-`
-
-const cookbookBookmarkLimitTriggerDDL = `CREATE TRIGGER cookbook_bookmarks_account_limit
-BEFORE INSERT ON cookbook_bookmarks
-WHEN (SELECT COUNT(*) FROM cookbook_bookmarks WHERE user_id=NEW.user_id) >= 10000
-BEGIN SELECT RAISE(ABORT, 'cookbook bookmark limit reached'); END`
-
-// ApplyCookbookBookmarkMigration applies the additive v8 local reference table.
-// The migration runner applies the DDL and ledger row in one transaction.
-func ApplyCookbookBookmarkMigration(ctx context.Context, exec sqliteExecutor) error {
-	for _, statement := range strings.Split(cookbookBookmarkSchemaDDL, ";") {
-		statement = strings.TrimSpace(statement)
-		if statement == "" {
-			continue
-		}
-		if _, err := exec.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("apply cookbook bookmark schema: %w", err)
-		}
-	}
-	if _, err := exec.ExecContext(ctx, cookbookBookmarkLimitTriggerDDL); err != nil {
-		return fmt.Errorf("apply cookbook bookmark limit: %w", err)
-	}
-	return nil
-}
 
 type CookbookBookmarkTarget struct {
 	LocalCookbookID string `json:"local_cookbook_id"`

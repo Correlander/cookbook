@@ -81,7 +81,7 @@ func TestCreateInstanceAccountCreatesOrdinaryAccountAndAuditWithoutCredentials(t
 	}
 
 	var isAdmin int
-	var credentialCount, sessionCount, grantCount, actorCount int
+	var credentialCount, sessionCount, grantCount int
 	var auditActor sql.NullString
 	var auditAction, auditResourceType, auditResourceID string
 	var auditStatus int
@@ -94,7 +94,6 @@ func TestCreateInstanceAccountCreatesOrdinaryAccountAndAuditWithoutCredentials(t
 		`SELECT COUNT(*) FROM webauthn_credentials WHERE user_id=?`:      &credentialCount,
 		`SELECT COUNT(*) FROM sessions WHERE user_id=?`:                  &sessionCount,
 		`SELECT COUNT(*) FROM passkey_enrollment_grants WHERE user_id=?`: &grantCount,
-		`SELECT COUNT(*) FROM person_actors WHERE user_id=?`:             &actorCount,
 	} {
 		if err := db.QueryRow(query, created.ID).Scan(target); err != nil {
 			t.Fatal(err)
@@ -106,8 +105,8 @@ func TestCreateInstanceAccountCreatesOrdinaryAccountAndAuditWithoutCredentials(t
 	if err := db.QueryRow(`SELECT owner_user_id,generation FROM instance_authority WHERE singleton_id=1`).Scan(&ownerID, &generation); err != nil {
 		t.Fatal(err)
 	}
-	if isAdmin != 0 || credentialCount != 0 || sessionCount != 0 || grantCount != 0 || actorCount != 0 || auditActor.Valid || auditAction != "instance_account.create" || auditResourceType != "account" || auditResourceID != created.ID || auditStatus != 201 || ownerID.Valid || generation != 0 {
-		t.Fatalf("account side effects admin=%d credentials=%d sessions=%d grants=%d actors=%d auditActor=%v auditAction=%q resource=%s/%s status=%d owner=%v generation=%d", isAdmin, credentialCount, sessionCount, grantCount, actorCount, auditActor, auditAction, auditResourceType, auditResourceID, auditStatus, ownerID, generation)
+	if isAdmin != 0 || credentialCount != 0 || sessionCount != 0 || grantCount != 0 || auditActor.Valid || auditAction != "instance_account.create" || auditResourceType != "account" || auditResourceID != created.ID || auditStatus != 201 || ownerID.Valid || generation != 0 {
+		t.Fatalf("account side effects admin=%d credentials=%d sessions=%d grants=%d auditActor=%v auditAction=%q resource=%s/%s status=%d owner=%v generation=%d", isAdmin, credentialCount, sessionCount, grantCount, auditActor, auditAction, auditResourceType, auditResourceID, auditStatus, ownerID, generation)
 	}
 }
 

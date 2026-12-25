@@ -93,10 +93,6 @@ func canViewAdminUsers(ctx context.Context, db *sql.DB, actorID string) (bool, e
 	return capabilities.IsAdmin || capabilities.IsInstanceOwner, nil
 }
 
-func canManageFederationIdentity(ctx context.Context, db *sql.DB, actorID string) (bool, error) {
-	return canManageInstanceRoles(ctx, db, actorID)
-}
-
 func (h apiHandler) instanceAuthority(w http.ResponseWriter, r *http.Request) {
 	ctx, actorID := r.Context(), authenticatedUser(r)
 	capabilities, err := InstanceOwnerCapabilitiesFor(ctx, h.db, actorID)

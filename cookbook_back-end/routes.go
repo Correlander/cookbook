@@ -32,8 +32,6 @@ const (
 	// recentlySignedIn is signedIn within the last ten minutes, for actions that
 	// a borrowed or stolen session must not be able to do.
 	recentlySignedIn
-	// signedByPeer is for other Cookbook servers. The handler checks the signature.
-	signedByPeer
 )
 
 type route struct {
@@ -56,8 +54,6 @@ func handlerWithAuthConfig(db *sql.DB, auth authHandler, cfg config) http.Handle
 
 func requireAccess(db *sql.DB, origin string, needed routeAccess, handler http.Handler) http.Handler {
 	switch needed {
-	case signedByPeer:
-		return handler
 	case anyone:
 		return csrfProtection(origin, handler)
 	case recentlySignedIn:
@@ -93,11 +89,10 @@ func unknownAPIRoute(mux *http.ServeMux) http.HandlerFunc {
 
 // apiRoutes is the only list of API addresses and who may use each one.
 func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
-	api := apiHandler{db: db, mediaDir: cfg.mediaDir, federationKeyDir: cfg.federationKeyDir, followClient: cfg.followClient}
+	api := apiHandler{db: db, mediaDir: cfg.mediaDir, followClient: cfg.followClient}
 	passkeys := passkeyHandler{db: db, webauthn: auth.webauthn, secureCookies: auth.secureCookies, trustedProxies: cfg.trustedProxies}
 	sessions := sessionHandler{db: db, secureCookies: auth.secureCookies}
 	media := mediaHandler{db: db, rootDir: cfg.mediaDir}
-	peers := federationInboxHandler{db: db, origin: cfg.federationOrigin, trustedProxies: cfg.trustedProxies}
 	courses := func(next http.HandlerFunc) http.HandlerFunc { return whenCoursesEnabled(db, next) }
 
 	return []route{
@@ -121,7 +116,6 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"GET /api/public/config", anyone, publicConfigFor(db, auth).ServeHTTP},
 		{"GET /api/public/recipes", anyone, publicRecipeHandler{db: db}.ServeHTTP},
 		{"GET /api/public/recipes/{id}", anyone, publicRecipeDetailHandler{db: db}.ServeHTTP},
-		{"GET /api/public/remote-recipes", anyone, publicFederationRecipesHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks", anyone, publicCookbooksHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks/{id}", anyone, publicCookbookByIDHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks/{id}/feed", anyone, cookbookFeedHandler{db: db}.ServeHTTP},
@@ -142,7 +136,6 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"PUT /api/recipes/{id}/publication", signedIn, api.recipePublication},
 		{"POST /api/recipes/{id}/fork", signedIn, api.forkRecipe},
 		{"POST /api/recipes/{id}/transfer", recentlySignedIn, api.transferRecipe},
-		{"POST /api/recipes/{id}/federation-retention", recentlySignedIn, api.federationRetentionAssertion},
 		{"GET /api/recipes/{id}/revisions", signedIn, api.recipeRevisions},
 		{"GET /api/recipes/{id}/revisions/diff", signedIn, api.recipeRevisionDiff},
 		{"POST /api/recipes/{id}/revisions/{version}/restore", signedIn, api.restoreRecipeRevision},
@@ -198,7 +191,6 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 
 		// The Library: what someone owns, shares or saved
 		{"GET /api/library/recipes", signedIn, api.libraryRecipes},
-		{"GET /api/library/recipes/remote", signedIn, api.libraryRemoteRecipeDetailGuard},
 		{"GET /api/library/cookbooks", signedIn, api.libraryCookbooks},
 		{"GET /api/library/courses", signedIn, api.libraryCourses},
 		{"GET /api/library/menus", signedIn, api.mealMenus},
@@ -206,8 +198,6 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"POST /api/library/bookmarks", signedIn, api.recipeBookmarks},
 		{"GET /api/library/bookmarks/status", signedIn, api.recipeBookmarkStatus},
 		{"DELETE /api/library/bookmarks/{id}", signedIn, api.recipeBookmarks},
-		{"GET /api/library/bookmarks/{id}/snapshot", signedIn, api.remoteSnapshotByBookmark},
-		{"POST /api/library/bookmarks/{id}/capture", signedIn, api.captureRemoteSnapshotHTTP},
 		{"GET /api/library/cookbook-bookmarks", signedIn, api.cookbookBookmarks},
 		{"POST /api/library/cookbook-bookmarks", signedIn, api.cookbookBookmarks},
 		{"GET /api/library/cookbook-bookmarks/status", signedIn, api.cookbookBookmarkStatus},
@@ -237,28 +227,11 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"GET /api/admin/invitations", signedIn, api.invitations},
 		{"POST /api/admin/invitations", signedIn, api.invitations},
 		{"DELETE /api/admin/invitations", signedIn, api.invitations},
-		{"PATCH /api/admin/library/snapshots/{id}", recentlySignedIn, api.moderateRemoteSnapshot},
 		{"GET /api/instance/authority", signedIn, api.instanceAuthority},
 		{"GET /api/instance/owner-transfers", signedIn, ownerTransferReadHandler{db: db}.ServeHTTP},
 		{"POST /api/instance/owner-transfers", recentlySignedIn, api.createOwnerTransfer},
 		{"POST /api/instance/owner-transfers/{id}/accept", recentlySignedIn, api.acceptOwnerTransfer},
 		{"DELETE /api/instance/owner-transfers/{id}", recentlySignedIn, api.cancelOwnerTransfer},
-
-		// Federation
-		{"POST /api/federation/inbox", signedByPeer, peers.ServeHTTP},
-		{"GET /api/admin/federation/peers", signedIn, api.federationPeers},
-		{"POST /api/admin/federation/peers", recentlySignedIn, api.federationPeers},
-		{"PATCH /api/admin/federation/peers", recentlySignedIn, api.federationPeers},
-		{"DELETE /api/admin/federation/peers", recentlySignedIn, api.federationPeers},
-		{"POST /api/admin/federation/keys", recentlySignedIn, api.federationPeerKeys},
-		{"DELETE /api/admin/federation/keys", recentlySignedIn, api.federationPeerKeys},
-		{"GET /api/admin/federation/resources", signedIn, api.federationResources},
-		{"PATCH /api/admin/federation/resources", recentlySignedIn, api.federationResources},
-		{"GET /api/admin/federation/identity", signedIn, api.federationIdentity},
-		{"POST /api/admin/federation/identity/rotation", recentlySignedIn, api.federationIdentityRotation},
-		{"GET /api/admin/federation/outbox", signedIn, api.federationOutbox},
-		{"POST /api/admin/federation/outbox", recentlySignedIn, api.federationOutbox},
-		{"DELETE /api/admin/federation/outbox", recentlySignedIn, api.federationOutbox},
 	}
 }
 

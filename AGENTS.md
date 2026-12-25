@@ -33,8 +33,8 @@ npm run e2e                    # browser tests; needs Go and Playwright's Chromi
 1. **The Go API is the only access control.** Hiding something in the UI is never enough.
 2. **Reuse the read rule.** To check whether someone can read a recipe, use `readRecipeDetail`, `canReadRecipeWithQueryer`, or `recipeActorReadPredicate` in SQL. `canReadResource` alone is not enough for recipes: it doesn't check publication state.
 3. **Visibility and publication are separate.** Anonymous reads need a public instance, `public` visibility, `published` state, and a recipe that isn't trashed. Administrators don't bypass content privacy.
-4. **Never edit an applied migration.** The SQL constants are checksummed, including `schema` in `database.go`, so any edit stops existing databases from opening. Add a new numbered entry in `migrations.go`.
-5. **Recipe writes are one transaction.** Edits go through `commitRecipeMutation`: version check, recipe, revision, cookbook links, federation queue. Don't change recipe content without adding a revision, and don't drop the version check.
+4. **The tables are defined once, in `schema.sql`.** Change them there. Nothing has been released, so there are no upgrade steps, and a database made with other tables is refused: delete your local one after a change.
+5. **Recipe writes are one transaction.** Edits go through `commitRecipeMutation`: version check, recipe, revision, cookbook links. Don't change recipe content without adding a revision, and don't drop the version check.
 6. **Inside a transaction, query through `tx`, not `db`.** The pool has one connection, so using `db` while a transaction or open `rows` holds it will deadlock.
 7. **Private responses are `no-store`.** Reading something you can't access returns `404 not_found`, not 403, so its existence doesn't leak.
 8. **Old export files must still import.** A new exported field needs a new archive version.
@@ -44,7 +44,7 @@ npm run e2e                    # browser tests; needs Go and Playwright's Chromi
 
 **Add an API route.** Add one line to `apiRoutes` in `routes.go`: method and address, who may use it, and the handler. That access level only covers sign-in; the handler still checks what this person may see or change.
 
-**Add a recipe field.** Recipe columns are listed by hand in many queries. Check all of these: a new migration; `recipe`, `recipeInput` and `recipeRevision` in `api.go`; `recipe_mutation.go`; `content_queries.go`; `creator_profile_queries.go`; `public_recipe_detail.go`; `public_cookbooks.go`; `fork.go`; `media.go` (it writes revisions); `portability.go`; then `apiModels.ts`, `RecipeForm.tsx` and `RecipeDialog.tsx`. Decide explicitly whether federation sends it.
+**Add a recipe field.** Recipe columns are listed by hand in many queries. Check all of these: `schema.sql`; `recipe`, `recipeInput` and `recipeRevision` in `api.go`; `recipe_mutation.go`; `content_queries.go`; `creator_profile_queries.go`; `public_recipe_detail.go`; `public_cookbooks.go`; `fork.go`; `media.go` (it writes revisions); `portability.go`; then `apiModels.ts`, `RecipeForm.tsx` and `RecipeDialog.tsx`. Decide explicitly whether `following.go` shows it to other sites.
 
 **Read something from the server in the site.** Describe the reply as a schema in `src/apiModels.ts` and read it with `readReply` from `src/shared/reply.ts`. The type comes from the schema, so don't write either by hand. When the page shows an error although the request worked, the browser console names the field that didn't fit. In tests, start from the samples in `src/test/samples.ts`.
 
@@ -56,7 +56,7 @@ npm run e2e                    # browser tests; needs Go and Playwright's Chromi
 
 - Do the change asked for. Don't add a feature flag, capability check, compatibility path, or new state unless asked.
 - Look for an existing helper, then the standard library or an existing dependency, before writing your own. Ask before adding a dependency.
-- Federation, snapshots of remote recipes, and Person actors are being retired in steps; following a cookbook replaces them. Don't extend them, and remove them only when the task names that step. Following reuses `buildFederationDeliveryClient` and `canonicalFederationOrigin`, so keep those.
+- Following is the only way recipes move between sites. It reads other sites through `buildOutboundClient`, which refuses private network addresses; use that for any new outside request.
 - `unlisted` behaves like `private` for non-members. Don't turn it into link sharing unless asked.
 - Never weaken or delete a test to get a pass. Say what failed.
 - Update `docs/how-it-works.md` when behavior it describes changes. Don't add new planning or status documents.

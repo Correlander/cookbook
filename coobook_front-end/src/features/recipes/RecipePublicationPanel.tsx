@@ -1,26 +1,16 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
-import type {
-  FederationMode,
-  PublicationState,
-  RecipePublicationView,
-} from "../../apiModels";
+import type { PublicationState, RecipePublicationView } from "../../apiModels";
 import {
   fetchRecipePublication,
   isPublisherProfileRequiredError,
   RecipePublicationApiError,
   updateRecipePublication,
 } from "./recipePublicationApi";
-import {
-  queueRecipeRetention,
-  RecipeRetentionApiError,
-} from "./recipeRetentionApi";
 import PublisherProfileSetupGuidance from "../creator/PublisherProfileSetupGuidance.tsx";
 
 interface RecipePublicationPanelProps {
   recipeId: string;
-  recipeVersion: number;
   isOwner: boolean;
-  isRemote: boolean;
   open: boolean;
   onClose: () => void;
 }
@@ -58,9 +48,6 @@ function saveErrorMessage(error: unknown): string {
   if (error.status === 409 && error.code === "publication_unavailable") {
     return "Publishing requires a public recipe on an instance that allows public browsing.";
   }
-  if (error.status === 409 && error.code === "federation_unavailable") {
-    return "Follower distribution is unavailable. The recipe must be public and published, and federation must be enabled for this instance.";
-  }
   if (error.status === 403 && error.code === "instance_private") {
     return "This instance does not currently allow public recipes.";
   }
@@ -70,109 +57,59 @@ function saveErrorMessage(error: unknown): string {
   return "Could not save these settings. Your changes were not committed.";
 }
 
-function retentionErrorMessage(error: unknown): string {
-  if (!(error instanceof RecipeRetentionApiError))
-    return "The request could not be confirmed. It may have been queued; refresh the recipe before retrying.";
-  if (error.code === "federation_assertion_conflict")
-    return "The recipe or federation eligibility changed. Close and reopen publication settings, then review eligibility before trying again. An enabled Exchange v2 peer is required.";
-  if (error.code === "reauthentication_required")
-    return "Sign in again; this action requires a recently issued session.";
-  if (error.status === 401)
-    return "Your session may have expired. Sign in again before trying this action.";
-  if (error.code === "federation_queue_unavailable")
-    return "The federation queue is unavailable. The permission was not queued; try again later.";
-  if (error.code === "invalid_recipe_version")
-    return "The recipe version is invalid. Close and reopen this recipe before trying again.";
-  if (error.code === "storage_error")
-    return "The server could not queue this permission because of a storage error.";
-  if (error.status === 404 || error.status === 405)
-    return "This server does not support personal retention requests yet.";
-  if (error.code === "invalid_response")
-    return "The server response could not be verified. The permission may have been queued; refresh the recipe before retrying.";
-  return "The request could not be confirmed. It may have been queued; refresh the recipe before retrying.";
-}
-
 export default function RecipePublicationPanel({
   recipeId,
-  recipeVersion,
   isOwner,
-  isRemote,
   open,
   onClose,
 }: RecipePublicationPanelProps) {
   const id = useId();
   const scopeKey =
-    open && isOwner && !isRemote ? JSON.stringify([recipeId, isOwner, isRemote]) : null;
+    open && isOwner ? recipeId : null;
   const headingRef = useRef<HTMLHeadingElement>(null);
   const staleMessageRef = useRef<HTMLDivElement>(null);
   const activeController = useRef<AbortController | null>(null);
-  const activeRetentionController = useRef<AbortController | null>(null);
   const activeScopeKey = useRef<string | null>(scopeKey);
   const [view, setView] = useState<RecipePublicationView | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
   const [publicationState, setPublicationState] =
     useState<PublicationState>("unpublished");
-  const [federationMode, setFederationMode] = useState<FederationMode>("off");
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [publisherProfileRequired, setPublisherProfileRequired] = useState(false);
   const [withdrawConfirmed, setWithdrawConfirmed] = useState(false);
-  const [federationConfirmed, setFederationConfirmed] = useState(false);
   const [freshReviewRequired, setFreshReviewRequired] = useState(false);
   const [freshReviewConfirmed, setFreshReviewConfirmed] = useState(false);
-  const [retentionConfirmedVersion, setRetentionConfirmedVersion] = useState<number | null>(null);
-  const [retentionSaving, setRetentionSaving] = useState(false);
-  const [retentionStatus, setRetentionStatus] = useState("");
-  const [retentionError, setRetentionError] = useState("");
 
   useLayoutEffect(() => {
     activeController.current?.abort();
     activeController.current = null;
-    activeRetentionController.current?.abort();
-    activeRetentionController.current = null;
     activeScopeKey.current = scopeKey;
     setView(null);
     setEtag(null);
     setPublicationState("unpublished");
-    setFederationMode("off");
     setLoading(false);
     setSaving(false);
     setStatus("");
     setErrorMessage("");
     setPublisherProfileRequired(false);
     setWithdrawConfirmed(false);
-    setFederationConfirmed(false);
     setFreshReviewRequired(false);
     setFreshReviewConfirmed(false);
-    setRetentionConfirmedVersion(null);
-    setRetentionSaving(false);
-    setRetentionStatus("");
-    setRetentionError("");
 
     return () => {
       if (activeScopeKey.current === scopeKey) {
         activeScopeKey.current = null;
         activeController.current?.abort();
         activeController.current = null;
-        activeRetentionController.current?.abort();
-        activeRetentionController.current = null;
       }
     };
   }, [scopeKey]);
 
   useEffect(() => {
-    activeRetentionController.current?.abort();
-    activeRetentionController.current = null;
-    setRetentionConfirmedVersion(null);
-    setRetentionSaving(false);
-    setRetentionStatus("");
-    setRetentionError("");
-  }, [recipeVersion]);
-
-  useEffect(() => {
-    if (!open || !isOwner || isRemote) return;
+    if (!open || !isOwner) return;
 
     const requestScopeKey = scopeKey;
     const controller = new AbortController();
@@ -192,12 +129,9 @@ export default function RecipePublicationPanel({
         setView(snapshot.view);
         setEtag(snapshot.etag);
         setPublicationState(snapshot.view.publication_state);
-        setFederationMode(snapshot.view.federation_mode);
         setWithdrawConfirmed(false);
-        setFederationConfirmed(false);
         setFreshReviewRequired(false);
         setFreshReviewConfirmed(false);
-        setRetentionConfirmedVersion(null);
         setStatus("Publication settings loaded.");
       })
       .catch((error: unknown) => {
@@ -225,7 +159,7 @@ export default function RecipePublicationPanel({
       activeController.current?.abort();
       activeController.current = null;
     };
-  }, [isOwner, isRemote, open, recipeId, scopeKey]);
+  }, [isOwner, open, recipeId, scopeKey]);
 
   useEffect(() => {
     if (freshReviewRequired) staleMessageRef.current?.focus();
@@ -233,56 +167,27 @@ export default function RecipePublicationPanel({
 
   const changed = Boolean(
     view &&
-      (publicationState !== view.publication_state ||
-        federationMode !== view.federation_mode),
+      publicationState !== view.publication_state,
   );
   const withdrawing =
     view?.publication_state === "published" &&
     publicationState === "withdrawn";
-  const enablingFederation =
-    view?.federation_mode !== "followers" && federationMode === "followers";
-  const needsFederationAck = enablingFederation;
   const canPublish =
     view?.visibility === "public" && view.public_instance;
-  const federationGateOpen = Boolean(
-    view &&
-      publicationState === "published" &&
-      view.visibility === "public" &&
-      view.public_instance &&
-      view.federation_enabled &&
-      view.federation_origin,
-  );
-  const recipeVersionValid = Number.isSafeInteger(recipeVersion) && recipeVersion > 0;
-  const retentionEligibilityOpen = Boolean(
-    recipeVersionValid &&
-      view?.visibility === "public" &&
-      view.public_instance &&
-      view.publication_state === "published" &&
-      publicationState === "published" &&
-      view.federation_enabled &&
-      view.federation_origin &&
-      view.federation_mode === "followers" &&
-      federationMode === "followers",
-  );
   const saveBlocked =
     !scopeKey ||
     activeScopeKey.current !== scopeKey ||
     !changed ||
     saving ||
-    retentionSaving ||
     loading ||
     !etag ||
     (publicationState === "published" && view?.publication_state !== "published" && !canPublish) ||
-    (federationMode === "followers" && !federationGateOpen) ||
     (withdrawing && !withdrawConfirmed) ||
-    (needsFederationAck && !federationConfirmed) ||
     (freshReviewRequired && !freshReviewConfirmed);
 
   function clearConfirmations() {
     setWithdrawConfirmed(false);
-    setFederationConfirmed(false);
     setFreshReviewConfirmed(false);
-    setRetentionConfirmedVersion(null);
   }
 
   function requestIsCurrent(signal: AbortSignal, requestScopeKey: string | null) {
@@ -290,18 +195,6 @@ export default function RecipePublicationPanel({
       !signal.aborted &&
       requestScopeKey !== null &&
       activeScopeKey.current === requestScopeKey
-    );
-  }
-
-  function retentionRequestIsCurrent(
-    signal: AbortSignal,
-    requestScopeKey: string | null,
-    expectedVersion: number,
-  ) {
-    return (
-      requestIsCurrent(signal, requestScopeKey) &&
-      recipeVersion === expectedVersion &&
-      activeRetentionController.current?.signal === signal
     );
   }
 
@@ -351,12 +244,9 @@ export default function RecipePublicationPanel({
       setView(snapshot.view);
       setEtag(snapshot.etag);
       setPublicationState(snapshot.view.publication_state);
-      setFederationMode(snapshot.view.federation_mode);
       setFreshReviewRequired(false);
       setFreshReviewConfirmed(false);
       setWithdrawConfirmed(false);
-      setFederationConfirmed(false);
-      setRetentionConfirmedVersion(null);
       setStatus("Publication settings loaded.");
     } catch (error) {
       if (
@@ -394,12 +284,7 @@ export default function RecipePublicationPanel({
     try {
       const snapshot = await updateRecipePublication(
         recipeId,
-        {
-          publication_state: publicationState,
-          federation_mode:
-            publicationState === "withdrawn" ? "off" : federationMode,
-          index_eligible: false,
-        },
+        { publication_state: publicationState },
         etag,
         controller.signal,
       );
@@ -407,12 +292,9 @@ export default function RecipePublicationPanel({
       setView(snapshot.view);
       setEtag(snapshot.etag);
       setPublicationState(snapshot.view.publication_state);
-      setFederationMode(snapshot.view.federation_mode);
       setFreshReviewRequired(false);
       setFreshReviewConfirmed(false);
       setWithdrawConfirmed(false);
-      setFederationConfirmed(false);
-      setRetentionConfirmedVersion(null);
       setStatus("Publication settings saved.");
       headingRef.current?.focus();
     } catch (error) {
@@ -436,68 +318,18 @@ export default function RecipePublicationPanel({
     }
   }
 
-  async function queueRetentionPermission() {
-    const requestScopeKey = scopeKey;
-    const expectedVersion = recipeVersion;
-    if (
-      requestScopeKey === null ||
-      activeScopeKey.current !== requestScopeKey ||
-      !retentionEligibilityOpen ||
-      retentionConfirmedVersion !== expectedVersion ||
-      retentionSaving
-    )
-      return;
-
-    const consent = `Allow enabled connected peers using Exchange v2 to keep a private personal copy of version ${expectedVersion}, including after ordinary withdrawal. This also permits export and import for your own personal-account migration. It does not authorize public redistribution or adaptation, retain media, or verify authorship.`;
-    if (!window.confirm(`${consent} Queue this permission for eligible peers now?`)) return;
-
-    const controller = new AbortController();
-    activeRetentionController.current?.abort();
-    activeRetentionController.current = controller;
-    setRetentionSaving(true);
-    setRetentionStatus("");
-    setRetentionError("");
-    try {
-      await queueRecipeRetention(recipeId, expectedVersion, controller.signal);
-      if (!retentionRequestIsCurrent(controller.signal, requestScopeKey, expectedVersion))
-        return;
-      setRetentionConfirmedVersion(null);
-      setRetentionStatus(
-        `Permission for version ${expectedVersion} was queued for eligible peers. This confirms queueing only; it does not confirm receipt or personal capture.`,
-      );
-    } catch (error: unknown) {
-      if (
-        !retentionRequestIsCurrent(controller.signal, requestScopeKey, expectedVersion) ||
-        (error instanceof DOMException && error.name === "AbortError")
-      )
-        return;
-      setRetentionConfirmedVersion(null);
-      setRetentionError(retentionErrorMessage(error));
-    } finally {
-      if (retentionRequestIsCurrent(controller.signal, requestScopeKey, expectedVersion)) {
-        activeRetentionController.current = null;
-        setRetentionSaving(false);
-      }
-    }
-  }
-
   function handleClose() {
     activeController.current?.abort();
     activeController.current = null;
-    activeRetentionController.current?.abort();
-    activeRetentionController.current = null;
     activeScopeKey.current = null;
     onClose();
   }
 
-  if (!open || !isOwner || isRemote) return null;
+  if (!open || !isOwner) return null;
 
   const publicationId = `${id}-publication-state`;
-  const federationId = `${id}-federation`;
   const withdrawAckId = `${id}-withdraw-ack`;
-  const federationAckId = `${id}-federation-ack`;
   const freshAckId = `${id}-fresh-ack`;
-  const retentionAckId = `${id}-retention-ack`;
 
   return (
     <section aria-labelledby={`${id}-heading`} className="recipe-publication-panel">
@@ -590,7 +422,7 @@ export default function RecipePublicationPanel({
             </div>
           </dl>
 
-          <fieldset disabled={saving || loading || retentionSaving}>
+          <fieldset disabled={saving || loading}>
             <legend>Local publication</legend>
             <label htmlFor={publicationId}>Public browsing status</label>
             <select
@@ -599,7 +431,6 @@ export default function RecipePublicationPanel({
               onChange={(event) => {
                 const nextState = event.target.value as PublicationState;
                 setPublicationState(nextState);
-                if (nextState === "withdrawn") setFederationMode("off");
                 clearConfirmations();
               }}
             >
@@ -631,114 +462,11 @@ export default function RecipePublicationPanel({
                   checked={withdrawConfirmed}
                   onChange={(event) => setWithdrawConfirmed(event.target.checked)}
                 />{" "}
-                I understand withdrawal stops new distribution but cannot remove
-                copies already held elsewhere.
+                I understand withdrawing hides this recipe from public pages and from
+                sites that follow it, but cannot remove copies people already saved.
               </label>
             )}
           </fieldset>
-
-          <fieldset disabled={saving || loading || retentionSaving}>
-            <legend>External distribution</legend>
-            <label htmlFor={federationId}>
-              <input
-                id={federationId}
-                type="checkbox"
-                checked={federationMode === "followers" && publicationState !== "withdrawn"}
-                disabled={
-                  federationMode !== "followers" && !federationGateOpen
-                }
-                onChange={(event) => {
-                  setFederationMode(event.target.checked ? "followers" : "off");
-                  setFederationConfirmed(false);
-                  setFreshReviewConfirmed(false);
-                  setRetentionConfirmedVersion(null);
-                }}
-              />{" "}
-              Allow distribution to followers
-            </label>
-            {!federationGateOpen && federationMode !== "followers" && (
-              <p className="dialog-note">
-                Follower distribution requires a public, published recipe and
-                federation enabled with a canonical origin on this instance.
-              </p>
-            )}
-            {needsFederationAck && (
-              <label htmlFor={federationAckId}>
-                <input
-                  id={federationAckId}
-                  type="checkbox"
-                  checked={federationConfirmed}
-                  onChange={(event) => setFederationConfirmed(event.target.checked)}
-                />{" "}
-                I allow follower distribution and understand remote copies may
-                remain after consent is turned off.
-              </label>
-            )}
-            <p className="dialog-note">Index submission is not available.</p>
-          </fieldset>
-
-          <section aria-labelledby={`${id}-retention-heading`} className="admin-settings-note">
-            <h3 id={`${id}-retention-heading`}>Private personal retention</h3>
-            <p>
-              This separate permission applies only to the recipe version currently
-              open: version {recipeVersion}.
-            </p>
-            <p id={`${id}-retention-eligibility`} className="dialog-note">
-              Queueing requires a public, published recipe, follower distribution,
-              and instance federation configured. At least one enabled Exchange v2
-              peer is also required; the server checks current peer eligibility when
-              you submit.
-            </p>
-            <label htmlFor={retentionAckId}>
-              <input
-                id={retentionAckId}
-                type="checkbox"
-                aria-describedby={`${id}-retention-eligibility`}
-                disabled={!retentionEligibilityOpen || saving || loading || retentionSaving}
-                checked={retentionConfirmedVersion === recipeVersion}
-                onChange={(event) => {
-                  setRetentionConfirmedVersion(
-                    event.target.checked ? recipeVersion : null,
-                  );
-                  setRetentionStatus("");
-                  setRetentionError("");
-                }}
-              />{" "}
-              I permit eligible connected peers using Exchange v2 to keep a private
-              personal copy of version {recipeVersion}, including after ordinary
-              withdrawal. This also permits export and import for my own
-              personal-account migration. It does not authorize public redistribution
-              or adaptation, retain media, or verify authorship.
-            </label>
-            <p className="dialog-note">
-              This is your permission statement for this version. It does not verify
-              authorship or legal rights, and does not report what any peer received
-              or retained.
-            </p>
-            {retentionError && (
-              <p className="form-message" role="alert">{retentionError}</p>
-            )}
-            {retentionStatus && (
-              <p className="form-message" role="status">{retentionStatus}</p>
-            )}
-            <button
-              className="button button--green"
-              type="button"
-              aria-describedby={`${id}-retention-eligibility`}
-              disabled={
-                !retentionEligibilityOpen ||
-                retentionConfirmedVersion !== recipeVersion ||
-                retentionSaving ||
-                saving ||
-                loading
-              }
-              onClick={() => void queueRetentionPermission()}
-            >
-              {retentionSaving
-                ? "Queueing permission…"
-                : `Queue permission for version ${recipeVersion}`}
-            </button>
-          </section>
 
           <div className="section-heading">
             <button

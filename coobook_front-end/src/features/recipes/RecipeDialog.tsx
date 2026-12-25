@@ -20,11 +20,9 @@ import useModalFocus from "../../useModalFocus.ts";
 import BookmarkAction from "../library/BookmarkAction.tsx";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
 import Icon from "./RecipeIcon.tsx";
-import type { RemoteRecipe } from "./recipeUiTypes.ts";
 import { readErrorCode, readReply } from "../../shared/reply.ts";
 
-export type FrozenRemoteRecipe = Omit<RemoteRecipe, "sequence"> & { sequence?: number };
-type RecipeDetailPresentation = Recipe | PublicRecipeDetail | RemoteRecipe | FrozenRemoteRecipe;
+type RecipeDetailPresentation = Recipe | PublicRecipeDetail;
 
 const CookingMode = lazy(() => import("../../CookingMode.tsx"));
 const RecipePublicationPanel = lazy(
@@ -261,17 +259,12 @@ function RecipeDialog({
     })) || [];
   if (!recipe) return null;
   const currentRecipe = recipe;
-  const isRemote = !("version" in currentRecipe);
-  const isPrivateSnapshot = isRemote && savedBookmark?.save_state === "snapshot";
-  const sourceSequence = "sequence" in currentRecipe ? currentRecipe.sequence : undefined;
   const localRecipe = isLocalRecipe(currentRecipe);
   // A copy saved from a followed cookbook keeps the original's address.
   const sourceAddress = localRecipe && currentRecipe.source_recipe_id?.startsWith("https://")
     ? currentRecipe.source_recipe_id
     : null;
-  const bookmarkTarget = isRemote
-    ? { remote_object_uri: currentRecipe.id }
-    : { local_recipe_id: currentRecipe.id };
+  const bookmarkTarget = { local_recipe_id: currentRecipe.id };
   async function moveToTrash(): Promise<void> {
     if (!isLocalRecipe(currentRecipe)) return;
     if (!window.confirm(`Move “${currentRecipe.title}” to your trash?`)) return;
@@ -316,18 +309,6 @@ function RecipeDialog({
           </span>
           <h2 id="dialog-title">{recipe.title}</h2>
           <p>{recipe.description}</p>
-          {isPrivateSnapshot && savedBookmark?.provenance_state === "user_imported_unverified" && (
-            <p className="dialog-note">Imported private copy · source not verified. This does not establish authorship.</p>
-          )}
-          {isPrivateSnapshot && savedBookmark?.provenance_state === "publisher_verified" && (
-            <p className="dialog-note">Frozen private copy{sourceSequence === undefined ? "" : ` · source sequence ${sourceSequence}`} · publisher retention claim recorded; this does not establish authorship. Source changes do not update this copy.</p>
-          )}
-          {isPrivateSnapshot && !savedBookmark?.provenance_state && (
-            <p className="dialog-note">Frozen private copy · source verification details are unavailable. Source changes do not update this copy.</p>
-          )}
-          {isPrivateSnapshot && savedBookmark?.source_state && (
-            <p className="dialog-note">Source status: {formatRemoteSourceState(savedBookmark.source_state)}.</p>
-          )}
           {currentUserID && isLocalRecipe(currentRecipe) && (
             <CreatorCredits
               attributions={currentRecipe.creator_attributions}
@@ -345,9 +326,9 @@ function RecipeDialog({
             <p className="dialog-note">From {followedFrom.source}</p>
           ) : publicRead ? (
             <p className="dialog-note">Public on this instance</p>
-          ) : !isRemote ? (
+          ) : (
             <p className="dialog-note">Available to you</p>
-          ) : null}
+          )}
           {"source_recipe_id" in recipe && recipe.source_recipe_id && (
             <p className="dialog-note">
               A copy of a recipe by {recipe.creator_name || "another cook"}.
@@ -500,7 +481,7 @@ function RecipeDialog({
                 onBookmarkChange?.(nextBookmark, created, removed);
               }}
             />}
-            {!isRemote && presentation === "dialog" && (
+            {presentation === "dialog" && (
               <a
                 className="text-link"
                 href={`/recipe?id=${encodeURIComponent(recipe.id)}`}
@@ -617,9 +598,7 @@ function RecipeDialog({
               <FeatureIsland name="Recipe publication" loading="publication settings">
                 <RecipePublicationPanel
                   recipeId={recipe.id}
-                  recipeVersion={currentRecipe.version}
                   isOwner
-                  isRemote={false}
                   open
                   onClose={() => setPublicationOpen(false)}
                 />
@@ -632,13 +611,6 @@ function RecipeDialog({
           )}
           {historyOpen && localRecipe && (
             <RecipeHistory recipe={currentRecipe} onRestored={onRestored} />
-          )}
-          {isRemote && "source_origin" in recipe && (
-            <p className="dialog-note">
-              {isPrivateSnapshot
-                ? `From ${recipe.source_origin}. This personal copy is read-only.`
-                : `Reference from ${recipe.source_origin}. Its origin or cached version may become unavailable.`}
-            </p>
           )}
         </div>
         {cookingOpen && (
@@ -666,17 +638,6 @@ function RecipeDialog({
       {content}
     </div>
   );
-}
-
-function formatRemoteSourceState(value: string): string {
-  switch (value) {
-    case "published": return "available at last check";
-    case "withdrawn": return "withdrawn by the source";
-    case "disconnected": return "source disconnected";
-    case "unreachable": return "source unreachable";
-    case "unknown_legacy": return "unavailable or unknown";
-    default: return "status unavailable";
-  }
 }
 
 export default RecipeDialog;

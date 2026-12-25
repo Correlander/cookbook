@@ -12,11 +12,9 @@ import RecipeForm from "./features/recipes/RecipeForm.tsx";
 import Icon from "./features/recipes/RecipeIcon.tsx";
 import RecipeCardContents from "./features/recipes/RecipeCardContents.tsx";
 import { recipeRelationshipLabel } from "./features/recipes/recipeRelationship.ts";
-import type { RemoteRecipe } from "./features/recipes/recipeUiTypes.ts";
 import {
   errorMessage,
   recipeSchema,
-  remoteRecipeListItemSchema,
   trashedRecipeSchema,
 } from "./apiModels.ts";
 import type { PublicRecipeDetail, Recipe, RecipeStep, TrashedRecipe } from "./apiModels.ts";
@@ -81,9 +79,6 @@ function HomeApp({ pathname }: { pathname: string }) {
     [selected, setSelected] = useState<Recipe | PublicRecipeDetail | null>(
       null,
     ),
-    [selectedRemote, setSelectedRemote] = useState<RemoteRecipe | null>(null),
-    [remoteRecipes, setRemoteRecipes] = useState<RemoteRecipe[]>([]),
-    [remoteVisible, setRemoteVisible] = useState(false),
     [authOpen, setAuthOpen] = useState(false),
     [editRecipe, setEditRecipe] = useState<Recipe | null>(null),
     [editActorID, setEditActorID] = useState<string | null>(null),
@@ -124,37 +119,6 @@ function HomeApp({ pathname }: { pathname: string }) {
         ),
       );
   }, [pathname]);
-  useEffect(() => {
-    if (!canLoadPublicHome) {
-      setRemoteVisible(false);
-      setRemoteRecipes([]);
-      return undefined;
-    }
-    let active = true;
-    fetch("/api/public/remote-recipes?limit=24&offset=0")
-      .then(async (response) => {
-        if (!response.ok) return null;
-        const items = await readReply(response, z.array(remoteRecipeListItemSchema), "Could not load recipes from other sites.");
-        if (active) {
-          setRemoteVisible(true);
-          setRemoteRecipes(
-            items.map((item) => ({
-              ...item.recipe,
-              id: item.object_id,
-              creator_name: item.creator_name,
-              source_origin: item.source_origin,
-              sequence: item.sequence,
-            })),
-          );
-        }
-      })
-      .catch(() => {
-        if (active) setRemoteRecipes([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [canLoadPublicHome]);
   return (
     <div className="app-content">
       <AppNavigation
@@ -256,33 +220,6 @@ function HomeApp({ pathname }: { pathname: string }) {
             <PublicCourses />
           </FeatureIsland>
         )}
-        {remoteVisible && (
-          <section
-            className="recipe-section"
-            aria-labelledby="remote-recipes-title"
-          >
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow">Trusted kitchens</span>
-                <h2 id="remote-recipes-title">Recipes from other Cookbooks</h2>
-              </div>
-            </div>
-            {remoteRecipes.length ? (
-              <div className="recipe-grid">
-                {remoteRecipes.map((recipe) => (
-                  <RecipeCard
-                    key={recipe.id}
-                    recipe={recipe}
-                    onOpen={setSelectedRemote}
-                    relationshipLabel={`From ${recipe.source_origin}`}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="empty-state">No recipes from trusted peers yet.</p>
-            )}
-          </section>
-        )}
         {(signedIn || canLoadPublicHome) && <RecipeCollection
           signedIn={signedIn}
           query={query}
@@ -330,23 +267,21 @@ function HomeApp({ pathname }: { pathname: string }) {
         </>}
       </main>
       <RecipeDialog
-        recipe={selectedRemote || selected}
+        recipe={selected}
         currentUserID={currentUser?.id ?? null}
         onTransfer={(id) => {
           feed.removeRecipe(id);
           setSelected(null);
         }}
-        canFork={Boolean(signedIn && !selectedRemote)}
+        canFork={signedIn}
         canEdit={Boolean(
           signedIn &&
-          !selectedRemote &&
           selected &&
           "can_edit" in selected &&
           selected.can_edit,
         )}
         canDelete={Boolean(
           signedIn &&
-          !selectedRemote &&
           selected &&
           "can_delete" in selected &&
           selected.can_delete,
@@ -364,10 +299,7 @@ function HomeApp({ pathname }: { pathname: string }) {
           feed.replaceRecipe(recipe);
           setSelected(recipe);
         }}
-        onClose={() => {
-          setSelected(null);
-          setSelectedRemote(null);
-        }}
+        onClose={() => setSelected(null)}
         onEdit={(recipe) => {
           setSelected(null);
           setEditRecipe(recipe);

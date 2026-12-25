@@ -10,7 +10,6 @@ import (
 var (
 	errRecipeMutationConflict     = errors.New("recipe mutation version conflict")
 	errRecipeMutationCookbookRefs = errors.New("recipe cookbook reference denied")
-	errRecipeMutationFederation   = errors.New("recipe federation queue unavailable")
 	errRecipeMutationNotFound     = errors.New("recipe mutation target not found")
 	errRecipeMutationDenied       = errors.New("recipe mutation authorization denied")
 	errRecipeMutationVisibility   = errors.New("recipe visibility is owner-only")
@@ -53,8 +52,8 @@ type recipeMutation struct {
 // commitRecipeMutation assumes its caller has already authenticated ActorID,
 // authorized edits to RecipeID, validated the snapshot, and enforced any
 // visibility-specific policy. It is not a general-purpose authorization entry
-// point. It commits the recipe update, revision, and required federation event
-// together, returning the committed version on success.
+// point. It commits the recipe update, revision and cookbook links together,
+// returning the committed version on success.
 func commitRecipeMutation(db *sql.DB, mutation recipeMutation) (int, error) {
 	tx, err := db.Begin()
 	if err != nil {
@@ -103,9 +102,6 @@ func commitRecipeMutation(db *sql.DB, mutation recipeMutation) (int, error) {
 	newVersion := mutation.ExpectedVersion + 1
 	if err := insertRecipeRevision(tx, mutation.RecipeID, newVersion, mutation.ActorID, mutation.Snapshot.Title, mutation.Snapshot.Description, mutation.Snapshot.IngredientsJSON, mutation.Snapshot.StepsJSON, mutation.Snapshot.Servings, mutation.Snapshot.PrepTime, mutation.Snapshot.CookTime, mutation.Snapshot.TagsJSON, mutation.Snapshot.Visibility, imagePath); err != nil {
 		return 0, err
-	}
-	if err := enqueueFederationChange(tx, mutation.RecipeID); err != nil {
-		return 0, errRecipeMutationFederation
 	}
 	if visibilityChanged {
 		if err := insertAuditEvent(tx, mutation.ActorID, "recipe.visibility.change", "recipes", mutation.RecipeID, http.StatusOK); err != nil {

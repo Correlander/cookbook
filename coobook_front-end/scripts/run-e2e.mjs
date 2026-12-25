@@ -187,12 +187,7 @@ try {
     apiBinary = join(runDir, 'cookbook-api')
     await run('go', ['build', '-mod=mod', '-o', apiBinary, '.'], {
       cwd: backendSourceDir,
-      env: {
-        ...env,
-        GOCACHE: process.env.GOCACHE ?? join(runDir, 'go-cache'),
-        GOMODCACHE: process.env.GOMODCACHE ?? join(runDir, 'go-mod-cache'),
-        GOPATH: process.env.GOPATH ?? join(runDir, 'go-path'),
-      },
+      env,
     })
   }
   const api = start(apiBinary, [], { cwd: runDir, env })
@@ -214,9 +209,6 @@ try {
       ...env,
       COOKBOOK_E2E_ADMIN_ACTOR_FIXTURE: '1',
       COOKBOOK_E2E_RUN_DIR: runDir,
-      GOCACHE: process.env.GOCACHE ?? join(runDir, 'go-cache'),
-      GOMODCACHE: process.env.GOMODCACHE ?? join(runDir, 'go-mod-cache'),
-      GOPATH: process.env.GOPATH ?? join(runDir, 'go-path'),
     },
   })
   if (privateSnapshotOptIn) {
@@ -227,9 +219,6 @@ try {
         COOKBOOK_E2E_PRIVATE_SNAPSHOT_FIXTURE: '1',
         COOKBOOK_E2E_RUN_DIR: runDir,
         COOKBOOK_E2E_INBOX_URL: `http://127.0.0.1:${apiPort}/api/federation/inbox`,
-        GOCACHE: process.env.GOCACHE ?? join(runDir, 'go-cache'),
-        GOMODCACHE: process.env.GOMODCACHE ?? join(runDir, 'go-mod-cache'),
-        GOPATH: process.env.GOPATH ?? join(runDir, 'go-path'),
       },
     })
   }

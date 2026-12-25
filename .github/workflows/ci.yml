@@ -11,18 +11,20 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A newer push replaces a pull request's check. Every merge to main gets a full one.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:
     name: Backend tests and vet
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: cookbook_back-end
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: cookbook_back-end/go.mod
           cache-dependency-path: cookbook_back-end/go.sum
@@ -32,14 +34,15 @@ jobs:
   pages:
     name: Page tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: coobook_front-end
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22.23.4
+          node-version-file: coobook_front-end/.nvmrc
           cache: npm
           cache-dependency-path: coobook_front-end/package-lock.json
       - run: npm ci
@@ -48,14 +51,15 @@ jobs:
   site:
     name: Site build, lint and tooling tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: coobook_front-end
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22.23.4
+          node-version-file: coobook_front-end/.nvmrc
           cache: npm
           cache-dependency-path: coobook_front-end/package-lock.json
       - run: npm ci
@@ -67,17 +71,18 @@ jobs:
   browser:
     name: Browser tests
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: coobook_front-end
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22.23.4
+          node-version-file: coobook_front-end/.nvmrc
           cache: npm
           cache-dependency-path: coobook_front-end/package-lock.json
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: cookbook_back-end/go.mod
           cache-dependency-path: cookbook_back-end/go.sum
@@ -86,9 +91,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
-      # Without these the browser runner compiles every Go dependency from scratch.
-      - name: Reuse the restored Go cache
-        run: for name in GOCACHE GOMODCACHE GOPATH; do echo "$name=$(go env "$name")"; done >> "$GITHUB_ENV"
       - run: npm run e2e
         env:
           E2E_SKIP_BUILD: "1"
@@ -98,19 +100,20 @@ jobs:
   containers:
     name: Browser tests in the real containers
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: coobook_front-end
     env:
       COMPOSE_PROJECT_NAME: cookbook-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22.23.4
+          node-version-file: coobook_front-end/.nvmrc
           cache: npm
           cache-dependency-path: coobook_front-end/package-lock.json
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version-file: cookbook_back-end/go.mod
           cache-dependency-path: cookbook_back-end/go.sum
@@ -128,11 +131,12 @@ jobs:
   operations:
     name: Backup and restore
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     env:
       COMPOSE_PROJECT_NAME: cookbook-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: cookbook_back-end/go.mod
           cache-dependency-path: cookbook_back-end/go.sum
@@ -144,3 +148,13 @@ jobs:
           COOKBOOK_RUN_BACKUP_ACTOR_RESTORE: "1"
           COOKBOOK_CONTAINER_ENGINE: docker
           COOKBOOK_BACKUP_ACTOR_IMAGE: cookbook-ci-${{ github.run_id }}-${{ github.run_attempt }}-cookbook
+
+  all:
+    name: All checks
+    if: always()
+    needs: [backend, pages, site, browser, containers, operations]
+    runs-on: ubuntu-latest
+    steps:
+      # The one check that main's protection rule needs to name.
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

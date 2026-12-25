@@ -215,6 +215,14 @@ export async function removeCookbookMember(cookbookID: string, userID: string) {
   );
 }
 
+export async function removeCookbookRecipe(cookbookID: string, recipeID: string) {
+  await send(
+    `/api/cookbooks/${encodeURIComponent(cookbookID)}/recipes/${encodeURIComponent(recipeID)}`,
+    "Could not take this recipe out of the cookbook.",
+    { method: "DELETE" },
+  );
+}
+
 export async function revokeCookbookInvitation(cookbookID: string, id: string) {
   await send(
     `/api/cookbooks/${cookbookID}/members/invitations?id=${encodeURIComponent(id)}`,

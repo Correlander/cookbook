@@ -90,7 +90,7 @@ func commitRecipeMutation(db *sql.DB, mutation recipeMutation) (int, error) {
 	}
 	if mutation.ReplaceCookbookRefs {
 		if err := replaceCookbookRefs(tx, mutation.RecipeID, mutation.ActorID, mutation.CookbookIDs); err != nil {
-			return 0, errRecipeMutationCookbookRefs
+			return 0, err
 		}
 	}
 
@@ -152,8 +152,8 @@ func authorizeRecipeMutationTx(tx *sql.Tx, mutation recipeMutation) (visibility,
 
 	var memberRole role
 	if mutation.ActorID != "" && mutation.ActorID != ownerID {
-		err := tx.QueryRow(`SELECT m.role FROM cookbook_memberships m JOIN cookbook_recipes cr ON cr.cookbook_id=m.cookbook_id WHERE cr.recipe_id=? AND m.user_id=? ORDER BY CASE m.role WHEN 'editor' THEN 0 ELSE 1 END LIMIT 1`, mutation.RecipeID, mutation.ActorID).Scan(&memberRole)
-		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		memberRole, err = recipeMemberRoleContext(context.Background(), tx, mutation.RecipeID, mutation.ActorID)
+		if err != nil {
 			return "", err
 		}
 	}

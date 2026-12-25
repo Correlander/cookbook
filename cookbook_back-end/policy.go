@@ -1,6 +1,9 @@
 package main
 
-import "database/sql"
+import (
+	"context"
+	"database/sql"
+)
 
 type visibility string
 
@@ -25,13 +28,12 @@ type access struct {
 	memberRole     role
 }
 
-// recipeMemberRole prefers editor when a recipe appears in multiple cookbooks.
+// recipeMemberRole prefers owner or editor when a recipe appears in multiple cookbooks.
 func recipeMemberRole(db *sql.DB, recipeID, userID string) role {
 	if userID == "" {
 		return ""
 	}
-	var memberRole role
-	_ = db.QueryRow(`SELECT m.role FROM cookbook_memberships m JOIN cookbook_recipes cr ON cr.cookbook_id=m.cookbook_id WHERE cr.recipe_id=? AND m.user_id=? ORDER BY CASE m.role WHEN 'editor' THEN 0 ELSE 1 END LIMIT 1`, recipeID, userID).Scan(&memberRole)
+	memberRole, _ := recipeMemberRoleContext(context.Background(), db, recipeID, userID)
 	return memberRole
 }
 
@@ -50,5 +52,5 @@ func canEditResource(userID string, resource access) bool {
 }
 
 func canEditRecipe(userID string, resource access, editPolicy string) bool {
-	return userID != "" && (userID == resource.ownerID || (editPolicy == "cookbook_editors" && resource.memberRole == roleEditor))
+	return userID != "" && (userID == resource.ownerID || (editPolicy == "cookbook_editors" && (resource.memberRole == roleOwner || resource.memberRole == roleEditor)))
 }

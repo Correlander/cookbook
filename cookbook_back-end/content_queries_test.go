@@ -178,8 +178,9 @@ func TestReadRecipeDetailsBatchesCanonicalACLAndVisibleAssociations(t *testing.T
 	db := testDatabase(t)
 	insertRecipeQueryFixture(t, db)
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1;
-		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('visible-book','owner','Visible','public','now','now'),('hidden-book','admin','Hidden','private','now','now');
-		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('visible-book','private-recipe','owner','now'),('hidden-book','private-recipe','admin','now');
+		INSERT INTO users(id,email,display_name,created_at) VALUES('hidden-owner','hidden-owner@example.test','Hidden owner','now');
+		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('visible-book','owner','Visible','public','now','now'),('hidden-book','hidden-owner','Hidden','private','now','now');
+		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('visible-book','private-recipe','owner','now'),('hidden-book','private-recipe','hidden-owner','now');
 		INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('visible-book','viewer','editor','now');`); err != nil {
 		t.Fatal(err)
 	}

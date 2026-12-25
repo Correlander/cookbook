@@ -125,8 +125,10 @@ func (h apiHandler) creatorProfileRecipes(w http.ResponseWriter, r *http.Request
 		SELECT r.id,r.owner_id,r.creator_name,r.source_recipe_id,r.title,r.description,r.ingredients_json,r.steps_json,
 			r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.edit_policy,r.version,
 			r.created_at,r.updated_at,s.public_instance,r.image_path,
-			(SELECT m.role FROM cookbook_memberships m JOIN cookbook_recipes cr ON cr.cookbook_id=m.cookbook_id
-			 WHERE cr.recipe_id=r.id AND m.user_id=? ORDER BY CASE m.role WHEN 'editor' THEN 0 ELSE 1 END LIMIT 1) AS member_role,
+			(SELECT COALESCE(m.role,'owner') FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id
+			 LEFT JOIN cookbook_memberships m ON m.cookbook_id=c.id AND m.user_id=?
+			 WHERE cr.recipe_id=r.id AND (m.role IS NOT NULL OR c.owner_id=?)
+			 ORDER BY CASE m.role WHEN 'viewer' THEN 1 ELSE 0 END LIMIT 1) AS member_role,
 			a.role,a.provenance
 		FROM visible_profile p JOIN content_attributions a ON a.creator_id=p.creator_id AND a.subject_kind='local'
 		JOIN recipes r ON r.id=a.recipe_id JOIN instance_settings s ON s.id=1
@@ -140,7 +142,7 @@ func (h apiHandler) creatorProfileRecipes(w http.ResponseWriter, r *http.Request
 		page.servings,page.prep_time_minutes,page.cook_time_minutes,page.tags_json,page.visibility,page.edit_policy,page.version,
 		page.created_at,page.updated_at,page.public_instance,page.image_path,page.member_role,page.role,page.provenance
 	FROM visible_profile p LEFT JOIN page ON 1=1 ORDER BY page.updated_at DESC,page.id,page.role`
-	rows, err := tx.QueryContext(r.Context(), query, creatorID, uid, uid, uid, uid, limit, offset)
+	rows, err := tx.QueryContext(r.Context(), query, creatorID, uid, uid, uid, uid, uid, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return

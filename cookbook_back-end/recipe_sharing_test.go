@@ -321,7 +321,7 @@ func TestRecipeMutationRechecksCurrentOwnerInsideTransaction(t *testing.T) {
 	if !canEditRecipe("owner", access{ownerID: "owner"}, "owner_only") {
 		t.Fatal("preflight should recognize the original owner")
 	}
-	if _, err := db.Exec(`UPDATE recipes SET owner_id='new-owner' WHERE id='sharing-recipe'`); err != nil {
+	if _, err := db.Exec(`UPDATE recipes SET owner_id='new-owner',edit_policy='owner_only' WHERE id='sharing-recipe'`); err != nil {
 		t.Fatal(err)
 	}
 	_, err := commitRecipeMutation(db, recipeMutation{

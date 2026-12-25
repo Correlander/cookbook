@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { createPortal } from "react-dom";
+import useKeepScreenOn from "../../useKeepScreenOn.ts";
 import useModalFocus from "../../useModalFocus.ts";
 import { stepTiming } from "../../steps.ts";
 import type { MealDish } from "./MealPlan.tsx";
@@ -20,6 +21,7 @@ interface MealCookingProps {
 export default function MealCooking({ title, dishes, serveAt, now, steps, onStep, onClose }: MealCookingProps) {
   const dialogRef = useRef<HTMLElement>(null);
   useModalFocus(dialogRef, onClose);
+  useKeepScreenOn();
   const waiting = dishes.filter((dish) => steps[dish.id] === undefined);
   const due = waiting.filter((dish) => dish.startAt !== null && dish.startAt <= now);
   const next = waiting.find((dish) => dish.startAt !== null && dish.startAt > now);

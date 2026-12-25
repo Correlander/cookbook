@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -353,4 +356,80 @@ func assertRecipeSharingFixtureLinks(t *testing.T, db *sql.DB, want int) {
 	if got != want || source != 1 || hidden != 1 {
 		t.Fatalf("recipe cookbook link count=%d source=%d hidden=%d, want total %d with both original links", got, source, hidden, want)
 	}
+}
+
+func TestRecipeOwnerControlsCookbookEditorAccess(t *testing.T) {
+	db := testDatabase(t)
+	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,is_admin,created_at) VALUES
+		('owner','owner@example.test','Owner',0,'now'),('editor','editor@example.test','Editor',0,'now'),
+		('viewer','viewer@example.test','Viewer',0,'now'),('outsider','outsider@example.test','Outsider',0,'now'),
+		('admin','admin@example.test','Admin',1,'now');
+		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('book','owner','Shared','private','now','now');
+		INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('book','editor','editor','now'),('book','viewer','viewer','now');
+		INSERT INTO recipes(id,owner_id,creator_name,title,visibility,created_at,updated_at) VALUES('recipe','owner','Owner','Soup','private','now','now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('recipe','unpublished','2026-01-01T00:00:00Z');
+		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('book','recipe','owner','now')`); err != nil {
+		t.Fatal(err)
+	}
+	handler := handlerWithAuth(db, testAuth(db))
+	version := 1
+	update := func(actor, policy string, want int) {
+		t.Helper()
+		body := map[string]any{"title": "Soup", "ingredients": []any{}, "steps": []any{}, "visibility": "private", "version": version}
+		if policy != "" {
+			body["edit_policy"] = policy
+		}
+		if actor == "owner" {
+			body["cookbook_ids"] = []string{"book"}
+		}
+		var cookie *http.Cookie
+		if actor != "" {
+			token, _, err := issueSession(db, actor)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cookie = &http.Cookie{Name: sessionCookie, Value: token}
+		}
+		response := callAPI(handler, http.MethodPut, "/api/recipes/recipe", body, cookie)
+		if response.Code != want {
+			t.Fatalf("%q update with policy %q: status=%d want=%d body=%s", actor, policy, response.Code, want, response.Body)
+		}
+		if want == http.StatusOK {
+			version++
+		}
+	}
+	expectPolicy := func(want string) {
+		t.Helper()
+		var got string
+		if err := db.QueryRow(`SELECT edit_policy FROM recipes WHERE id='recipe'`).Scan(&got); err != nil || got != want {
+			t.Fatalf("edit policy=%q want=%q err=%v", got, want, err)
+		}
+	}
+
+	update("editor", "cookbook_editors", http.StatusForbidden)
+	expectPolicy("owner_only")
+	update("owner", "cookbook_editors", http.StatusOK)
+	expectPolicy("cookbook_editors")
+	update("editor", "", http.StatusOK)
+	update("editor", "owner_only", http.StatusOK)
+	expectPolicy("cookbook_editors")
+	update("viewer", "", http.StatusForbidden)
+	update("outsider", "", http.StatusForbidden)
+	update("admin", "", http.StatusForbidden)
+	update("", "", http.StatusUnauthorized)
+	update("owner", "", http.StatusOK)
+	expectPolicy("cookbook_editors")
+	update("owner", "owner_only", http.StatusOK)
+	update("editor", "", http.StatusForbidden)
+
+	// A new owner starts without the previous owner's sharing choice.
+	update("owner", "cookbook_editors", http.StatusOK)
+	transfer := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodPost, "/api/recipes/recipe/transfer", strings.NewReader(`{"email":"outsider@example.test"}`))
+	request = request.WithContext(context.WithValue(request.Context(), userContextKey{}, "owner"))
+	apiHandler{db: db}.ServeHTTP(transfer, request)
+	if transfer.Code != http.StatusOK {
+		t.Fatalf("transfer status=%d body=%s", transfer.Code, transfer.Body)
+	}
+	expectPolicy("owner_only")
 }

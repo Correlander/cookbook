@@ -50,6 +50,6 @@ it("parses an accepted authenticated course detail and keeps creator data separa
   render(<CourseDetailRoot />);
   expect(await screen.findByRole("heading", { name: "Bread" })).toBeTruthy();
   expect(screen.getByText("private course · Owner: Custodian")).toBeTruthy();
-  expect(screen.getByText("Unverified creator name: Claimed teacher")).toBeTruthy();
+  expect(screen.getByText("By Claimed teacher (unverified)")).toBeTruthy();
   expect(screen.getByText("Unverified course creator claim: Imported teacher")).toBeTruthy();
 });

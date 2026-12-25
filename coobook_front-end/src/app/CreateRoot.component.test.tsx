@@ -84,7 +84,7 @@ it("offers private menus only for the literal menu protocol capability and opens
   expect(await screen.findByRole("dialog")).toBeTruthy();
   expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Create a private menu" })).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Dinner" } });
-  fireEvent.change(screen.getByRole("combobox", { name: "Creator credit" }), { target: { value: "local_profile" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "Whose menu is it?" }), { target: { value: "local_profile" } });
   fireEvent.click(screen.getByRole("button", { name: "Create menu" }));
   await waitFor(() => expect(navigate).toHaveBeenCalledWith(`/menu?id=${created.id}`));
   expect(calls).toContain("/api/menus");

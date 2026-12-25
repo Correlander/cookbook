@@ -4,9 +4,9 @@ type AttributionKind = RecipeCreatorAttribution["kind"];
 
 interface CreatorAttributionFieldsProps {
   resourceKind: "course" | "menu";
-  choice: AttributionKind | "";
+  choice: AttributionKind;
   name: string;
-  onChoiceChange: (choice: AttributionKind | "") => void;
+  onChoiceChange: (choice: AttributionKind) => void;
   onNameChange: (name: string) => void;
 }
 
@@ -17,40 +17,37 @@ export default function CreatorAttributionFields({
   onChoiceChange,
   onNameChange,
 }: CreatorAttributionFieldsProps) {
-  const resource = resourceKind;
-  const id = `${resourceKind}-creator-attribution`;
-  const nameID = `${resourceKind}-creator-name-claim`;
+  const id = `${resourceKind}-byline`;
+  const nameID = `${resourceKind}-byline-other-name`;
   return (
     <>
-      <legend>Who created this {resource}? <span aria-hidden="true">*</span></legend>
-      <label htmlFor={id}>Creator credit</label>
+      <label htmlFor={id}>Whose {resourceKind} is it?</label>
       <select
         id={id}
         value={choice}
-        onChange={(event) => onChoiceChange(event.target.value as AttributionKind | "")}
-        required
+        onChange={(event) => onChoiceChange(event.target.value as AttributionKind)}
       >
-        <option value="">Choose a creator credit</option>
-        <option value="local_profile">I created this {resource}</option>
-        <option value="name_claim">Someone else created this {resource}</option>
-        <option value="unknown">I don’t know who created this {resource}</option>
+        <option value="local_profile">Mine</option>
+        <option value="name_claim">Someone else’s</option>
+        <option value="unknown">I don’t know</option>
       </select>
-      {choice === "name_claim" && <>
-        <label htmlFor={nameID}>Creator name (unverified)</label>
-        <input
-          id={nameID}
-          value={name}
-          maxLength={320}
-          required
-          onChange={(event) => onNameChange(event.target.value)}
-        />
-        <p className="dialog-note">{resourceKind === "menu"
-          ? "This is unverified text, not a linked profile. It is visible only to people allowed to read this private menu."
-          : `This is unverified text, not a linked profile. A public ${resource} can expose this name. It follows the ${resource}’s visibility.`}</p>
-      </>}
-      {choice === "local_profile" && <p className="dialog-note">This is a self-asserted credit. A private profile with an empty name is created if needed. This does not publish your profile or {resourceKind === "menu" ? "private menu" : resource}.</p>}
-      {choice === "unknown" && <p className="dialog-note">No creator name or typed creator relation will be recorded.</p>}
-      <p className="dialog-note">Creator credit and profile visibility are separate from {resourceKind === "menu" ? "private menu access" : `${resource} visibility`}.</p>
+      {choice === "name_claim" && (
+        <>
+          <label htmlFor={nameID}>Their name</label>
+          <input
+            id={nameID}
+            value={name}
+            maxLength={80}
+            required
+            onChange={(event) => onNameChange(event.target.value)}
+          />
+          {resourceKind === "course" && (
+            <p className="field-hint">
+              Anyone who can open the course will see this name.
+            </p>
+          )}
+        </>
+      )}
     </>
   );
 }

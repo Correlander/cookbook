@@ -64,7 +64,7 @@ function DiscoverPage() {
         <section className="dashboard-welcome">
           <div><span className="eyebrow">Browse this Cookbook</span><h1>Browse</h1><p>Everything you can open on this Cookbook, whoever added it.</p></div>
         </section>
-        <ViewSwitcher label="Browse type" value={route.type} options={discoverOptions.filter((option) => option.value !== "courses" || coursesEnabled === true)} onChange={(type) => updateRoute({ type, query: type === "recipes" ? route.query : "" })} />
+        <ViewSwitcher label="Browse type" hrefFor={(type) => `/discover?type=${type}`} value={route.type} options={discoverOptions.filter((option) => option.value !== "courses" || coursesEnabled === true)} onChange={(type) => updateRoute({ type, query: type === "recipes" ? route.query : "" })} />
         {state.status === "loading" ? <p className="cookbook-dashboard" role="status">Checking your session…</p> :
           state.status === "error" ? <SessionCheckError message={state.message} onRetry={() => void refreshSession()} /> :
             route.type === "recipes" ? <DiscoverRecipes signedIn={state.status === "authenticated"} currentUserID={currentUser?.id ?? null} query={route.query} /> :

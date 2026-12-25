@@ -212,14 +212,12 @@ test('keyboard focus reaches search, active and selected controls, and passkey e
   })
 
   await page.goto('/discover')
-  // The buttons are in the static page, but clicks only work once its script has loaded.
-  await expect(page.locator('astro-island[ssr]')).toHaveCount(0)
-  const selectedCookbooks = page.getByRole('group', { name: 'Browse type' }).getByRole('button', { name: 'Cookbooks' })
+  const selectedCookbooks = page.getByRole('group', { name: 'Browse type' }).getByRole('link', { name: 'Cookbooks' })
   await selectedCookbooks.click()
-  await expect(selectedCookbooks).toHaveAttribute('aria-pressed', 'true')
+  await expect(selectedCookbooks).toHaveAttribute('aria-current', 'page')
   await page.goto('/discover?type=cookbooks')
-  const selectedControl = page.getByRole('group', { name: 'Browse type' }).getByRole('button', { name: 'Cookbooks' })
-  await expect(selectedControl).toHaveAttribute('aria-pressed', 'true')
+  const selectedControl = page.getByRole('group', { name: 'Browse type' }).getByRole('link', { name: 'Cookbooks' })
+  await expect(selectedControl).toHaveAttribute('aria-current', 'page')
   await tabTo(page, selectedControl)
   await expect(selectedControl).toHaveCSS('outline-width', '3px')
   await expect(selectedControl).toHaveCSS('outline-offset', '3px')

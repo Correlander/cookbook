@@ -260,7 +260,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
       <span className="eyebrow">Private menu</span>
       <h1 id="private-menu-title">{menu.title}</h1>
       {menu.note && <p>{menu.note}</p>}
-      {menu.creator_name && <p>Unverified creator name: {menu.creator_name}</p>}
+      {menu.creator_name && <p>By {menu.creator_name}</p>}
       <div className="course-actions">
         <button className="text-link" type="button" onClick={() => setEditingMetadata(true)} disabled={pending}>Edit menu</button>
         <button className="text-link" type="button" onClick={() => void confirmDelete()} disabled={pending}>Delete menu</button>

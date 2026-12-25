@@ -11,7 +11,8 @@ export default defineConfig({
   vite: {
     plugins: [tailwindcss()],
     server: {
-      proxy: { '/api': 'http://127.0.0.1:8000' },
+      // Keep the browser's Host header: the API rejects writes when it differs from Origin.
+      proxy: { '/api': { target: 'http://127.0.0.1:8000', changeOrigin: false } },
     },
   },
   security: {

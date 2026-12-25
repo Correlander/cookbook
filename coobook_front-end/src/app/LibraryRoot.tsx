@@ -269,7 +269,7 @@ function LibraryPageView() {
       <AppNavigation currentUser={currentUser} pathname="/library" sessionStatus={state.status} onRetrySession={() => void refreshSession()} publicConfigState={publicConfigState} />
       <main id="home" tabIndex={-1}>
         <section className="dashboard-welcome">
-          <div><span className="eyebrow">Your kitchen</span><h1>My Library</h1><p>Your personal collection includes things you own, can access through a cookbook, or bookmark.</p></div>
+          <div><span className="eyebrow">Your kitchen</span><h1>My Library</h1><p>What you’ve added, what’s been shared with you, and what you’ve saved.</p></div>
         </section>
         {state.status === "loading" ? <p className="cookbook-dashboard" role="status">Checking your session…</p> :
           state.status === "error" ? <SessionCheckError message={state.message} onRetry={() => void refreshSession()} /> :

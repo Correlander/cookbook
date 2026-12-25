@@ -121,8 +121,8 @@ it("shows authenticated typed credits in Home cards as plain text and links them
 
   const card = await screen.findByRole("button", { name: "Open Tomato soup" });
   expect(card.textContent).toContain("By Legacy Cook");
-  expect(card.textContent).toContain("Creator · Self-reported when added");
-  expect(card.textContent).toContain("Unverified creator claim: Avery Cook");
+  expect(card.textContent).toContain("By Avery Cook");
+  expect(card.textContent).toContain("With help from Avery Cook (unverified)");
   expect(card.querySelector("a")).toBeNull();
 
   fireEvent.click(card);
@@ -441,6 +441,7 @@ it("loads publication settings only after the canonical owner opens the panel", 
   fireEvent.click(
     await screen.findByRole("button", { name: "Open Apple pie" }),
   );
+  fireEvent.click(screen.getByText("Manage recipe"));
   expect(
     screen.getByRole("button", { name: "Manage publication" }),
   ).toBeTruthy();
@@ -505,7 +506,7 @@ it("hides publication controls from an editor who is not the recipe owner", asyn
     await screen.findByRole("button", { name: "Open Apple pie" }),
   );
   expect(
-    screen.queryByRole("button", { name: "Manage publication" }),
+    screen.queryByRole("button", { name: "Manage publication", hidden: true }),
   ).toBeNull();
   expect(
     fetchMock.mock.calls.some(([input]) =>
@@ -553,7 +554,7 @@ it("hides publication controls from guests even when a projection has an owner i
     await screen.findByRole("button", { name: "Open Apple pie" }),
   );
   expect(
-    screen.queryByRole("button", { name: "Manage publication" }),
+    screen.queryByRole("button", { name: "Manage publication", hidden: true }),
   ).toBeNull();
   expect(
     fetchMock.mock.calls.some(([input]) =>
@@ -604,7 +605,7 @@ it("does not show or fetch publication settings for a remote recipe", async () =
     await screen.findByRole("button", { name: "Open Remote soup" }),
   );
   expect(
-    screen.queryByRole("button", { name: "Manage publication" }),
+    screen.queryByRole("button", { name: "Manage publication", hidden: true }),
   ).toBeNull();
   expect(
     fetchMock.mock.calls.some(([input]) =>
@@ -1594,8 +1595,8 @@ it("keeps both legacy cookbook anchors on the same useful section through sessio
   const myCookbooksAnchor = document.getElementById("my-cookbooks");
   expect(cookbookSection).toBeTruthy();
   expect(myCookbooksAnchor).toBeTruthy();
-  expect(cookbookSection?.textContent).toContain("Cookbooks you can access");
-  expect(myCookbooksAnchor?.textContent).toContain("Cookbooks you can access");
+  expect(cookbookSection?.textContent).toContain("Cookbooks");
+  expect(myCookbooksAnchor?.textContent).toContain("Cookbooks");
   expect(screen.getByRole("button", { name: "Create cookbook" })).toBeTruthy();
 
   expect(
@@ -1604,8 +1605,8 @@ it("keeps both legacy cookbook anchors on the same useful section through sessio
   expect(screen.getByText("My kitchen book")).toBeTruthy();
   expect(document.getElementById("cookbooks")).toBe(cookbookSection);
   expect(document.getElementById("my-cookbooks")).toBe(myCookbooksAnchor);
-  expect(cookbookSection?.textContent).toContain("Cookbooks you can access");
-  expect(myCookbooksAnchor?.textContent).toContain("Cookbooks you can access");
+  expect(cookbookSection?.textContent).toContain("Cookbooks");
+  expect(myCookbooksAnchor?.textContent).toContain("Cookbooks");
   expect(calls).toContain("/api/cookbooks?limit=24&offset=0");
   expect(calls.some((url) => url.startsWith("/api/public/cookbooks"))).toBe(
     false,

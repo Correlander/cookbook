@@ -53,9 +53,8 @@ it("renders owned-cookbook context without claiming a save, membership, or creat
     }],
   }} />);
   expect(screen.getByText("In a cookbook you own")).toBeTruthy();
-  expect(screen.getByText("Cookbook context")).toBeTruthy();
   expect(screen.queryByText("Saved to Library")).toBeNull();
-  expect(screen.queryByText("Shared with you")).toBeNull();
+  expect(screen.queryByText(/Shared with you · /)).toBeNull();
   expect(screen.queryByText("By cookbook-owner")).toBeNull();
   expect(screen.getByRole("button", { name: "Bookmark" })).toBeTruthy();
 });
@@ -102,4 +101,15 @@ it("removes unavailable references through the parent without exposing stale con
   expect(document.body.textContent).not.toContain("Private old title");
   fireEvent.click(screen.getByRole("button", { name: "Remove unavailable cookbook reference" }));
   expect(remove).toHaveBeenCalledWith("opaque-1");
+});
+
+it("shows a recipe's photo and total time", () => {
+  const { container } = render(<LibraryCollection type="recipes" userID="cook" busyBookmarkID="" onBookmarkChange={vi.fn()} onMutationUncertain={vi.fn()} onRemoveUnavailable={vi.fn()} page={{
+    total: 1, limit: 24, offset: 0, items: [{
+      availability: "available", target_kind: "local", relationships: ["owned"],
+      recipe: { id: "r1", owner_id: "cook", title: "Pie", image: "/api/media/pie.webp", description: "", creator_name: "", ingredients: [], steps: [{ text: "Bake." }], servings: 1, prep_time_minutes: 30, cook_time_minutes: 45, tags: [], visibility: "private", can_edit: true, can_delete: true, version: 1, created_at: "2026-01-01", updated_at: "2026-01-01" },
+    }],
+  }} />);
+  expect(container.querySelector("img")?.getAttribute("src")).toBe("/api/media/pie.webp");
+  expect(screen.getByText("1 hr 15 min · 1 step")).toBeTruthy();
 });

@@ -4,6 +4,7 @@ import { AppSessionProvider, SessionCheckError, useAppSession } from "./AppSessi
 import RecipeCollection from "../features/recipes/RecipeCollection.tsx";
 import useRecipeFeed from "../features/recipes/useRecipeFeed.ts";
 import RecipeCardContents from "../features/recipes/RecipeCardContents.tsx";
+import { recipeRelationshipLabel } from "../features/recipes/recipeRelationship.ts";
 import CookbookCollection from "../features/cookbooks/CookbookCollection.tsx";
 import PublicCourses from "../PublicCourses.tsx";
 import ViewSwitcher from "../components/ViewSwitcher.tsx";
@@ -61,7 +62,7 @@ function DiscoverPage() {
       />
       <main id="home" tabIndex={-1}>
         <section className="dashboard-welcome">
-          <div><span className="eyebrow">Browse this Cookbook</span><h1>Browse</h1><p>Explore recipes and cookbooks available from this instance, with public courses when offered.</p></div>
+          <div><span className="eyebrow">Browse this Cookbook</span><h1>Browse</h1><p>Everything you can open on this Cookbook, whoever added it.</p></div>
         </section>
         <ViewSwitcher label="Browse type" value={route.type} options={discoverOptions.filter((option) => option.value !== "courses" || coursesEnabled === true)} onChange={(type) => updateRoute({ type, query: type === "recipes" ? route.query : "" })} />
         {state.status === "loading" ? <p className="cookbook-dashboard" role="status">Checking your session…</p> :
@@ -82,11 +83,10 @@ function DiscoverRecipes({ signedIn, currentUserID, query }: { signedIn: boolean
     query={query}
     feed={feed}
     heading="Recipes"
-    emptyMessage="No recipes are available on this Cookbook."
+    emptyMessage="No recipes here yet."
     onOpenRecipe={() => {}}
     renderRecipe={(recipe) => {
-      const provenance = recipe.source_origin ? `From ${recipe.source_origin}` : currentUserID && recipe.owner_id === currentUserID ? "Owned by you" : currentUserID ? "Available to you" : "Public on this instance";
-      return <a key={recipe.id} className="recipe-card block" href={`/recipe?id=${encodeURIComponent(recipe.id)}`} aria-label={`Open ${recipe.title}`}><RecipeCardContents title={recipe.title} creatorName={recipe.creator_name} creatorAttributions={currentUserID ? recipe.creator_attributions : undefined} image={recipe.image} stepCount={recipe.steps?.length ?? 0} relationshipLabel={provenance} /></a>;
+      return <a key={recipe.id} className="recipe-card block" href={`/recipe?id=${encodeURIComponent(recipe.id)}`} aria-label={`Open ${recipe.title}`}><RecipeCardContents title={recipe.title} creatorName={recipe.creator_name} creatorAttributions={currentUserID ? recipe.creator_attributions : undefined} image={recipe.image} prepMinutes={recipe.prep_time_minutes} cookMinutes={recipe.cook_time_minutes} stepCount={recipe.steps?.length ?? 0} relationshipLabel={recipeRelationshipLabel(recipe, currentUserID)} /></a>;
     }}
   />;
 }

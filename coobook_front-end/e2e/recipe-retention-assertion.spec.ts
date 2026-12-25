@@ -41,6 +41,7 @@ test("owner sees retention eligibility and API refuses a private recipe version"
     await recipeCard.click();
     const recipeDialog = page.getByRole("dialog", { name: title });
     await expect(recipeDialog).toBeVisible();
+    await recipeDialog.getByText("Manage recipe").click();
     await recipeDialog.getByRole("button", { name: "Manage publication" }).click();
 
     const retentionSection = page

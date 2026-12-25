@@ -8,6 +8,7 @@ import type {
   RecipeBookmarkView,
 } from "../../apiModels";
 import RecipeCardContents from "../recipes/RecipeCardContents.tsx";
+import { recipeRelationshipLabel } from "../recipes/recipeRelationship.ts";
 import BookmarkAction from "./BookmarkAction.tsx";
 import CookbookBookmarkAction from "../cookbooks/CookbookBookmarkAction.tsx";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
@@ -43,7 +44,7 @@ export default function LibraryCollection({
       </div>
       <p role="status">Showing {page.items.length} of {page.total} {label}.</p>
       {page.items.length === 0 ? (
-        <p className="cookbook-empty">My Library includes items you own, can access through a cookbook, or bookmark.</p>
+        <p className="cookbook-empty">Nothing here yet. {label === "menus" ? "Menus you create" : `Any ${label} you add, are given access to, or save`} will show up here.</p>
       ) : (
         <div className="cookbook-grid">
           {page.items.map((item, index) => type === "recipes"
@@ -124,10 +125,9 @@ function RecipeLibraryCard({
   return (
     <article className="cookbook-card">
       <a className="recipe-card" href={`/recipe?id=${encodeURIComponent(recipe.id)}`} aria-label={`Open ${recipe.title}`}>
-        <RecipeCardContents title={recipe.title} creatorName={recipe.creator_name} creatorAttributions={recipe.creator_attributions} stepCount={recipe.steps.length} relationshipLabel={recipe.visibility === "public" ? "Public recipe" : "Recipe you can access"} />
+        <RecipeCardContents title={recipe.title} creatorName={recipe.creator_name} creatorAttributions={recipe.creator_attributions} image={recipe.image} prepMinutes={recipe.prep_time_minutes} cookMinutes={recipe.cook_time_minutes} stepCount={recipe.steps.length} relationshipLabel={recipeRelationshipLabel(recipe, userID)} />
       </a>
       <RelationshipFacts relationships={item.relationships ?? []} ownedByCurrentUser={recipe.owner_id === userID} inOwnedCookbook={item.in_owned_cookbook === true} membershipRole={item.membership_role} />
-      {item.cookbook_contexts?.map((context) => <span className="eyebrow" key={context.id}>Cookbook context{context.membership_role ? ` · ${context.membership_role}` : ""}</span>)}
       <BookmarkAction currentUserID={userID} target={{ local_recipe_id: recipe.id }} bookmark={bookmark} initialStatus={item.relationships?.includes("saved") ? "saved" : "unsaved"} busy={busy} libraryContext onMutation={() => onChange(null)} onMutationUncertain={onMutationUncertain} />
     </article>
   );

@@ -7,8 +7,16 @@ export interface RecipeCardContentsProps {
   creatorName: string;
   creatorAttributions?: CreatorAttribution[];
   image?: string;
+  prepMinutes?: number;
+  cookMinutes?: number;
   stepCount: number;
   relationshipLabel: string;
+}
+
+function formatMinutes(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const rest = minutes % 60;
+  return `${Math.floor(minutes / 60)} hr${rest ? ` ${rest} min` : ""}`;
 }
 
 export default function RecipeCardContents({
@@ -16,9 +24,16 @@ export default function RecipeCardContents({
   creatorName,
   creatorAttributions,
   image,
+  prepMinutes = 0,
+  cookMinutes = 0,
   stepCount,
   relationshipLabel,
 }: RecipeCardContentsProps) {
+  const minutes = prepMinutes + cookMinutes;
+  const facts = [
+    minutes > 0 && formatMinutes(minutes),
+    stepCount > 0 && `${stepCount} ${stepCount === 1 ? "step" : "steps"}`,
+  ].filter(Boolean);
   return (
     <>
       {image ? (
@@ -29,20 +44,22 @@ export default function RecipeCardContents({
         </span>
       )}
       <span className="recipe-card__body">
-        <span className="recipe-card__category">
-          {creatorName ? `By ${creatorName}` : "Recipe"}
-        </span>
+        <strong>{title}</strong>
+        {creatorName && (
+          <span className="recipe-card__byline">By {creatorName}</span>
+        )}
         <CreatorCredits
           attributions={creatorAttributions}
           resourceKind="recipe"
           variant="compact"
         />
-        <strong>{title}</strong>
+        {facts.length > 0 && (
+          <span className="recipe-card__meta">
+            <Icon name="clock" size={15} />
+            {facts.join(" · ")}
+          </span>
+        )}
         <span className="recipe-card__category">{relationshipLabel}</span>
-        <span className="recipe-card__meta">
-          <Icon name="clock" size={15} />
-          {stepCount ? `${stepCount} steps` : "Recipe"}
-        </span>
       </span>
     </>
   );

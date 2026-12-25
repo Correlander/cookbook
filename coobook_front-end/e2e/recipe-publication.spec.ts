@@ -171,6 +171,7 @@ test("owners can publish and withdraw a public recipe without losing owner acces
       const managePublication = recipeDialog.getByRole("button", {
         name: "Manage publication",
       });
+      await recipeDialog.getByText("Manage recipe").click();
       await expect(managePublication).toBeVisible();
       await expect(managePublication).toBeEnabled();
       await managePublication.click();
@@ -254,7 +255,7 @@ test("owners can publish and withdraw a public recipe without losing owner acces
         anonPage.getByRole("dialog", { name: title }),
       ).toBeVisible();
       await expect(
-        anonPage.getByRole("button", { name: "Manage publication" }),
+        anonPage.getByText("Manage recipe"),
       ).toHaveCount(0);
       expect(anonymousPolicyRequests).toEqual([]);
     });

@@ -10,6 +10,7 @@ import RecipeDialog from "./features/recipes/RecipeDialog.tsx";
 import RecipeForm from "./features/recipes/RecipeForm.tsx";
 import Icon from "./features/recipes/RecipeIcon.tsx";
 import RecipeCardContents from "./features/recipes/RecipeCardContents.tsx";
+import { recipeRelationshipLabel } from "./features/recipes/recipeRelationship.ts";
 import type { RemoteRecipe } from "./features/recipes/recipeUiTypes.ts";
 import type {
   PublicRecipeDetail,
@@ -32,6 +33,9 @@ type RecipeCardItem = {
   owner_id?: string;
   source_recipe_id?: string;
   source_origin?: string;
+  visibility?: string;
+  prep_time_minutes?: number;
+  cook_time_minutes?: number;
   image?: string;
   steps: Array<{ text: string }>;
 };
@@ -48,16 +52,7 @@ function RecipeCard<T extends RecipeCardItem>({
   relationshipLabel?: string;
 }) {
   const relationship =
-    relationshipLabel ??
-    (recipe.source_origin
-      ? `From ${recipe.source_origin}`
-      : currentUserID && recipe.owner_id === currentUserID
-        ? recipe.source_recipe_id
-          ? "Owned by you · Your copy"
-          : "Owned by you"
-        : currentUserID
-          ? "Available to you"
-          : "Public on this instance");
+    relationshipLabel ?? recipeRelationshipLabel(recipe, currentUserID);
   return (
     <button
       className="recipe-card"
@@ -71,6 +66,8 @@ function RecipeCard<T extends RecipeCardItem>({
           currentUserID ? recipe.creator_attributions : undefined
         }
         image={recipe.image}
+        prepMinutes={recipe.prep_time_minutes}
+        cookMinutes={recipe.cook_time_minutes}
         stepCount={recipe.steps?.length ?? 0}
         relationshipLabel={relationship}
       />
@@ -194,12 +191,20 @@ function HomeApp({ pathname }: { pathname: string }) {
               <h1>Welcome back, {currentUser?.display_name || "cook"}.</h1>
               <p>Your cookbooks and recipes are ready when you are.</p>
             </div>
-            <button
-              className="button button--green"
-              onClick={() => setCreateOpen(true)}
-            >
-              Add a recipe <Icon name="arrow" size={16} />
-            </button>
+            <div className="dashboard-welcome__actions">
+              <button
+                className="button button--green"
+                onClick={() => setCreateOpen(true)}
+              >
+                Add a recipe <Icon name="arrow" size={16} />
+              </button>
+              {publicConfigState.status === "ready" &&
+                publicConfigState.config.menu_api && (
+                  <a className="text-link" href="/create?type=menus">
+                    Plan a meal
+                  </a>
+                )}
+            </div>
           </section>
         ) : publicConfigState.status === "ready" ? (
           <AnonymousHome
@@ -280,6 +285,8 @@ function HomeApp({ pathname }: { pathname: string }) {
           signedIn={signedIn}
           query={query}
           feed={feed}
+          heading={signedIn && !query.trim() ? "Recently updated recipes" : undefined}
+          seeAllHref="/discover?type=recipes"
           onOpenRecipe={setSelected}
           onCreateRecipe={() => setCreateOpen(true)}
           addIcon={<Icon name="arrow" size={15} />}

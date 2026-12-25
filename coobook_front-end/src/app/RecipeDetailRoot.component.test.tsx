@@ -134,7 +134,7 @@ it("loads an authenticated exact remote snapshot, keeps it read-only, and checks
   expect(screen.getByText("Reference from https://peer.example. Its origin or cached version may become unavailable.")).toBeTruthy();
   expect(await screen.findByRole("button", { name: "Remove from Library" })).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Edit recipe" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Move to trash" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Move to trash", hidden: true })).toBeNull();
   expect(screen.queryByRole("button", { name: "Create a copy" })).toBeNull();
   expect(calls).toContain(`/api/library/recipes/remote?remote_object_uri=${encodeURIComponent(uri)}`);
   expect(calls).toContain(`/api/library/bookmarks/status?remote_object_uri=${encodeURIComponent(uri)}`);

@@ -717,6 +717,7 @@ test('email sign-in remains explicit, establishes a session, and rejects replay'
   })
   await test.step('Recipe history and stale update conflict', async () => {
     await page.getByRole('button', { name: 'Open Browser private recipe updated' }).click()
+    await page.getByText('Manage recipe').click()
     await page.getByRole('button', { name: 'Version history' }).click()
     const history = page.getByLabel('Recipe version history')
     await expect(history.getByText(/Version 1: Browser private recipe/)).toBeVisible()

@@ -138,7 +138,7 @@ it("uses plain text in compact card context even when a signed-in viewer can ope
     </button>,
   );
   expect(screen.getByRole("button").querySelector("a")).toBeNull();
-  expect(screen.getByText("Avery Cook")).toBeTruthy();
+  expect(screen.getByText("By Avery Cook")).toBeTruthy();
 });
 
 it("uses course-specific human labels without implying verified authorship", () => {

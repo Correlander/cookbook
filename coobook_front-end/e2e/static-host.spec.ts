@@ -310,13 +310,13 @@ test('serves Browse aliases with private headers and route-backed type filters',
     await expect(page).toHaveTitle(/Browse/)
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex,nofollow')
     await expect(page.getByRole('heading', { name: 'Browse', level: 1 })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Cookbooks' })).toHaveAttribute('aria-pressed', 'true')
-    await expect(page.getByRole('button', { name: 'Courses' })).toBeVisible()
+    await expect(page.getByRole('group', { name: 'Browse type' }).getByRole('link', { name: 'Cookbooks' })).toHaveAttribute('aria-current', 'page')
+    await expect(page.getByRole('group', { name: 'Browse type' }).getByRole('link', { name: 'Courses' })).toBeVisible()
     await expect(page.getByRole('button', { name: /create/i })).toHaveCount(0)
     await expect(page.getByRole('link', { name: 'Administration' })).toHaveCount(0)
-    await page.getByRole('button', { name: 'Recipes' }).click()
+    await page.getByRole('group', { name: 'Browse type' }).getByRole('link', { name: 'Recipes' }).click()
     await expect(page).toHaveURL(/\/discover\?type=recipes(?:&|$)/)
-    await expect(page.getByRole('button', { name: 'Recipes' })).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByRole('group', { name: 'Browse type' }).getByRole('link', { name: 'Recipes' })).toHaveAttribute('aria-current', 'page')
   }
 })
 

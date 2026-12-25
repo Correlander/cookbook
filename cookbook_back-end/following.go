@@ -610,6 +610,39 @@ func readFollowedRecipe(ctx context.Context, db *sql.DB, followID, recipeID stri
 	return item, origin, nil
 }
 
+// copyFollowedRecipe gives the reader their own editable recipe. It keeps the
+// cook's name and a link to the original, and stays when the site unfollows.
+func (h apiHandler) copyFollowedRecipe(w http.ResponseWriter, r *http.Request) {
+	followID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
+	item, origin, err := readFollowedRecipe(r.Context(), h.db, followID, recipeID)
+	if err != nil {
+		writeFollowResult(w, 0, nil, err)
+		return
+	}
+	tx, err := h.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	defer tx.Rollback()
+	userID := authenticatedUser(r)
+	id, err := insertRecipeCopy(r.Context(), tx, userID, recipe{
+		SourceRecipeID: origin + "/recipe?id=" + url.QueryEscape(recipeID),
+		CreatorName:    item.CreatorName, Title: item.Title, Description: item.Description,
+		Ingredients: item.Ingredients, Steps: item.Steps, Servings: item.Servings,
+		PrepTime: item.PrepTime, CookTime: item.CookTime, Tags: item.Tags,
+	}, nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	created, err := readRecipeDetail(r.Context(), tx, ContentActor{AccountID: userID}, id)
+	if err == nil {
+		err = tx.Commit()
+	}
+	writeFollowResult(w, http.StatusCreated, created, err)
+}
+
 func (h apiHandler) followedRecipeImage(w http.ResponseWriter, r *http.Request) {
 	followID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
 	item, origin, err := readFollowedRecipe(r.Context(), h.db, followID, recipeID)

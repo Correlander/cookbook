@@ -171,6 +171,7 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"POST /api/following/{id}/check", signedIn, api.checkFollowedCookbookNow},
 		{"GET /api/following/{id}/recipes/{recipe_id}", signedIn, api.followedRecipe},
 		{"GET /api/following/{id}/recipes/{recipe_id}/image", signedIn, api.followedRecipeImage},
+		{"POST /api/following/{id}/recipes/{recipe_id}/copy", signedIn, api.copyFollowedRecipe},
 
 		// Menus
 		{"GET /api/menus", signedIn, api.mealMenus},

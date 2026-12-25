@@ -1,12 +1,17 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 )
+
+// maxSourceRecipeBytes fits a recipe ID or the address of a recipe on another
+// site, which is a host name of up to 253 bytes and an ID of up to 200.
+const maxSourceRecipeBytes = 500
 
 func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
 	recipeID := r.PathValue("id")
@@ -54,43 +59,16 @@ func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	id, now := newID(), timestamp()
-	sourceID := source.ID
-	source.ID = id
-	source.OwnerID = userID
-	source.SourceRecipeID = sourceID
-	source.Title = strings.TrimSpace(source.Title) + " (copy)"
-	if len(source.Title) > 200 {
-		source.Title = source.Title[:200]
-	}
-	source.Visibility = visibilityPrivate
-	source.EditPolicy = "owner_only"
-	source.Version = 1
-	source.CreatedAt = now
-	source.UpdatedAt = now
-	source.DeletedAt = ""
-	source.CanEdit = true
-	source.CanDelete = true
-	source.CookbookIDs = input.CookbookIDs
-	source.Image = ""
-	ingredientJSON, _ := json.Marshal(source.Ingredients)
-	stepJSON, _ := json.Marshal(source.Steps)
-	tagJSON, _ := json.Marshal(source.Tags)
-	tx, err := h.db.Begin()
+	source.SourceRecipeID = source.ID
+	source.Title += " (copy)"
+	tx, err := h.db.BeginTx(r.Context(), nil)
 	if err != nil {
 		writeError(w, 500, "storage_error")
 		return
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(`INSERT INTO recipes(id,owner_id,creator_name,source_recipe_id,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`, id, userID, source.CreatorName, sourceID, source.Title, source.Description, string(ingredientJSON), string(stepJSON), source.Servings, source.PrepTime, source.CookTime, string(tagJSON), visibilityPrivate, "owner_only", now, now); err != nil {
-		writeError(w, 500, "storage_error")
-		return
-	}
-	if err := insertDefaultRecipePublicationPolicy(r.Context(), tx, id); err != nil {
-		writeError(w, 500, "storage_error")
-		return
-	}
-	if err := insertRecipeRevision(tx, id, 1, userID, source.Title, source.Description, ingredientJSON, stepJSON, source.Servings, source.PrepTime, source.CookTime, tagJSON, visibilityPrivate, ""); err != nil {
+	id, err := insertRecipeCopy(r.Context(), tx, userID, source, input.CookbookIDs)
+	if err != nil {
 		writeError(w, 500, "storage_error")
 		return
 	}
@@ -103,12 +81,6 @@ func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "storage_error")
 		return
 	}
-	for _, bookID := range input.CookbookIDs {
-		if _, err := tx.Exec(`INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES(?,?,?,?)`, bookID, id, userID, now); err != nil {
-			writeError(w, 400, "invalid_cookbook")
-			return
-		}
-	}
 	created, err := readRecipeDetail(r.Context(), tx, ContentActor{AccountID: userID}, id)
 	if err != nil {
 		writeError(w, 500, "storage_error")
@@ -118,6 +90,39 @@ func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "storage_error")
 		return
 	}
-	recordAuditBestEffort(h.db, userID, "fork", "recipe", sourceID, http.StatusCreated)
+	recordAuditBestEffort(h.db, userID, "fork", "recipe", recipeID, http.StatusCreated)
 	writeJSON(w, http.StatusCreated, created)
+}
+
+// insertRecipeCopy gives the account its own private, unpublished recipe with
+// the source's content and creator name. source.SourceRecipeID says where it
+// came from: a recipe ID here, or the address of a recipe on another site. The
+// caller has already checked access to the source and the cookbooks.
+func insertRecipeCopy(ctx context.Context, tx *sql.Tx, userID string, source recipe, cookbookIDs []string) (string, error) {
+	id, now := newID(), timestamp()
+	title := strings.TrimSpace(source.Title)
+	if len(title) > 200 {
+		title = strings.ToValidUTF8(title[:200], "")
+	}
+	ingredientJSON, ingredientErr := json.Marshal(source.Ingredients)
+	stepJSON, stepErr := json.Marshal(source.Steps)
+	tagJSON, tagErr := json.Marshal(source.Tags)
+	if err := errors.Join(ingredientErr, stepErr, tagErr); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO recipes(id,owner_id,creator_name,source_recipe_id,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?)`, id, userID, source.CreatorName, source.SourceRecipeID, title, source.Description, string(ingredientJSON), string(stepJSON), source.Servings, source.PrepTime, source.CookTime, string(tagJSON), visibilityPrivate, "owner_only", now, now); err != nil {
+		return "", err
+	}
+	if err := insertDefaultRecipePublicationPolicy(ctx, tx, id); err != nil {
+		return "", err
+	}
+	if err := insertRecipeRevision(tx, id, 1, userID, title, source.Description, ingredientJSON, stepJSON, source.Servings, source.PrepTime, source.CookTime, tagJSON, visibilityPrivate, ""); err != nil {
+		return "", err
+	}
+	for _, bookID := range cookbookIDs {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES(?,?,?,?)`, bookID, id, userID, now); err != nil {
+			return "", err
+		}
+	}
+	return id, nil
 }

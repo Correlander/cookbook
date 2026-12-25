@@ -33,6 +33,8 @@ type recipeMutationSnapshot struct {
 // recipeMutation carries normalized, authorized content from an HTTP handler.
 // ImagePath nil preserves the current image; a non-nil value restores that path.
 // Cookbook references are replaced only when ReplaceCookbookRefs is true.
+// EditPolicy applies only when the recipe owner sends it; empty preserves the
+// current policy.
 type recipeMutation struct {
 	Context             context.Context
 	RecipeID            string
@@ -42,6 +44,7 @@ type recipeMutation struct {
 	ImagePath           *string
 	CookbookIDs         []string
 	ReplaceCookbookRefs bool
+	EditPolicy          string
 	ConfirmPublicAccess bool
 	VisibilityChanged   *bool
 	CanonicalResponse   *recipe
@@ -79,6 +82,11 @@ func commitRecipeMutation(db *sql.DB, mutation recipeMutation) (int, error) {
 	changed, _ := result.RowsAffected()
 	if changed != 1 {
 		return 0, errRecipeMutationConflict
+	}
+	if mutation.EditPolicy != "" {
+		if _, err := tx.Exec(`UPDATE recipes SET edit_policy=? WHERE id=? AND owner_id=?`, mutation.EditPolicy, mutation.RecipeID, mutation.ActorID); err != nil {
+			return 0, err
+		}
 	}
 	if mutation.ReplaceCookbookRefs {
 		if err := replaceCookbookRefs(tx, mutation.RecipeID, mutation.ActorID, mutation.CookbookIDs); err != nil {

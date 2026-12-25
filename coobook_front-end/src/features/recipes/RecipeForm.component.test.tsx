@@ -498,3 +498,41 @@ it("delivers a successful edit update to the same actor", async () => {
   await waitFor(() => expect(onUpdated).toHaveBeenCalledWith(updatedRecipe));
   expect(payload).not.toHaveProperty("creator_attribution");
 });
+
+for (const [before, after] of [
+  ["owner_only", "cookbook_editors"],
+  ["cookbook_editors", "owner_only"],
+]) {
+  it(`lets the recipe owner change editing from ${before} to ${after}`, async () => {
+    let payload: Record<string, unknown> | undefined;
+    const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
+      if (String(url) === "/api/recipes/r1" && init?.method === "PUT") {
+        payload = JSON.parse(String(init.body)) as Record<string, unknown>;
+        return Promise.resolve(response(recipe));
+      }
+      return Promise.resolve(response([]));
+    });
+    mount(fetchMock, { ...recipe, can_manage_sharing: true, edit_policy: before });
+    await screen.findByLabelText("Step 1");
+    const control = screen.getByRole<HTMLInputElement>("checkbox", {
+      name: "Editors of these cookbooks can edit this recipe.",
+    });
+    expect(control.checked).toBe(before === "cookbook_editors");
+    fireEvent.click(control);
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(payload?.edit_policy).toBe(after));
+  });
+}
+
+it("does not offer owner-only sharing and photo controls to a cookbook editor", async () => {
+  mount(vi.fn(() => Promise.resolve(response([]))), {
+    ...recipe,
+    owner_id: undefined,
+    can_manage_sharing: false,
+    edit_policy: "cookbook_editors",
+  });
+  await screen.findByLabelText("Step 1");
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  expect(screen.queryByLabelText(/Recipe photo/)).toBeNull();
+  expect(screen.getByText("Only the recipe owner can change the photo.")).toBeTruthy();
+});

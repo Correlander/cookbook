@@ -195,7 +195,7 @@ func TestPortableArchiveAcceptsLegacyJSONAndRejectsUnsafeZIPPaths(t *testing.T) 
 
 func TestForkCreatesPrivateOwnedCopyAndPreservesAttribution(t *testing.T) {
 	db := testDatabase(t)
-	_, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('forker','forker@example.test','Forker','now'); UPDATE instance_settings SET public_instance=1; INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at) VALUES('source','owner','Original creator','Pie','Notes','[{"name":"flour"}]','[{"text":"Bake"}]',6,20,40,'["dessert"]','public','owner_only',1,'now','now');`)
+	_, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('forker','forker@example.test','Forker','now'); UPDATE instance_settings SET public_instance=1; INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at) VALUES('source','owner','Original creator','Pie','Notes','[{"name":"flour"}]','[{"text":"Bake"}]',6,20,40,'["dessert"]','public','owner_only',1,'now','now'); INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('source','published','now')`)
 	if err != nil {
 		t.Fatal(err)
 	}

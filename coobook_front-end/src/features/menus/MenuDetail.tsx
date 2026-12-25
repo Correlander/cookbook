@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import type { MenuEntryView, PrivateMenu } from "../../apiModels";
+import MealPlan from "./MealPlan.tsx";
+import { forgetMealPlan, mealPlanKey } from "./mealTiming.ts";
 import MenuForm from "./MenuForm.tsx";
 import MenuRecipePicker from "./MenuRecipePicker.tsx";
 import type { MenuRecipeOption } from "./MenuRecipePicker.tsx";
@@ -47,6 +49,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
   const [entryDraft, setEntryDraft] = useState<EntryDraft>(EMPTY_DRAFT);
   const [addingRecipe, setAddingRecipe] = useState<MenuRecipeOption | null>(null);
   const [addDraft, setAddDraft] = useState<EntryDraft>(EMPTY_DRAFT);
+  const [planning, setPlanning] = useState(false);
 
   useEffect(() => {
     const identity = identityKey;
@@ -65,6 +68,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     setEntryDraft(EMPTY_DRAFT);
     setAddingRecipe(null);
     setAddDraft(EMPTY_DRAFT);
+    setPlanning(false);
     if (!actorID || !menuID) {
       setLoading(false);
       setError("Sign in to view this private menu.");
@@ -236,6 +240,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     setNotice("");
     try {
       await deletePrivateMenu(current.id, current.version);
+      forgetMealPlan(mealPlanKey(actorID, current.id));
       if (isCurrent(identity, operation)) await onDeleted(current.id);
     } catch (deleteError: unknown) {
       if (isCurrent(identity, operation)) {
@@ -263,6 +268,9 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
       {error && <p className="form-message" role="alert">{error}</p>}
       {hasConflict && <button className="button" type="button" onClick={() => void reload()} disabled={pending}>Reload latest menu</button>}
       {notice && <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{notice}</p>}
+      {menu.entries.some((entry) => entry.available) && (planning
+        ? <MealPlan key={identityKey} actorID={actorID} menuID={menu.id} title={menu.title} entries={menu.entries} />
+        : <button className="button button--green" type="button" onClick={() => setPlanning(true)}>Cook this meal</button>)}
       <section aria-labelledby="menu-entries-heading">
         <h2 id="menu-entries-heading">Recipes</h2>
         {menu.entries.length === 0 && <p>This menu has no recipes yet.</p>}

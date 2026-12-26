@@ -1,24 +1,15 @@
 package main
 
 import (
-	"bytes"
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
 	"io"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
-
-	_ "golang.org/x/image/webp"
 )
-
-const maxRecipeImageBytes = 5 << 20
-const maxRecipeImagePixels = 40_000_000
 
 type mediaHandler struct {
 	db      *sql.DB
@@ -61,7 +52,7 @@ func (h mediaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "media_unavailable")
 		return
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxRecipeImageBytes+(64<<10))
+	r.Body = http.MaxBytesReader(w, r.Body, maxPhotoUploadBytes+(64<<10))
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_image")
 		return
@@ -73,33 +64,34 @@ func (h mediaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer file.Close()
-	data, err := io.ReadAll(io.LimitReader(file, maxRecipeImageBytes+1))
-	if err != nil || len(data) == 0 || len(data) > maxRecipeImageBytes {
+	data, err := io.ReadAll(io.LimitReader(file, maxPhotoUploadBytes+1))
+	if err != nil || len(data) == 0 || len(data) > maxPhotoUploadBytes {
 		writeError(w, http.StatusBadRequest, "invalid_image")
 		return
 	}
-	config, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
+	data, err = convertPhoto(r.Context(), data, storedPhotoSide)
+	switch {
+	case errors.Is(err, errPhotoType):
 		writeError(w, http.StatusBadRequest, "unsupported_image_type")
 		return
-	}
-	if config.Width < 1 || config.Height < 1 || int64(config.Width)*int64(config.Height) > maxRecipeImagePixels {
+	case errors.Is(err, errPhotoTooLarge):
 		writeError(w, http.StatusBadRequest, "invalid_image_dimensions")
 		return
-	}
-	data, err = withoutHiddenDetails(data, format)
-	if err != nil {
+	case errors.Is(err, errPhotoDamaged):
 		writeError(w, http.StatusBadRequest, "invalid_image")
 		return
+	case err != nil:
+		writeError(w, http.StatusServiceUnavailable, "media_unavailable")
+		return
 	}
-	extension := map[string]string{"jpeg": ".jpg", "png": ".png", "webp": ".webp"}[format]
 	if err := os.MkdirAll(h.rootDir, 0700); err != nil {
 		writeError(w, http.StatusInternalServerError, "media_unavailable")
 		return
 	}
-	name := newID() + extension
+	name := newID() + ".webp"
 	path := filepath.Join(h.rootDir, name)
 	if err := os.WriteFile(path, data, 0600); err != nil {
+		_ = os.Remove(path)
 		writeError(w, http.StatusInternalServerError, "media_unavailable")
 		return
 	}
@@ -179,26 +171,11 @@ func (h mediaHandler) serveImage(w http.ResponseWriter, r *http.Request, recipeI
 	}
 	defer file.Close()
 	info, err := file.Stat()
-	if err != nil || !info.Mode().IsRegular() || info.Size() > maxRecipeImageBytes {
+	if err != nil || !info.Mode().IsRegular() || info.Size() > maxStoredPhotoBytes {
 		http.NotFound(w, r)
 		return
 	}
-	contentType := "image/jpeg"
-	switch filepath.Ext(cleanName) {
-	case ".png":
-		contentType = "image/png"
-	case ".webp":
-		contentType = "image/webp"
-	}
-	if _, format, err := image.DecodeConfig(file); err != nil || (format != "jpeg" && format != "png" && format != "webp") {
-		http.NotFound(w, r)
-		return
-	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		http.NotFound(w, r)
-		return
-	}
-	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("Content-Type", "image/webp")
 	w.Header().Set("Cache-Control", "private, no-store")
 	keepPhotoOnThisSite(w)
 	w.Header().Set("Content-Disposition", "inline; filename=recipe-image")
@@ -206,12 +183,8 @@ func (h mediaHandler) serveImage(w http.ResponseWriter, r *http.Request, recipeI
 }
 
 func validStoredImageName(name string) bool {
-	extension := filepath.Ext(name)
-	if extension != ".jpg" && extension != ".png" && extension != ".webp" {
-		return false
-	}
-	id := strings.TrimSuffix(name, extension)
-	if len(id) != 32 {
+	id, found := strings.CutSuffix(name, ".webp")
+	if !found || len(id) != 32 {
 		return false
 	}
 	_, err := hex.DecodeString(id)

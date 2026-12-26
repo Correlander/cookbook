@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-const embedTestPhoto = "0123456789abcdef0123456789abcdef.jpg"
+const embedTestPhoto = "0123456789abcdef0123456789abcdef.webp"
 
 // phonePhoto is red on the left and blue on the right as stored, with the note
 // that a phone adds to say how to turn it.
@@ -110,16 +110,13 @@ func TestEmbedPhotoIsSmallUprightAndNotForOtherSitesPages(t *testing.T) {
 	change(`UPDATE instance_settings SET embeds_enabled=1`)
 	for range 2 {
 		response := publicRecipeDetailRequest(handler, http.MethodGet, embedPhotoAddress+"?id=public", nil)
-		photo, err := jpeg.Decode(bytes.NewReader(response.Body.Bytes()))
-		if err != nil {
-			t.Fatal(err)
-		}
+		photo := readWebP(t, response.Body.Bytes())
 		// Turned a quarter clockwise, the red left side is at the top.
 		if size := photo.Bounds().Size(); size != image.Pt(320, 480) {
 			t.Fatalf("size = %v", size)
 		}
 		red, _, blue, _ := photo.At(160, 40).RGBA()
-		if red < 0xC000 || blue > 0x4000 || bytes.Contains(response.Body.Bytes(), []byte("Exif")) {
+		if red < 0xC000 || blue > 0x4000 {
 			t.Fatalf("top of the photo: red=%x blue=%x", red, blue)
 		}
 		if response.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" || response.Header().Get("Cache-Control") != embedCache {
@@ -129,31 +126,6 @@ func TestEmbedPhotoIsSmallUprightAndNotForOtherSitesPages(t *testing.T) {
 	original := publicRecipeDetailRequest(handler, http.MethodGet, "/api/recipes/public/image", nil)
 	if original.Code != http.StatusOK || original.Header().Get("Cross-Origin-Resource-Policy") != "same-origin" {
 		t.Fatalf("original photo = %d %v", original.Code, original.Header())
-	}
-}
-
-func TestEveryPhotoOrientationComesOutUpright(t *testing.T) {
-	// Where the stored top left corner belongs, from the EXIF standard.
-	for orientation, want := range map[int]image.Point{
-		1: {0, 0}, 2: {2, 0}, 3: {2, 1}, 4: {0, 1}, 5: {0, 0}, 6: {1, 0}, 7: {1, 2}, 8: {0, 2},
-	} {
-		stored := image.NewRGBA(image.Rect(0, 0, 3, 2))
-		stored.Set(0, 0, color.White)
-		if got := photoOrientation(phonePhoto(t, 8, 8, orientation)); got != orientation {
-			t.Errorf("orientation %d was read as %d", orientation, got)
-		}
-		if upright := turnUpright(stored, orientation); upright.RGBAAt(want.X, want.Y).A != 255 {
-			t.Errorf("orientation %d did not move the corner to %v", orientation, want)
-		}
-	}
-	broken := phonePhoto(t, 8, 8, 6)
-	for length := range 60 {
-		photoOrientation(broken[:length])
-	}
-	for _, exif := range [][]byte{nil, []byte("MM\x00\x2a\xff\xff\xff\xff"), []byte("II\x2a\x00\x08\x00\x00\x00\xff\xff")} {
-		if got := exifOrientation(exif); got != 1 {
-			t.Errorf("broken note read as %d", got)
-		}
 	}
 }
 

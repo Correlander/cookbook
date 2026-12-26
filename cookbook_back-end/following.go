@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"image"
 	"io"
 	"log"
 	"net/http"
@@ -983,18 +982,17 @@ func (h apiHandler) followedRecipeImage(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	defer response.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(response.Body, maxRecipeImageBytes+1))
-	if err != nil || response.StatusCode != http.StatusOK || len(data) > maxRecipeImageBytes {
+	data, err := io.ReadAll(io.LimitReader(response.Body, maxStoredPhotoBytes+1))
+	if err != nil || response.StatusCode != http.StatusOK || len(data) > maxStoredPhotoBytes {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
 	// The other site's word for the file type is not trusted.
-	_, format, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil || (format != "jpeg" && format != "png" && format != "webp") {
+	if http.DetectContentType(data) != "image/webp" {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	w.Header().Set("Content-Type", "image/"+format)
+	w.Header().Set("Content-Type", "image/webp")
 	// The photo is already public on its own site, and the address changes with
 	// the recipe's version, so a day in this browser's cache saves refetching.
 	w.Header().Set("Cache-Control", "private, max-age=86400")

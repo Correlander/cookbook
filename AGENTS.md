@@ -28,6 +28,8 @@ npm test && npm run lint && npm run build
 npm run e2e                    # browser tests; needs Go and Playwright's Chromium
 ```
 
+Photos need libvips: `apt-get install libvips-tools libheif-plugin-libde265`, or `brew install vips`. Without it, the photo tests fail and the app can't save photos.
+
 To run the app while working, copy `cookbook_back-end/.env.example` to `.env` beside it and set `COOKBOOK_ADMIN_EMAIL`. Then, in two terminals:
 
 ```sh

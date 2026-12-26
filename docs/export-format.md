@@ -14,4 +14,4 @@ Reference for the file a person downloads from account security, and how it is i
 
 ## Limits
 
-The file can be at most 100 MB, with 50 photos totalling 50 MB, 10,000 recipes, 1,000 cookbooks, 1,000 courses and 1,000 menus.
+The file can be at most 2 GB, counting photos, and everything except photos can be at most 100 MB. It can hold up to 10,000 recipes, 1,000 cookbooks, 1,000 courses and 1,000 menus.

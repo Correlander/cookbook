@@ -9,11 +9,21 @@ export interface ShoppingItem {
   amount: string;
   /** Which dishes use it, with the recipe's own note, as in "Roast chicken (skin on)". */
   uses: string[];
+  /** What each dish needs. Ticks are saved per dish, so everyone's list adds up even if they can't open every dish. */
+  parts: { dishID: string; amount: string }[];
 }
 
 interface Dish {
+  id: string;
   name: string;
   ingredients: RecipeIngredient[];
+}
+
+interface Line {
+  name: string;
+  quantities: string[];
+  uses: Set<string>;
+  parts: Map<string, string>;
 }
 
 /** Lowercase, with the last word made singular, so "Onions" and "onion" are one item. */
@@ -26,20 +36,22 @@ function ingredientKey(name: string): string {
 
 /** One item per ingredient across the meal, in the order the dishes mention them. */
 export function shoppingList(dishes: Dish[]): ShoppingItem[] {
-  const items = new Map<string, { name: string; quantities: string[]; uses: Set<string> }>();
+  const items = new Map<string, Line>();
   for (const dish of dishes) {
     for (const { name, quantity, notes } of dish.ingredients) {
       const key = ingredientKey(name);
-      const item = items.get(key) ?? { name: name.trim(), quantities: [], uses: new Set() };
+      const item: Line = items.get(key) ?? { name: name.trim(), quantities: [], uses: new Set(), parts: new Map() };
       item.quantities.push(quantity?.trim() ?? "");
       item.uses.add(notes?.trim() ? `${dish.name} (${notes.trim()})` : dish.name);
+      const earlier = item.parts.get(dish.id);
+      item.parts.set(dish.id, earlier === undefined ? quantity?.trim() ?? "" : `${earlier} + ${quantity?.trim() ?? ""}`);
       items.set(key, item);
     }
   }
-  return [...items].map(([key, { name, quantities, uses }]) => {
+  return [...items].map(([key, { name, quantities, uses, parts }]) => {
     const amount = addQuantities(quantities);
     // One dish says how much and another does not: the total alone would be too little.
-    return { key, name, amount: amount && quantities.includes("") ? `${amount} + some more` : amount, uses: [...uses] };
+    return { key, name, amount: amount && quantities.includes("") ? `${amount} + some more` : amount, uses: [...uses], parts: [...parts].map(([dishID, partAmount]) => ({ dishID, amount: partAmount })) };
   });
 }
 

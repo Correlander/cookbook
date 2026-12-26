@@ -2,7 +2,7 @@ import type { CreatorAttribution } from "../../apiModels";
 
 type CreatorCreditsProps = {
   attributions?: CreatorAttribution[];
-  resourceKind: "recipe" | "cookbook" | "course";
+  resourceKind: "recipe" | "cookbook" | "course" | "menu";
   variant?: "compact" | "detail";
   currentUserID?: string | null;
 };

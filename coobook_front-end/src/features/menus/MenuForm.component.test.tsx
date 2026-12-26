@@ -1,15 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { PrivateMenu } from "../../apiModels";
+import type { Menu } from "../../apiModels";
 import MenuForm from "./MenuForm.tsx";
 
 const menuID = "a".repeat(32);
 
-function menu(version = 2): PrivateMenu {
+function menu(version = 2): Menu {
   return {
     id: menuID,
     title: "Weeknight meals",
     note: "Keep it simple",
+    yours: true,
     version,
     created_at: "2026-11-04T20:00:00Z",
     updated_at: "2026-11-04T21:00:00Z",

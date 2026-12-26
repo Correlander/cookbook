@@ -7,7 +7,7 @@ import LibraryCollection from "../features/library/LibraryCollection.tsx";
 import { fetchLibraryCourses, fetchLibraryPage, removeCookbookBookmark, removeCourseBookmark, removeRecipeBookmark } from "../features/library/libraryApi.ts";
 import ViewSwitcher from "../components/ViewSwitcher.tsx";
 import Toast from "../shared/Toast.tsx";
-import { fetchPrivateMenuPage } from "../features/menus/menuApi.ts";
+import { fetchMenuPage } from "../features/menus/menuApi.ts";
 import usePublicAuthConfig from "../features/auth/usePublicAuthConfig.ts";
 
 type LibraryItem = LibraryRecipeItem | LibraryCookbookItem | LibraryCourseItem | LibraryMenuItem;
@@ -105,7 +105,7 @@ function LibraryPageView() {
     if (!keepNotice) setNotice(null);
     try {
       const result = requestedType === "menus"
-        ? await fetchPrivateMenuPage(0).then((result) => ({ items: result.menus.map((menu): LibraryMenuItem => ({ menu })), total: result.total, limit: result.limit, offset: result.offset }))
+        ? await fetchMenuPage(0).then((result) => ({ items: result.menus.map((menu): LibraryMenuItem => ({ menu })), total: result.total, limit: result.limit, offset: result.offset }))
         : requestedType === "courses"
         ? await fetchLibraryCourses(0)
         : requestedType === "recipes"
@@ -191,7 +191,7 @@ function LibraryPageView() {
       const result = requestedType === "courses"
         ? await fetchLibraryCourses(requestedOffset)
         : requestedType === "menus"
-          ? await fetchPrivateMenuPage(requestedOffset).then((result) => ({ items: result.menus.map((menu): LibraryMenuItem => ({ menu })), total: result.total, limit: result.limit, offset: result.offset }))
+          ? await fetchMenuPage(requestedOffset).then((result) => ({ items: result.menus.map((menu): LibraryMenuItem => ({ menu })), total: result.total, limit: result.limit, offset: result.offset }))
         : requestedType === "recipes"
           ? await fetchLibraryPage("recipes", requestedOffset, currentPage.query)
           : await fetchLibraryPage("cookbooks", requestedOffset);

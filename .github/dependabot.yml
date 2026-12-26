@@ -1,7 +1,9 @@
 version: 2
 
-# One small-updates pull request a month per area. Major versions come one at a
-# time, because they can need code changes. Security fixes don't wait for the month.
+# Once a month, at most one pull request of small updates per area, plus one that
+# holds all major versions of the page's libraries. Those go together because they
+# depend on each other: a new Vite plugin, for example, needs the new Vite.
+# Security fixes don't wait for the month.
 updates:
   - package-ecosystem: npm
     directory: /coobook_front-end
@@ -9,16 +11,20 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 3
     groups:
       page-libraries:
         update-types: [minor, patch]
+      page-major-versions:
+        update-types: [major]
       page-security:
         applies-to: security-updates
         patterns: ["*"]
     ignore:
       # Must match the Node version in .nvmrc and deploy/Dockerfile.frontend.
       - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint and @astrojs/check don't accept TypeScript 7.
+      - dependency-name: typescript
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: gomod
@@ -27,10 +33,9 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
-    open-pull-requests-limit: 3
     groups:
       server-libraries:
-        update-types: [minor, patch]
+        patterns: ["*"]
       server-security:
         applies-to: security-updates
         patterns: ["*"]
@@ -43,7 +48,7 @@ updates:
       default-days: 7
     groups:
       containers:
-        update-types: [minor, patch]
+        patterns: ["*"]
     ignore:
       # Change Node's major version by hand, together with .nvmrc.
       - dependency-name: node

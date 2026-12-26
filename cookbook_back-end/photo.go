@@ -12,14 +12,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
-	"sync"
 	"time"
 )
 
 const (
 	maxPhotoUploadBytes = 25 << 20
 	maxStoredPhotoBytes = 5 << 20
-	maxPhotoPixels      = 50_000_000
+	maxPhotoPixels      = 64_000_000
 	// storedPhotoSide is sharp on a large screen; embedPhotoSide is twice the
 	// size at which an embed shows the photo, for screens that pack two dots
 	// into each pixel.
@@ -35,7 +34,7 @@ var (
 
 	photoSize = regexp.MustCompile(` (\d+)x(\d+) `)
 	// Opening a large photo takes a lot of memory, so it happens one at a time.
-	photoTurn sync.Mutex
+	photoTurn = make(chan struct{}, 1)
 )
 
 // convertPhoto draws a photo again as an upright WebP in standard colors, at
@@ -44,8 +43,12 @@ var (
 // it was taken, the device, captions, previews. libvips does the work, in its
 // own process, so a hostile file can't reach the server's memory.
 func convertPhoto(ctx context.Context, data []byte, side int) ([]byte, error) {
-	photoTurn.Lock()
-	defer photoTurn.Unlock()
+	select {
+	case photoTurn <- struct{}{}:
+		defer func() { <-photoTurn }()
+	case <-ctx.Done(): // The person left while waiting.
+		return nil, ctx.Err()
+	}
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	dir, err := os.MkdirTemp("", "cookbook-photo-*")

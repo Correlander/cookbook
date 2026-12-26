@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 )
 
 // smallWebP is a photo of two by two pixels, as Cookbook stores them.
@@ -133,7 +134,7 @@ func TestLargePhotosAreShrunkAndTransparencyStays(t *testing.T) {
 
 func TestFilesThatAreNotGoodPhotosAreRefused(t *testing.T) {
 	var huge bytes.Buffer
-	if err := png.Encode(&huge, image.NewGray(image.Rect(0, 0, 10_000, 5_001))); err != nil {
+	if err := png.Encode(&huge, image.NewGray(image.Rect(0, 0, 10_000, 6_401))); err != nil {
 		t.Fatal(err)
 	}
 	photo := phonePhoto(t, 400, 300, 1)
@@ -155,6 +156,16 @@ func TestFilesThatAreNotGoodPhotosAreRefused(t *testing.T) {
 func TestMissingLibvipsIsReported(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
 	if _, err := convertPhoto(t.Context(), phonePhoto(t, 8, 8, 1), storedPhotoSide); !errors.Is(err, errNoPhotoTool) {
+		t.Errorf("err = %v", err)
+	}
+}
+
+func TestAnUploadStopsWaitingWhenThePersonLeaves(t *testing.T) {
+	photoTurn <- struct{}{} // Another photo is being opened.
+	defer func() { <-photoTurn }()
+	ctx, leave := context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer leave()
+	if _, err := convertPhoto(ctx, phonePhoto(t, 8, 8, 1), storedPhotoSide); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("err = %v", err)
 	}
 }

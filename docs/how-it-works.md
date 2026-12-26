@@ -20,7 +20,7 @@ flowchart LR
 - **The Go program** decides everything that matters: who you are, what you can read, what you can change. Hiding a button on a page is a convenience. The Go program is the lock.
 - **SQLite** is a database kept in a single file. Photos sit next to it in a folder. A full backup needs both.
 
-The program also does housekeeping while it runs: it empties old trash and history once a day, clears expired sign-ins once an hour, and reads followed cookbooks on other sites about once an hour.
+The program also does housekeeping while it runs: it empties old trash and history once a day, clears expired sign-ins once an hour, and reads the other sites it follows about once an hour.
 
 ## Words that sound alike
 
@@ -38,7 +38,8 @@ Most confusion about this app comes from these.
 | **Published** | A second switch, separate from visibility. A recipe must be public *and* published before strangers see it |
 | **Bookmark** | A pointer to someone else's recipe. If you lose access, the bookmark goes blank |
 | **Copy** (called *fork* in code) | Your own separate recipe, which you can edit. Photos are not copied |
-| **Following** | This site reads a public cookbook on another Cookbook site and keeps an up-to-date, read-only copy for its own people |
+| **Following** | This site reads what another Cookbook site shares and keeps an up-to-date, read-only copy for its own people. It can follow the whole site, a cookbook or a single recipe |
+| **Catalogue** | One list of every public recipe on a site, for other sites and programs to read |
 | **Export** | One person's recipes in a file, to take elsewhere |
 | **Backup** | The entire server: everyone's data and photos |
 
@@ -81,19 +82,22 @@ Publishing also requires you to have a creator profile with a name.
 
 **Share** on a recipe copies its link and says who can open it. For a public recipe, that one link works for people and for other recipe apps: the page carries the recipe in schema.org's standard form, which many recipe apps can import. A recipe that isn't public carries nothing extra, even when its owner opens it.
 
-**With other Cookbook sites: let them follow a cookbook.** Following works like a podcast. If your site allows public browsing and a cookbook is public, someone who runs another Cookbook site can paste the cookbook's address into theirs. There is no separate switch: whatever a stranger can read in that cookbook can be followed, and nothing else is included. See [Following a cookbook on another site](#following-a-cookbook-on-another-site).
+**With other sites: the catalogue.** If your site allows public browsing, it also publishes one list of its public recipes and cookbooks, at `/api/public/catalogue`. It uses the standard JSON Feed form, so feed readers and other programs can read it, and each entry carries the same schema.org recipe as the recipe's own page. Someone who runs another Cookbook site can choose from it what to follow. There is no separate switch: the catalogue holds what a stranger can already read, and nothing else. A site without public browsing has no catalogue. See [Following another site](#following-another-site).
 
-### Following a cookbook on another site
+### Following another site
 
-- **Who chooses.** The instance owner and administrators add and remove followed cookbooks, on the Cookbooks page. Everyone signed in to the site can read them. Signed-out visitors can't.
+- **Who chooses.** The instance owner and administrators choose, on the Cookbooks page. Everyone signed in to the site can read what is followed. Signed-out visitors can't.
+- **What to choose.** Paste the address of the other site, or of a cookbook or recipe on it, and tick what you want. The whole site or a whole cookbook also brings the recipes added later. A single recipe stays up to date and brings nothing else. "Change what we follow" opens the same list again.
 - **What you see.** Followed cookbooks sit under their own "Following" heading, always with the other site's address. Their recipes can be read and cooked from, but not edited, and they never mix with your family's own recipes. They can't be put straight into a menu, and the Library's search doesn't find them.
 - **Saving your own copy.** Anyone signed in can save a copy of a followed recipe. The copy is theirs, private and editable, and can go into a menu. It keeps the cook's name and a link to the original. It doesn't follow later changes, and it stays if the cook takes the original back. The photo isn't copied.
 - **Staying up to date.** Your site asks the other one for changes about once an hour. New and changed recipes are marked for two weeks.
-- **When a cook takes something back.** If a recipe or the whole cookbook stops being public, it disappears from your site at the next check. That relies on your site running this app as it is. Nobody can force a copy off someone else's computer, so treat anything public as copyable.
+- **When a cook takes something back.** If a recipe, a cookbook or the whole site stops being public, it disappears from your site at the next check. Your choice is remembered, so it comes back if it is shared again. That relies on your site running this app as it is. Nobody can force a copy off someone else's computer, so treat anything public as copyable.
 - **When the other site is down.** The recipes you already have stay, with a note saying when they were last read. Photos are fetched when someone looks at them, so those are missing until it returns.
 - **What the other site learns.** Only that your server asked. It isn't told who your people are or what they read, though it can see when a photo is fetched.
 
 The other side needs no keys, approval or accounts.
+
+A catalogue lists at most 2,000 recipes, or 8 MB. On a larger site only the most recently changed ones can be followed, and the choosing screen says so.
 
 ### Things that may surprise you
 

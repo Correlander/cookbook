@@ -1,53 +1,60 @@
 import { useEffect, useState } from "react";
 import AppNavigation from "./AppNavigation.tsx";
 import { AppSessionProvider, SessionCheckError, useAppSession } from "./AppSession.tsx";
-import type { PublicRecipeDetail } from "../apiModels";
+import type { FollowedSite, PublicRecipeDetail } from "../apiModels";
 import RecipeDialog from "../features/recipes/RecipeDialog.tsx";
-import FollowedCookbookDetail from "../features/following/FollowedCookbookDetail.tsx";
+import ChooseFollowed from "../features/following/ChooseFollowed.tsx";
+import FollowedSiteDetail from "../features/following/FollowedSiteDetail.tsx";
 import {
   copyFollowedRecipe,
-  followedCookbookHref,
+  followedGroups,
+  followedHref,
   followedSource,
-  getFollowedCookbook,
   getFollowedRecipe,
-  listFollowedCookbooks,
+  getFollowedSite,
+  listFollowedSites,
+  siteName,
 } from "../features/following/followingApi.ts";
-import type { FollowedCookbook } from "../features/following/followingApi.ts";
 
 type FollowedPage =
-  | { status: "loading" | "unavailable" }
-  | { status: "ready"; book: FollowedCookbook; canManage: boolean; recipe: PublicRecipeDetail | null };
+  | { status: "loading" }
+  | { status: "unavailable" }
+  | { status: "choose"; address: string }
+  | { status: "ready"; site: FollowedSite; groupID: string; canManage: boolean; recipe: PublicRecipeDetail | null };
 
 async function loadPage(): Promise<FollowedPage> {
   const params = new URLSearchParams(window.location.search);
+  const address = params.get("choose") ?? "";
+  if (address) return { status: "choose", address };
   const id = params.get("id") ?? "";
   const recipeID = params.get("recipe") ?? "";
   if (!id) return { status: "unavailable" };
-  const [book, list, recipe] = await Promise.all([
-    getFollowedCookbook(id),
-    listFollowedCookbooks(),
+  const [site, list, recipe] = await Promise.all([
+    getFollowedSite(id),
+    listFollowedSites(),
     recipeID ? getFollowedRecipe(id, recipeID) : null,
   ]);
-  return { status: "ready", book, canManage: list.can_manage, recipe };
+  return { status: "ready", site, groupID: params.get("cookbook") ?? "", canManage: list.can_manage, recipe };
 }
 
-function FollowedRecipe({ book, recipe }: { book: FollowedCookbook; recipe: PublicRecipeDetail }) {
+function FollowedRecipe({ site, groupID, recipe }: { site: FollowedSite; groupID: string; recipe: PublicRecipeDetail }) {
+  const group = followedGroups(site).find((item) => item.id === groupID);
   return (
     <>
       <h1 className="sr-only">Recipe: {recipe.title}</h1>
       <section className="cookbook-dashboard" aria-label="Recipe detail navigation">
-        <a className="text-link" href={followedCookbookHref(book.id)}>Back to {book.title}</a>
+        <a className="text-link" href={followedHref(site.id, group?.id)}>Back to {group?.title ?? siteName(site)}</a>
       </section>
       <RecipeDialog
         recipe={recipe}
         currentUserID={null}
         presentation="page"
         followedFrom={{
-          source: followedSource(book),
-          host: book.site_host,
-          url: `${new URL(book.source_url).origin}/recipe?id=${encodeURIComponent(recipe.id)}`,
+          source: followedSource(site),
+          host: site.site_host,
+          url: `https://${site.site_host}/recipe?id=${encodeURIComponent(recipe.id)}`,
           onCopy: async () => {
-            const copy = await copyFollowedRecipe(book.id, recipe.id);
+            const copy = await copyFollowedRecipe(site.id, recipe.id);
             window.location.assign(`/recipe?id=${encodeURIComponent(copy.id)}`);
           },
         }}
@@ -92,23 +99,25 @@ function FollowingPage() {
           <SessionCheckError message={state.message} onRetry={() => void refreshSession()} />
         ) : state.status === "anonymous" ? (
           <section className="cookbook-dashboard" aria-labelledby="following-signin-title">
-            <h1 id="following-signin-title">Sign in to see this cookbook</h1>
-            <p>Cookbooks followed from other sites are for people with an account here.</p>
+            <h1 id="following-signin-title">Sign in to see these recipes</h1>
+            <p>What this site follows on other sites is for people with an account here.</p>
             <a className="button button--green" href="/?signin=1">Sign in</a>
           </section>
         ) : state.status === "loading" || page.status === "loading" ? (
-          <p className="cookbook-dashboard" role="status">Loading cookbook…</p>
+          <p className="cookbook-dashboard" role="status">Loading recipes…</p>
         ) : page.status === "unavailable" ? (
           <section className="cookbook-dashboard" aria-labelledby="following-unavailable-title">
             <h1 id="following-unavailable-title">Not available</h1>
-            <p>This site doesn&apos;t follow that cookbook, or its cook has taken the recipe back.</p>
+            <p>This site doesn&apos;t follow that, or its cook has taken the recipe back.</p>
             <a className="text-link" href="/cookbooks">Back to cookbooks</a>
           </section>
-        ) : page.status === "ready" && page.recipe ? (
-          <FollowedRecipe book={page.book} recipe={page.recipe} />
-        ) : page.status === "ready" ? (
-          <FollowedCookbookDetail initialBook={page.book} canManage={page.canManage} />
-        ) : null}
+        ) : page.status === "choose" ? (
+          <ChooseFollowed address={page.address} />
+        ) : page.recipe ? (
+          <FollowedRecipe site={page.site} groupID={page.groupID} recipe={page.recipe} />
+        ) : (
+          <FollowedSiteDetail initialSite={page.site} groupID={page.groupID} canManage={page.canManage} />
+        )}
       </main>
     </div>
   );

@@ -472,30 +472,45 @@ BEGIN SELECT RAISE(ABORT, 'course bookmark limit reached'); END;
 -- account. Times are Unix seconds. recipe_json is what the other site sent, after
 -- checks, because nothing here edits it or searches inside it.
 
-CREATE TABLE followed_cookbooks (
+CREATE TABLE followed_sites (
   id TEXT PRIMARY KEY,
-  origin TEXT NOT NULL,
-  cookbook_id TEXT NOT NULL,
+  origin TEXT NOT NULL UNIQUE,
   site_name TEXT NOT NULL,
-  title TEXT NOT NULL,
-  description TEXT NOT NULL,
+  everything INTEGER NOT NULL CHECK(everything IN (0,1)),
   offered_recipe_count INTEGER NOT NULL,
   state TEXT NOT NULL CHECK(state IN ('ok','unreachable','withdrawn')),
   etag TEXT NOT NULL,
-  followed_at INTEGER NOT NULL,
   last_checked_at INTEGER NOT NULL,
-  last_read_at INTEGER NOT NULL,
-  UNIQUE(origin,cookbook_id)
+  last_read_at INTEGER NOT NULL
+);
+
+-- The cookbooks and single recipes ticked on a site that isn't followed whole.
+-- They stay when the other site stops sharing them, in case it does so again.
+CREATE TABLE followed_choices (
+  site_id TEXT NOT NULL REFERENCES followed_sites(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK(kind IN ('cookbook','recipe')),
+  item_id TEXT NOT NULL,
+  PRIMARY KEY(site_id,kind,item_id)
+);
+
+CREATE TABLE followed_cookbooks (
+  site_id TEXT NOT NULL REFERENCES followed_sites(id) ON DELETE CASCADE,
+  cookbook_id TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  PRIMARY KEY(site_id,cookbook_id)
 );
 
 CREATE TABLE followed_recipes (
-  follow_id TEXT NOT NULL REFERENCES followed_cookbooks(id) ON DELETE CASCADE,
+  site_id TEXT NOT NULL REFERENCES followed_sites(id) ON DELETE CASCADE,
   recipe_id TEXT NOT NULL,
   position INTEGER NOT NULL,
   recipe_json TEXT NOT NULL,
+  cookbook_ids_json TEXT NOT NULL,
   first_seen_at INTEGER NOT NULL,
   changed_at INTEGER NOT NULL,
-  PRIMARY KEY(follow_id,recipe_id)
+  PRIMARY KEY(site_id,recipe_id)
 );
 
 -- What a new site starts with. These come last because they check other tables.

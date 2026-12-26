@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { lazy, useEffect, useRef, useState } from "react";
+import { lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { errorMessage, passkeySchema } from "../../apiModels.ts";
 import { useAppSession } from "../../app/AppSession.tsx";
@@ -100,7 +100,9 @@ export default function AuthEntry(props: AuthEntryProps) {
     shouldShowDialog,
   );
 
-  useEffect(() => {
+  // A layout effect, so it is done before the page shows the new account. Later,
+  // it could close a sign-in dialog that someone opened right after signing out.
+  useLayoutEffect(() => {
     const actorID = currentUser?.id ?? null;
     if (actorID === previousActorID.current) return;
     previousActorID.current = actorID;

@@ -13,48 +13,75 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 )
 
-// Following is a one-way subscription to a public cookbook on another Cookbook
-// site. This site reads the other site's feed about once an hour and keeps a
-// read-only copy.
+// Following is a one-way subscription to what another Cookbook site shares with
+// the public: everything, some of its cookbooks, or single recipes. This site
+// reads the other site's catalogue about once an hour and keeps a read-only copy
+// of what was chosen.
 const (
 	followCheckInterval  = time.Hour
 	followWorkerPoll     = 5 * time.Minute
 	followRequestTimeout = 30 * time.Second
 	followNewsWindow     = 14 * 24 * time.Hour
-	maxFollowedCookbooks = 100
-	maxFollowFeedBytes   = cookbookFeedMaxBytes + 2<<20
+	maxFollowedSites     = 100
+	maxFollowChoices     = 5000
+	maxCatalogueRead     = catalogueMaxBytes + 2<<20
 )
 
 var (
-	errFollowAddress     = errors.New("not the address of a cookbook on a Cookbook site")
-	errFollowNotOffered  = errors.New("the other site does not offer this cookbook")
-	errFollowNotFound    = errors.New("followed cookbook not found")
-	followedIDPattern    = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
-	followedTitleMaximum = 200
+	errFollowAddress   = errors.New("not the address of a Cookbook site")
+	errFollowOwnSite   = errors.New("the address is this site's own")
+	errNotOffered      = errors.New("the other site shares nothing with the public")
+	errSiteUnreadable  = errors.New("the other site could not be read")
+	errTooManyFollowed = errors.New("this site follows as many sites as it can")
+	errFollowNotFound  = errors.New("followed site not found")
+	followedIDPattern  = regexp.MustCompile(`^[A-Za-z0-9_-]{1,200}$`)
 )
 
-type followedCookbook struct {
-	ID          string `json:"id"`
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	SiteName    string `json:"site_name"`
+type followedSite struct {
+	ID       string `json:"id"`
+	SiteName string `json:"site_name"`
 	// SiteHost is the part another site cannot make up, so the page always
 	// shows it next to the name the site gave itself.
-	SiteHost           string                  `json:"site_host"`
-	SourceURL          string                  `json:"source_url"`
-	State              string                  `json:"state"`
-	RecipeCount        int                     `json:"recipe_count"`
-	OfferedRecipeCount int                     `json:"offered_recipe_count"`
-	NewsCount          int                     `json:"news_count"`
-	LastReadAt         string                  `json:"last_read_at"`
-	Recipes            []followedRecipeSummary `json:"recipes,omitempty"`
+	SiteHost           string `json:"site_host"`
+	State              string `json:"state"`
+	Everything         bool   `json:"everything"`
+	OfferedRecipeCount int    `json:"offered_recipe_count"`
+	LastReadAt         string `json:"last_read_at"`
+	followedCount
+	Cookbooks []followedBook `json:"cookbooks"`
+	// Others counts the recipes that are in none of Cookbooks.
+	Others  followedCount           `json:"others"`
+	Recipes []followedRecipeSummary `json:"recipes,omitempty"`
+}
 
-	origin, cookbookID string
+type followedCount struct {
+	RecipeCount int `json:"recipe_count"`
+	NewsCount   int `json:"news_count"`
+}
+
+func (c *followedCount) add(news string) {
+	c.RecipeCount++
+	if news != "" {
+		c.NewsCount++
+	}
+}
+
+type followedBook struct {
+	catalogueBook
+	followedCount
+}
+
+// followChoices is what this site's managers ticked.
+type followChoices struct {
+	Everything  bool     `json:"everything"`
+	CookbookIDs []string `json:"cookbook_ids"`
+	RecipeIDs   []string `json:"recipe_ids"`
 }
 
 type followedRecipeSummary struct {
@@ -65,15 +92,23 @@ type followedRecipeSummary struct {
 	CookTime    int    `json:"cook_time_minutes"`
 	StepCount   int    `json:"step_count"`
 	Image       string `json:"image,omitempty"`
-	// News is "new" or "changed" for two weeks after the feed brought it.
-	News string `json:"news,omitempty"`
+	// News is "new" or "changed" for two weeks after a check brought it.
+	News        string   `json:"news,omitempty"`
+	CookbookIDs []string `json:"cookbook_ids"`
 }
 
-type followFeed struct {
-	siteName, title, description, etag string
-	offeredRecipeCount                 int
-	recipes                            []publicRecipeDetail
-	unchanged                          bool
+// offeredCatalogue is another site's catalogue after checking it.
+type offeredCatalogue struct {
+	siteName, etag string
+	recipeCount    int
+	books          []catalogueBook
+	recipes        []offeredRecipe
+	unchanged      bool
+}
+
+type offeredRecipe struct {
+	publicRecipeDetail
+	bookIDs []string
 }
 
 func buildFollowClient() *http.Client {
@@ -85,29 +120,33 @@ func buildFollowClient() *http.Client {
 	return client
 }
 
-// parseFollowAddress accepts the address of a cookbook page, as copied from a
-// browser, and returns the site and the cookbook it names.
-func parseFollowAddress(raw string) (origin, cookbookID string, err error) {
+// parseFollowAddress accepts the address of any page on another site, as copied
+// from a browser. A cookbook's or recipe's own page also says which one is meant.
+func parseFollowAddress(raw string) (origin string, meant followChoices, err error) {
 	raw = strings.TrimSpace(raw)
 	if len(raw) > 2000 {
-		return "", "", errFollowAddress
+		return "", meant, errFollowAddress
 	}
 	if !strings.Contains(raw, "://") {
 		raw = "https://" + raw
 	}
 	parsed, err := url.Parse(raw)
-	if err != nil || parsed.User != nil || (parsed.Path != "/cookbook" && parsed.Path != "/cookbook.html") {
-		return "", "", errFollowAddress
+	if err != nil || parsed.User != nil {
+		return "", meant, errFollowAddress
 	}
 	origin, err = canonicalSiteOrigin(parsed.Scheme + "://" + parsed.Host)
 	if err != nil {
-		return "", "", errFollowAddress
+		return "", meant, errFollowAddress
 	}
-	cookbookID = parsed.Query().Get("id")
-	if !followedIDPattern.MatchString(cookbookID) {
-		return "", "", errFollowAddress
+	if id := parsed.Query().Get("id"); followedIDPattern.MatchString(id) {
+		switch strings.TrimSuffix(parsed.Path, ".html") {
+		case "/cookbook":
+			meant.CookbookIDs = []string{id}
+		case "/recipe":
+			meant.RecipeIDs = []string{id}
+		}
 	}
-	return origin, cookbookID, nil
+	return origin, meant, nil
 }
 
 func followGet(ctx context.Context, client *http.Client, address, etag string) (*http.Response, error) {
@@ -122,78 +161,94 @@ func followGet(ctx context.Context, client *http.Client, address, etag string) (
 	return client.Do(request)
 }
 
-func readFollowFeed(ctx context.Context, client *http.Client, origin, cookbookID, etag string) (followFeed, error) {
-	response, err := followGet(ctx, client, origin+"/api/public/cookbooks/"+cookbookID+"/feed", etag)
+func readOfferedCatalogue(ctx context.Context, client *http.Client, origin, etag string) (offeredCatalogue, error) {
+	response, err := followGet(ctx, client, origin+catalogueAddress, etag)
 	if err != nil {
-		return followFeed{}, err
+		return offeredCatalogue{}, err
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusNotModified && etag != "" {
-		return followFeed{unchanged: true}, nil
+		return offeredCatalogue{unchanged: true}, nil
 	}
-	body, err := io.ReadAll(io.LimitReader(response.Body, maxFollowFeedBytes+1))
+	body, err := io.ReadAll(io.LimitReader(response.Body, maxCatalogueRead+1))
 	if err != nil {
-		return followFeed{}, err
+		return offeredCatalogue{}, err
 	}
-	if len(body) > maxFollowFeedBytes || !utf8.Valid(body) {
-		return followFeed{}, errors.New("cookbook feed is too large or not text")
+	if len(body) > maxCatalogueRead || !utf8.Valid(body) {
+		return offeredCatalogue{}, errors.New("catalogue is too large or not text")
 	}
 	if response.StatusCode == http.StatusNotFound {
-		// Only Cookbook's own answer counts as "no longer offered". A 404 page
+		// Only Cookbook's own answer counts as "no longer shared". A 404 page
 		// from a half-configured server must not erase what was followed.
 		var answer struct {
 			Error string `json:"error"`
 		}
 		if json.Unmarshal(body, &answer) == nil && answer.Error == "not_found" {
-			return followFeed{}, errFollowNotOffered
+			return offeredCatalogue{}, errNotOffered
 		}
 	}
 	if response.StatusCode != http.StatusOK {
-		return followFeed{}, fmt.Errorf("cookbook feed returned status %d", response.StatusCode)
+		return offeredCatalogue{}, fmt.Errorf("catalogue returned status %d", response.StatusCode)
 	}
-	feed, err := decodeFollowFeed(body, cookbookID)
-	feed.etag = response.Header.Get("ETag")
-	if len(feed.etag) > 200 {
-		feed.etag = ""
+	offered, err := decodeCatalogue(body)
+	offered.etag = response.Header.Get("ETag")
+	if len(offered.etag) > 200 {
+		offered.etag = ""
 	}
-	return feed, err
+	return offered, err
 }
 
-func decodeFollowFeed(body []byte, cookbookID string) (followFeed, error) {
-	var document cookbookFeed
-	if err := json.Unmarshal(body, &document); err != nil {
-		return followFeed{}, errors.New("cookbook feed is not readable")
+func decodeCatalogue(body []byte) (offeredCatalogue, error) {
+	var list catalogue
+	if err := json.Unmarshal(body, &list); err != nil {
+		return offeredCatalogue{}, errors.New("catalogue is not readable")
 	}
-	title := strings.TrimSpace(document.Cookbook.Title)
-	if document.Format != cookbookFeedFormat || document.Version != cookbookFeedVersion || document.Cookbook.ID != cookbookID ||
-		title == "" || len(title) > followedTitleMaximum || len(document.Cookbook.Description) > 5000 || len(document.SiteName) > 500 ||
-		len(document.Recipes) > cookbookFeedMaxRecipes || document.Cookbook.RecipeCount < 0 {
-		return followFeed{}, errors.New("cookbook feed has an unsupported shape")
+	// Any other JSON Feed lacks the list of cookbooks.
+	if list.Version != catalogueVersion || list.Cookbook.Cookbooks == nil || len(list.Title) > 500 || len(list.Items) > catalogueMaxRecipes || list.Cookbook.RecipeCount < 0 {
+		return offeredCatalogue{}, errors.New("catalogue has an unsupported shape")
 	}
-	feed := followFeed{siteName: strings.TrimSpace(document.SiteName), title: title, description: document.Cookbook.Description, offeredRecipeCount: document.Cookbook.RecipeCount}
-	seen := make(map[string]struct{}, len(document.Recipes))
-	for _, raw := range document.Recipes {
-		// One recipe this version can't show must not block the others.
-		item, ok := decodeFollowedRecipe(raw)
-		if _, duplicate := seen[item.ID]; !ok || duplicate {
+	offered := offeredCatalogue{siteName: strings.TrimSpace(list.Title), recipeCount: list.Cookbook.RecipeCount}
+	seenBooks := map[string]bool{}
+	for _, book := range list.Cookbook.Cookbooks {
+		book.Title = strings.TrimSpace(book.Title)
+		if seenBooks[book.ID] || !followedIDPattern.MatchString(book.ID) || book.Title == "" || len(book.Title) > 200 || len(book.Description) > 5000 {
 			continue
 		}
-		seen[item.ID] = struct{}{}
-		feed.recipes = append(feed.recipes, item)
+		seenBooks[book.ID] = true
+		offered.books = append(offered.books, book)
 	}
-	return feed, nil
+	seenRecipes := map[string]bool{}
+	for _, raw := range list.Items {
+		// One recipe this version can't show must not block the others.
+		item, ok := decodeOfferedRecipe(raw)
+		if !ok || seenRecipes[item.ID] {
+			continue
+		}
+		seenRecipes[item.ID] = true
+		offered.recipes = append(offered.recipes, item)
+	}
+	return offered, nil
 }
 
-// decodeFollowedRecipe holds another site's recipe to the same limits as one
+// decodeOfferedRecipe holds another site's recipe to the same limits as one
 // written here.
-func decodeFollowedRecipe(raw []byte) (publicRecipeDetail, bool) {
-	var item publicRecipeDetail
-	if json.Unmarshal(raw, &item) != nil || !followedIDPattern.MatchString(item.ID) || len(item.CreatorName) > 200 || item.Version < 0 {
-		return publicRecipeDetail{}, false
+func decodeOfferedRecipe(raw []byte) (offeredRecipe, bool) {
+	var entry catalogueItem
+	if json.Unmarshal(raw, &entry) != nil {
+		return offeredRecipe{}, false
+	}
+	item, ok := readSchemaRecipe(entry.Cookbook.Recipe)
+	item.ID, item.Version, item.Tags = entry.Cookbook.RecipeID, entry.Cookbook.Version, entry.Tags
+	if !ok || !followedIDPattern.MatchString(item.ID) || len(item.CreatorName) > 200 || item.Version < 0 {
+		return offeredRecipe{}, false
+	}
+	if entry.Image != "" {
+		// Only whether there is a photo matters. Its address is worked out here.
+		item.Image = "/api/recipes/" + item.ID + "/image"
 	}
 	input := recipeInput{Title: item.Title, Description: item.Description, Ingredients: item.Ingredients, Steps: item.Steps, Servings: item.Servings, PrepTime: item.PrepTime, CookTime: item.CookTime, Tags: item.Tags}
 	if input.validate() != nil {
-		return publicRecipeDetail{}, false
+		return offeredRecipe{}, false
 	}
 	item.Title, item.Description, item.Tags = input.Title, input.Description, input.Tags
 	if item.Ingredients == nil {
@@ -202,7 +257,7 @@ func decodeFollowedRecipe(raw []byte) (publicRecipeDetail, bool) {
 	if item.Steps == nil {
 		item.Steps = []recipeStep{}
 	}
-	return item, true
+	return offeredRecipe{publicRecipeDetail: item, bookIDs: entry.Cookbook.CookbookIDs}, true
 }
 
 // sameFollowedRecipe ignores bookkeeping, so that republishing a recipe without
@@ -216,75 +271,156 @@ func sameFollowedRecipe(before, after publicRecipeDetail) bool {
 	return firstErr == nil && secondErr == nil && bytes.Equal(first, second)
 }
 
-// saveFollowFeed replaces the kept copy with what the feed now offers. A recipe
-// that has left the feed is deleted here too: its cook took it back.
-func saveFollowFeed(ctx context.Context, tx *sql.Tx, followID string, feed followFeed, now int64) error {
-	result, err := tx.ExecContext(ctx, `UPDATE followed_cookbooks SET site_name=?,title=?,description=?,offered_recipe_count=?,state='ok',etag=?,last_checked_at=?,last_read_at=? WHERE id=?`,
-		feed.siteName, feed.title, feed.description, feed.offeredRecipeCount, feed.etag, now, now, followID)
+// chosen returns the cookbooks and recipes to keep. A recipe's bookIDs are cut
+// down to the cookbooks that were chosen.
+func (c followChoices) chosen(offered offeredCatalogue) ([]catalogueBook, []offeredRecipe) {
+	books, recipes := []catalogueBook{}, []offeredRecipe{}
+	keptBooks := map[string]bool{}
+	for _, book := range offered.books {
+		if c.Everything || slices.Contains(c.CookbookIDs, book.ID) {
+			keptBooks[book.ID] = true
+			books = append(books, book)
+		}
+	}
+	single := map[string]bool{}
+	for _, id := range c.RecipeIDs {
+		single[id] = true
+	}
+	for _, item := range offered.recipes {
+		inBooks := []string{}
+		for _, id := range item.bookIDs {
+			if keptBooks[id] && !slices.Contains(inBooks, id) {
+				inBooks = append(inBooks, id)
+			}
+		}
+		if c.Everything || len(inBooks) > 0 || single[item.ID] {
+			item.bookIDs = inBooks
+			recipes = append(recipes, item)
+		}
+	}
+	return books, recipes
+}
+
+func readFollowChoices(ctx context.Context, queryer contentQueryer, siteID string) (followChoices, error) {
+	choices := followChoices{CookbookIDs: []string{}, RecipeIDs: []string{}}
+	rows, err := queryer.QueryContext(ctx, `SELECT 'everything','' FROM followed_sites WHERE id=? AND everything=1 UNION ALL SELECT kind,item_id FROM followed_choices WHERE site_id=?`, siteID, siteID)
+	if err != nil {
+		return choices, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var kind, id string
+		if err := rows.Scan(&kind, &id); err != nil {
+			return choices, err
+		}
+		switch kind {
+		case "everything":
+			choices.Everything = true
+		case "cookbook":
+			choices.CookbookIDs = append(choices.CookbookIDs, id)
+		case "recipe":
+			choices.RecipeIDs = append(choices.RecipeIDs, id)
+		}
+	}
+	return choices, rows.Err()
+}
+
+type keptRecipe struct {
+	item                 publicRecipeDetail
+	firstSeen, changedAt int64
+}
+
+func readKeptRecipes(ctx context.Context, tx *sql.Tx, siteID string) (map[string]keptRecipe, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT recipe_id,recipe_json,first_seen_at,changed_at FROM followed_recipes WHERE site_id=?`, siteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	kept := map[string]keptRecipe{}
+	for rows.Next() {
+		var id, body string
+		var recipe keptRecipe
+		if err := rows.Scan(&id, &body, &recipe.firstSeen, &recipe.changedAt); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(body), &recipe.item); err != nil {
+			return nil, err
+		}
+		kept[id] = recipe
+	}
+	return kept, rows.Err()
+}
+
+// saveCatalogue replaces the kept copy with what the other site now offers of
+// the chosen things. A recipe that is no longer offered is deleted here too: its
+// cook took it back. Recipes that weren't here before get the time arrivedAt,
+// which is 0 when they came by choosing them, because that isn't news.
+func saveCatalogue(ctx context.Context, tx *sql.Tx, siteID string, offered offeredCatalogue, now, arrivedAt int64) error {
+	result, err := tx.ExecContext(ctx, `UPDATE followed_sites SET site_name=?,offered_recipe_count=?,state='ok',etag=?,last_checked_at=?,last_read_at=? WHERE id=?`,
+		offered.siteName, offered.recipeCount, offered.etag, now, now, siteID)
 	if err != nil {
 		return err
 	}
 	if changed, err := result.RowsAffected(); err != nil || changed != 1 {
 		return errors.Join(errFollowNotFound, err)
 	}
-	type keptRecipe struct {
-		item                 publicRecipeDetail
-		firstSeen, changedAt int64
-	}
-	kept := map[string]keptRecipe{}
-	rows, err := tx.QueryContext(ctx, `SELECT recipe_id,recipe_json,first_seen_at,changed_at FROM followed_recipes WHERE follow_id=?`, followID)
+	// The choices are read here, not before asking the other site, because they
+	// may have been changed in between.
+	choices, err := readFollowChoices(ctx, tx, siteID)
 	if err != nil {
 		return err
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var id, body string
-		var recipe keptRecipe
-		if err := rows.Scan(&id, &body, &recipe.firstSeen, &recipe.changedAt); err != nil {
-			return err
-		}
-		if err := json.Unmarshal([]byte(body), &recipe.item); err != nil {
-			return err
-		}
-		kept[id] = recipe
-	}
-	if err := errors.Join(rows.Err(), rows.Close()); err != nil {
+	kept, err := readKeptRecipes(ctx, tx, siteID)
+	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM followed_recipes WHERE follow_id=?`, followID); err != nil {
+	if err := clearFollowedCopy(ctx, tx, siteID); err != nil {
 		return err
 	}
-	for position, item := range feed.recipes {
-		firstSeen, changedAt := now, now
+	books, recipes := choices.chosen(offered)
+	for position, book := range books {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO followed_cookbooks(site_id,cookbook_id,position,title,description) VALUES(?,?,?,?,?)`, siteID, book.ID, position, book.Title, book.Description); err != nil {
+			return err
+		}
+	}
+	for position, item := range recipes {
+		firstSeen, changedAt := arrivedAt, arrivedAt
 		if before, exists := kept[item.ID]; exists {
-			firstSeen = before.firstSeen
-			if sameFollowedRecipe(before.item, item) {
+			firstSeen, changedAt = before.firstSeen, now
+			if sameFollowedRecipe(before.item, item.publicRecipeDetail) {
 				changedAt = before.changedAt
 			}
 		}
-		body, err := json.Marshal(item)
-		if err != nil {
+		body, bodyErr := json.Marshal(item.publicRecipeDetail)
+		bookIDs, booksErr := json.Marshal(item.bookIDs)
+		if err := errors.Join(bodyErr, booksErr); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO followed_recipes(follow_id,recipe_id,position,recipe_json,first_seen_at,changed_at) VALUES(?,?,?,?,?,?)`, followID, item.ID, position, string(body), firstSeen, changedAt); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO followed_recipes(site_id,recipe_id,position,recipe_json,cookbook_ids_json,first_seen_at,changed_at) VALUES(?,?,?,?,?,?,?)`, siteID, item.ID, position, string(body), string(bookIDs), firstSeen, changedAt); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// checkFollowedCookbook reads the other site before opening a transaction,
-// because the database has a single connection.
-func checkFollowedCookbook(ctx context.Context, db *sql.DB, client *http.Client, followID string, now time.Time) error {
-	var origin, cookbookID, etag string
-	err := db.QueryRowContext(ctx, `SELECT origin,cookbook_id,etag FROM followed_cookbooks WHERE id=?`, followID).Scan(&origin, &cookbookID, &etag)
+func clearFollowedCopy(ctx context.Context, tx *sql.Tx, siteID string) error {
+	_, recipesErr := tx.ExecContext(ctx, `DELETE FROM followed_recipes WHERE site_id=?`, siteID)
+	_, booksErr := tx.ExecContext(ctx, `DELETE FROM followed_cookbooks WHERE site_id=?`, siteID)
+	return errors.Join(recipesErr, booksErr)
+}
+
+// checkFollowedSite reads the other site before opening a transaction, because
+// the database has a single connection.
+func checkFollowedSite(ctx context.Context, db *sql.DB, client *http.Client, siteID string, now time.Time) error {
+	var origin, etag string
+	err := db.QueryRowContext(ctx, `SELECT origin,etag FROM followed_sites WHERE id=?`, siteID).Scan(&origin, &etag)
 	if errors.Is(err, sql.ErrNoRows) {
 		return errFollowNotFound
 	}
 	if err != nil {
 		return err
 	}
-	feed, readErr := readFollowFeed(ctx, client, origin, cookbookID, etag)
+	offered, readErr := readOfferedCatalogue(ctx, client, origin, etag)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
@@ -294,18 +430,18 @@ func checkFollowedCookbook(ctx context.Context, db *sql.DB, client *http.Client,
 	}
 	defer tx.Rollback()
 	switch {
-	case errors.Is(readErr, errFollowNotOffered):
-		if _, err := tx.ExecContext(ctx, `DELETE FROM followed_recipes WHERE follow_id=?`, followID); err != nil {
+	case errors.Is(readErr, errNotOffered):
+		if err := clearFollowedCopy(ctx, tx, siteID); err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE followed_cookbooks SET state='withdrawn',etag='',description='',offered_recipe_count=0,last_checked_at=? WHERE id=?`, now.Unix(), followID)
+		_, err = tx.ExecContext(ctx, `UPDATE followed_sites SET state='withdrawn',etag='',offered_recipe_count=0,last_checked_at=? WHERE id=?`, now.Unix(), siteID)
 	case readErr != nil:
-		log.Printf("followed cookbook %s could not be read: %v", followID, readErr)
-		_, err = tx.ExecContext(ctx, `UPDATE followed_cookbooks SET state='unreachable',last_checked_at=? WHERE id=?`, now.Unix(), followID)
-	case feed.unchanged:
-		_, err = tx.ExecContext(ctx, `UPDATE followed_cookbooks SET state='ok',last_checked_at=?,last_read_at=? WHERE id=?`, now.Unix(), now.Unix(), followID)
+		log.Printf("followed site %s could not be read: %v", siteID, readErr)
+		_, err = tx.ExecContext(ctx, `UPDATE followed_sites SET state='unreachable',last_checked_at=? WHERE id=?`, now.Unix(), siteID)
+	case offered.unchanged:
+		_, err = tx.ExecContext(ctx, `UPDATE followed_sites SET state='ok',last_checked_at=?,last_read_at=? WHERE id=?`, now.Unix(), now.Unix(), siteID)
 	default:
-		err = saveFollowFeed(ctx, tx, followID, feed, now.Unix())
+		err = saveCatalogue(ctx, tx, siteID, offered, now.Unix(), now.Unix())
 	}
 	if err != nil {
 		return err
@@ -313,8 +449,8 @@ func checkFollowedCookbook(ctx context.Context, db *sql.DB, client *http.Client,
 	return tx.Commit()
 }
 
-func checkDueFollowedCookbooks(ctx context.Context, db *sql.DB, client *http.Client, now time.Time) error {
-	rows, err := db.QueryContext(ctx, `SELECT id FROM followed_cookbooks WHERE last_checked_at<=? ORDER BY last_checked_at,id`, now.Add(-followCheckInterval).Unix())
+func checkDueFollowedSites(ctx context.Context, db *sql.DB, client *http.Client, now time.Time) error {
+	rows, err := db.QueryContext(ctx, `SELECT id FROM followed_sites WHERE last_checked_at<=? ORDER BY last_checked_at,id`, now.Add(-followCheckInterval).Unix())
 	if err != nil {
 		return err
 	}
@@ -332,7 +468,7 @@ func checkDueFollowedCookbooks(ctx context.Context, db *sql.DB, client *http.Cli
 	}
 	var failures []error
 	for _, id := range due {
-		if err := checkFollowedCookbook(ctx, db, client, id, now); err != nil && !errors.Is(err, errFollowNotFound) {
+		if err := checkFollowedSite(ctx, db, client, id, now); err != nil && !errors.Is(err, errFollowNotFound) {
 			failures = append(failures, err)
 		}
 	}
@@ -346,8 +482,8 @@ func startFollowWorker(ctx context.Context, db *sql.DB, client *http.Client) <-c
 		ticker := time.NewTicker(followWorkerPoll)
 		defer ticker.Stop()
 		for {
-			if err := checkDueFollowedCookbooks(ctx, db, client, time.Now()); err != nil && ctx.Err() == nil {
-				log.Printf("followed cookbook check failed: %v", err)
+			if err := checkDueFollowedSites(ctx, db, client, time.Now()); err != nil && ctx.Err() == nil {
+				log.Printf("check of followed sites failed: %v", err)
 			}
 			select {
 			case <-ctx.Done():
@@ -359,20 +495,22 @@ func startFollowWorker(ctx context.Context, db *sql.DB, client *http.Client) <-c
 	return done
 }
 
-// following serves /api/following. Everyone signed in can read what the site
-// follows. Only the people who manage the site's settings choose what that is.
-func (h apiHandler) followedCookbooks(w http.ResponseWriter, r *http.Request) {
+// followedSites and the handlers below serve /api/following. Everyone signed in
+// can read what the site follows. Only the people who manage the site's settings
+// choose what that is.
+func (h apiHandler) followedSites(w http.ResponseWriter, r *http.Request) {
 	canManage, err := canManageInstanceSettings(r.Context(), h.db, authenticatedUser(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	h.listFollowedCookbooks(w, r, canManage)
+	sites, err := listFollowedSites(r.Context(), h.db, time.Now())
+	writeFollowResult(w, http.StatusOK, map[string]any{"can_manage": canManage, "sites": sites}, err)
 }
 
-func (h apiHandler) followedCookbook(w http.ResponseWriter, r *http.Request) {
-	item, err := readFollowedCookbook(r.Context(), h.db, r.PathValue("id"), time.Now())
-	writeFollowResult(w, http.StatusOK, item, err)
+func (h apiHandler) followedSite(w http.ResponseWriter, r *http.Request) {
+	site, err := readFollowedSite(r.Context(), h.db, r.PathValue("id"), time.Now())
+	writeFollowResult(w, http.StatusOK, site, err)
 }
 
 func (h apiHandler) followedRecipe(w http.ResponseWriter, r *http.Request) {
@@ -380,11 +518,11 @@ func (h apiHandler) followedRecipe(w http.ResponseWriter, r *http.Request) {
 	writeFollowResult(w, http.StatusOK, item, err)
 }
 
-func (h apiHandler) unfollowCookbook(w http.ResponseWriter, r *http.Request) {
+func (h apiHandler) unfollowSite(w http.ResponseWriter, r *http.Request) {
 	if !h.requireInstanceManager(w, r) {
 		return
 	}
-	result, err := h.db.ExecContext(r.Context(), `DELETE FROM followed_cookbooks WHERE id=?`, r.PathValue("id"))
+	result, err := h.db.ExecContext(r.Context(), `DELETE FROM followed_sites WHERE id=?`, r.PathValue("id"))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
@@ -396,17 +534,17 @@ func (h apiHandler) unfollowCookbook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (h apiHandler) checkFollowedCookbookNow(w http.ResponseWriter, r *http.Request) {
+func (h apiHandler) checkFollowedSiteNow(w http.ResponseWriter, r *http.Request) {
 	if !h.requireInstanceManager(w, r) {
 		return
 	}
 	id := r.PathValue("id")
-	if err := checkFollowedCookbook(r.Context(), h.db, h.followClient, id, time.Now()); err != nil {
+	if err := checkFollowedSite(r.Context(), h.db, h.followClient, id, time.Now()); err != nil {
 		writeFollowResult(w, 0, nil, err)
 		return
 	}
-	item, err := readFollowedCookbook(r.Context(), h.db, id, time.Now())
-	writeFollowResult(w, http.StatusOK, item, err)
+	site, err := readFollowedSite(r.Context(), h.db, id, time.Now())
+	writeFollowResult(w, http.StatusOK, site, err)
 }
 
 func (h apiHandler) requireInstanceManager(w http.ResponseWriter, r *http.Request) bool {
@@ -425,6 +563,17 @@ func writeFollowResult(w http.ResponseWriter, status int, value any, err error) 
 	switch {
 	case errors.Is(err, errFollowNotFound):
 		writeError(w, http.StatusNotFound, "not_found")
+	case errors.Is(err, errFollowAddress):
+		writeError(w, http.StatusBadRequest, "invalid_site_address")
+	case errors.Is(err, errFollowOwnSite):
+		writeError(w, http.StatusBadRequest, "own_site")
+	case errors.Is(err, errNotOffered):
+		writeError(w, http.StatusUnprocessableEntity, "not_offered")
+	case errors.Is(err, errSiteUnreadable):
+		log.Printf("site could not be followed: %v", err)
+		writeError(w, http.StatusUnprocessableEntity, "site_unreadable")
+	case errors.Is(err, errTooManyFollowed):
+		writeError(w, http.StatusConflict, "too_many_followed")
 	case err != nil:
 		writeError(w, http.StatusInternalServerError, "storage_error")
 	default:
@@ -432,7 +581,46 @@ func writeFollowResult(w http.ResponseWriter, status int, value any, err error) 
 	}
 }
 
-func (h apiHandler) followCookbook(w http.ResponseWriter, r *http.Request) {
+// siteOffer is another site's catalogue as the choosing screen shows it.
+type siteOffer struct {
+	SiteName    string `json:"site_name"`
+	SiteHost    string `json:"site_host"`
+	RecipeCount int    `json:"recipe_count"`
+	// FollowID is empty while this site follows nothing there.
+	FollowID  string               `json:"follow_id"`
+	Choices   followChoices        `json:"choices"`
+	Cookbooks []catalogueBook      `json:"cookbooks"`
+	Recipes   []offerRecipeSummary `json:"recipes"`
+}
+
+type offerRecipeSummary struct {
+	ID          string   `json:"id"`
+	Title       string   `json:"title"`
+	CreatorName string   `json:"creator_name"`
+	PrepTime    int      `json:"prep_time_minutes"`
+	CookTime    int      `json:"cook_time_minutes"`
+	CookbookIDs []string `json:"cookbook_ids"`
+}
+
+// askSite reads the catalogue of the site at an address that someone typed.
+func (h apiHandler) askSite(r *http.Request, address string) (string, followChoices, offeredCatalogue, error) {
+	origin, meant, err := parseFollowAddress(address)
+	if err != nil {
+		return "", meant, offeredCatalogue{}, err
+	}
+	if origin == "https://"+strings.ToLower(r.Host) {
+		return "", meant, offeredCatalogue{}, errFollowOwnSite
+	}
+	offered, err := readOfferedCatalogue(r.Context(), h.followClient, origin, "")
+	if err != nil && !errors.Is(err, errNotOffered) {
+		err = errors.Join(errSiteUnreadable, err)
+	}
+	return origin, meant, offered, err
+}
+
+// lookAtSite shows what another site shares, with what is followed already
+// ticked, and the cookbook or recipe whose address was given ticked too.
+func (h apiHandler) lookAtSite(w http.ResponseWriter, r *http.Request) {
 	if !h.requireInstanceManager(w, r) {
 		return
 	}
@@ -442,159 +630,251 @@ func (h apiHandler) followCookbook(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
-	origin, cookbookID, err := parseFollowAddress(input.Address)
+	origin, meant, offered, err := h.askSite(r, input.Address)
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_cookbook_address")
+		writeFollowResult(w, 0, nil, err)
 		return
 	}
-	if origin == "https://"+strings.ToLower(r.Host) {
-		writeError(w, http.StatusBadRequest, "own_site")
-		return
+	offer := siteOffer{
+		SiteName: offered.siteName, SiteHost: strings.TrimPrefix(origin, "https://"), RecipeCount: offered.recipeCount,
+		Cookbooks: append([]catalogueBook{}, offered.books...), Recipes: []offerRecipeSummary{},
 	}
-	var total, already int
-	if err := h.db.QueryRowContext(r.Context(), `SELECT COUNT(*),COUNT(CASE WHEN origin=? AND cookbook_id=? THEN 1 END) FROM followed_cookbooks`, origin, cookbookID).Scan(&total, &already); err != nil {
+	if err := h.db.QueryRowContext(r.Context(), `SELECT id FROM followed_sites WHERE origin=?`, origin).Scan(&offer.FollowID); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	if already > 0 {
-		writeError(w, http.StatusConflict, "already_following")
-		return
-	}
-	if total >= maxFollowedCookbooks {
-		writeError(w, http.StatusConflict, "too_many_followed")
-		return
-	}
-	feed, err := readFollowFeed(r.Context(), h.followClient, origin, cookbookID, "")
-	if errors.Is(err, errFollowNotOffered) {
-		writeError(w, http.StatusUnprocessableEntity, "cookbook_not_offered")
-		return
-	}
+	offer.Choices, err = readFollowChoices(r.Context(), h.db, offer.FollowID)
 	if err != nil {
-		log.Printf("cookbook could not be followed: %v", err)
-		writeError(w, http.StatusUnprocessableEntity, "site_unreadable")
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	for _, book := range offered.books {
+		if slices.Contains(meant.CookbookIDs, book.ID) && !slices.Contains(offer.Choices.CookbookIDs, book.ID) {
+			offer.Choices.CookbookIDs = append(offer.Choices.CookbookIDs, book.ID)
+		}
+	}
+	for _, item := range offered.recipes {
+		if slices.Contains(meant.RecipeIDs, item.ID) && !slices.Contains(offer.Choices.RecipeIDs, item.ID) {
+			offer.Choices.RecipeIDs = append(offer.Choices.RecipeIDs, item.ID)
+		}
+		offer.Recipes = append(offer.Recipes, offerRecipeSummary{ID: item.ID, Title: item.Title, CreatorName: item.CreatorName, PrepTime: item.PrepTime, CookTime: item.CookTime, CookbookIDs: append([]string{}, item.bookIDs...)})
+	}
+	writeJSON(w, http.StatusOK, offer)
+}
+
+// chooseFollowed starts following a site, or changes what is followed there.
+func (h apiHandler) chooseFollowed(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInstanceManager(w, r) {
+		return
+	}
+	var input struct {
+		Address string `json:"address"`
+		followChoices
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	choices := input.followChoices
+	if !choices.valid() {
+		writeError(w, http.StatusBadRequest, "nothing_chosen")
+		return
+	}
+	origin, _, offered, err := h.askSite(r, input.Address)
+	if err != nil {
+		writeFollowResult(w, 0, nil, err)
 		return
 	}
 	now := time.Now()
-	id := newID()
-	tx, err := h.db.BeginTx(r.Context(), nil)
+	id, err := saveFollowChoices(r.Context(), h.db, origin, choices, offered, now)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "storage_error")
+		writeFollowResult(w, 0, nil, err)
 		return
+	}
+	site, err := readFollowedSite(r.Context(), h.db, id, now)
+	writeFollowResult(w, http.StatusOK, site, err)
+}
+
+func (c followChoices) valid() bool {
+	ids := slices.Concat(c.CookbookIDs, c.RecipeIDs)
+	if len(ids) > maxFollowChoices || (len(ids) == 0 && !c.Everything) {
+		return false
+	}
+	return !slices.ContainsFunc(ids, func(id string) bool { return !followedIDPattern.MatchString(id) })
+}
+
+func saveFollowChoices(ctx context.Context, db *sql.DB, origin string, choices followChoices, offered offeredCatalogue, now time.Time) (string, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
 	}
 	defer tx.Rollback()
-	result, err := tx.ExecContext(r.Context(), `INSERT INTO followed_cookbooks(id,origin,cookbook_id,site_name,title,description,offered_recipe_count,state,etag,followed_at,last_checked_at,last_read_at) VALUES(?,?,?,'','','',0,'ok','',?,0,0) ON CONFLICT(origin,cookbook_id) DO NOTHING`, id, origin, cookbookID, now.Unix())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
+	var id string
+	if err := tx.QueryRowContext(ctx, `INSERT INTO followed_sites(id,origin,site_name,everything,offered_recipe_count,state,etag,last_checked_at,last_read_at) VALUES(?,?,'',?,0,'ok','',0,0)
+		ON CONFLICT(origin) DO UPDATE SET everything=excluded.everything RETURNING id`, newID(), origin, choices.Everything).Scan(&id); err != nil {
+		return "", err
 	}
-	if added, _ := result.RowsAffected(); added == 0 {
-		writeError(w, http.StatusConflict, "already_following")
-		return
+	var total int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM followed_sites`).Scan(&total); err != nil {
+		return "", err
 	}
-	if err := saveFollowFeed(r.Context(), tx, id, feed, now.Unix()); err != nil {
-		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
+	if total > maxFollowedSites {
+		return "", errTooManyFollowed
 	}
-	if err := tx.Commit(); err != nil {
-		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
+	if _, err := tx.ExecContext(ctx, `DELETE FROM followed_choices WHERE site_id=?`, id); err != nil {
+		return "", err
 	}
-	item, err := readFollowedCookbook(r.Context(), h.db, id, now)
-	writeFollowResult(w, http.StatusCreated, item, err)
-}
-
-// A recipe is news if it arrived, or last changed, after the cookbook was first
-// followed and within the last two weeks.
-const followedNewsPredicate = `(p.changed_at>f.followed_at AND p.changed_at>?)`
-
-const followedCookbookColumns = `SELECT f.id,f.origin,f.cookbook_id,f.site_name,f.title,f.description,f.state,f.offered_recipe_count,f.last_read_at,
-	(SELECT COUNT(*) FROM followed_recipes p WHERE p.follow_id=f.id),
-	(SELECT COUNT(*) FROM followed_recipes p WHERE p.follow_id=f.id AND ` + followedNewsPredicate + `)
-	FROM followed_cookbooks f`
-
-func scanFollowedCookbook(row interface{ Scan(...any) error }) (followedCookbook, error) {
-	var item followedCookbook
-	var lastRead int64
-	if err := row.Scan(&item.ID, &item.origin, &item.cookbookID, &item.SiteName, &item.Title, &item.Description, &item.State, &item.OfferedRecipeCount, &lastRead, &item.RecipeCount, &item.NewsCount); err != nil {
-		return item, err
-	}
-	item.SiteHost = strings.TrimPrefix(item.origin, "https://")
-	item.SourceURL = item.origin + "/cookbook?id=" + url.QueryEscape(item.cookbookID)
-	item.LastReadAt = time.Unix(lastRead, 0).UTC().Format(time.RFC3339)
-	return item, nil
-}
-
-func (h apiHandler) listFollowedCookbooks(w http.ResponseWriter, r *http.Request, canManage bool) {
-	rows, err := h.db.QueryContext(r.Context(), followedCookbookColumns+` ORDER BY lower(f.title),f.id`, time.Now().Add(-followNewsWindow).Unix())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
-	}
-	defer rows.Close()
-	items := []followedCookbook{}
-	for rows.Next() {
-		item, err := scanFollowedCookbook(rows)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "storage_error")
-			return
+	if !choices.Everything {
+		for kind, ids := range map[string][]string{"cookbook": choices.CookbookIDs, "recipe": choices.RecipeIDs} {
+			for _, itemID := range ids {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO followed_choices(site_id,kind,item_id) VALUES(?,?,?) ON CONFLICT DO NOTHING`, id, kind, itemID); err != nil {
+					return "", err
+				}
+			}
 		}
-		items = append(items, item)
 	}
-	if err := rows.Err(); err != nil {
-		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
+	if err := saveCatalogue(ctx, tx, id, offered, now.Unix(), 0); err != nil {
+		return "", err
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"can_manage": canManage, "cookbooks": items})
+	return id, tx.Commit()
 }
 
-func readFollowedCookbook(ctx context.Context, db *sql.DB, id string, now time.Time) (followedCookbook, error) {
-	newsSince := now.Add(-followNewsWindow).Unix()
+// followedNews says whether a recipe is new or changed in the last two weeks.
+const followedNews = `CASE WHEN p.first_seen_at>? THEN 'new' WHEN p.changed_at>? THEN 'changed' ELSE '' END`
+
+func listFollowedSites(ctx context.Context, db *sql.DB, now time.Time) ([]*followedSite, error) {
 	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return followedCookbook{}, err
+		return nil, err
 	}
 	defer tx.Rollback()
-	item, err := scanFollowedCookbook(tx.QueryRowContext(ctx, followedCookbookColumns+` WHERE f.id=?`, newsSince, id))
-	if errors.Is(err, sql.ErrNoRows) {
-		return item, errFollowNotFound
-	}
+	return queryFollowedSites(ctx, tx, "", now)
+}
+
+func readFollowedSite(ctx context.Context, db *sql.DB, id string, now time.Time) (*followedSite, error) {
+	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
-		return item, err
+		return nil, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT p.recipe_json,CASE WHEN NOT `+followedNewsPredicate+` THEN '' WHEN p.first_seen_at>f.followed_at AND p.first_seen_at>? THEN 'new' ELSE 'changed' END
-		FROM followed_recipes p JOIN followed_cookbooks f ON f.id=p.follow_id WHERE p.follow_id=? ORDER BY p.position`, newsSince, newsSince, id)
+	defer tx.Rollback()
+	sites, err := queryFollowedSites(ctx, tx, id, now)
 	if err != nil {
-		return item, err
+		return nil, err
+	}
+	if len(sites) == 0 {
+		return nil, errFollowNotFound
+	}
+	return sites[0], addFollowedRecipes(ctx, tx, sites[0], now)
+}
+
+// queryFollowedSites reads one site, or all of them when id is empty, with
+// their cookbooks and counts.
+func queryFollowedSites(ctx context.Context, tx *sql.Tx, id string, now time.Time) ([]*followedSite, error) {
+	sites, byID := []*followedSite{}, map[string]*followedSite{}
+	rows, err := tx.QueryContext(ctx, `SELECT id,origin,site_name,state,everything,offered_recipe_count,last_read_at FROM followed_sites WHERE ?='' OR id=? ORDER BY lower(site_name),origin`, id, id)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var body, news string
-		var kept publicRecipeDetail
-		if err := rows.Scan(&body, &news); err != nil {
-			return item, err
+		site := &followedSite{Cookbooks: []followedBook{}}
+		var origin string
+		var lastRead int64
+		if err := rows.Scan(&site.ID, &origin, &site.SiteName, &site.State, &site.Everything, &site.OfferedRecipeCount, &lastRead); err != nil {
+			return nil, err
 		}
-		if err := json.Unmarshal([]byte(body), &kept); err != nil {
-			return item, err
-		}
-		item.Recipes = append(item.Recipes, followedRecipeSummary{ID: kept.ID, Title: kept.Title, CreatorName: kept.CreatorName, PrepTime: kept.PrepTime, CookTime: kept.CookTime, StepCount: len(kept.Steps), Image: followedImagePath(id, kept), News: news})
+		site.SiteHost = strings.TrimPrefix(origin, "https://")
+		site.LastReadAt = time.Unix(lastRead, 0).UTC().Format(time.RFC3339)
+		sites, byID[site.ID] = append(sites, site), site
 	}
-	return item, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+
+	books, err := tx.QueryContext(ctx, `SELECT site_id,cookbook_id,title,description FROM followed_cookbooks WHERE ?='' OR site_id=? ORDER BY site_id,position`, id, id)
+	if err != nil {
+		return nil, err
+	}
+	defer books.Close()
+	for books.Next() {
+		var siteID string
+		var book followedBook
+		if err := books.Scan(&siteID, &book.ID, &book.Title, &book.Description); err != nil {
+			return nil, err
+		}
+		byID[siteID].Cookbooks = append(byID[siteID].Cookbooks, book)
+	}
+	if err := books.Err(); err != nil {
+		return nil, err
+	}
+
+	newsSince := now.Add(-followNewsWindow).Unix()
+	recipes, err := tx.QueryContext(ctx, `SELECT p.site_id,p.cookbook_ids_json,`+followedNews+` FROM followed_recipes p WHERE ?='' OR p.site_id=?`, newsSince, newsSince, id, id)
+	if err != nil {
+		return nil, err
+	}
+	defer recipes.Close()
+	for recipes.Next() {
+		var siteID, encoded, news string
+		var bookIDs []string
+		if err := recipes.Scan(&siteID, &encoded, &news); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(encoded), &bookIDs); err != nil {
+			return nil, err
+		}
+		site := byID[siteID]
+		site.add(news)
+		if len(bookIDs) == 0 {
+			site.Others.add(news)
+		}
+		for index := range site.Cookbooks {
+			if slices.Contains(bookIDs, site.Cookbooks[index].ID) {
+				site.Cookbooks[index].add(news)
+			}
+		}
+	}
+	return sites, recipes.Err()
+}
+
+func addFollowedRecipes(ctx context.Context, tx *sql.Tx, site *followedSite, now time.Time) error {
+	newsSince := now.Add(-followNewsWindow).Unix()
+	rows, err := tx.QueryContext(ctx, `SELECT p.recipe_json,p.cookbook_ids_json,`+followedNews+` FROM followed_recipes p WHERE p.site_id=? ORDER BY p.position`, newsSince, newsSince, site.ID)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var body, bookIDs, news string
+		var kept publicRecipeDetail
+		if err := rows.Scan(&body, &bookIDs, &news); err != nil {
+			return err
+		}
+		summary := followedRecipeSummary{News: news}
+		if err := errors.Join(json.Unmarshal([]byte(body), &kept), json.Unmarshal([]byte(bookIDs), &summary.CookbookIDs)); err != nil {
+			return err
+		}
+		summary.ID, summary.Title, summary.CreatorName = kept.ID, kept.Title, kept.CreatorName
+		summary.PrepTime, summary.CookTime, summary.StepCount = kept.PrepTime, kept.CookTime, len(kept.Steps)
+		summary.Image = followedImagePath(site.ID, kept)
+		site.Recipes = append(site.Recipes, summary)
+	}
+	return rows.Err()
 }
 
 // followedImagePath points the browser at this site, which fetches the photo.
 // The page's security policy doesn't allow pictures from other sites, and this
 // way the other site never sees who is looking.
-func followedImagePath(followID string, item publicRecipeDetail) string {
+func followedImagePath(siteID string, item publicRecipeDetail) string {
 	if item.Image == "" {
 		return ""
 	}
-	return fmt.Sprintf("/api/following/%s/recipes/%s/image?v=%d", followID, item.ID, item.Version)
+	return fmt.Sprintf("/api/following/%s/recipes/%s/image?v=%d", siteID, item.ID, item.Version)
 }
 
-func readFollowedRecipe(ctx context.Context, db *sql.DB, followID, recipeID string) (publicRecipeDetail, string, error) {
+func readFollowedRecipe(ctx context.Context, db *sql.DB, siteID, recipeID string) (publicRecipeDetail, string, error) {
 	var item publicRecipeDetail
 	var body, origin string
-	err := db.QueryRowContext(ctx, `SELECT p.recipe_json,f.origin FROM followed_recipes p JOIN followed_cookbooks f ON f.id=p.follow_id WHERE p.follow_id=? AND p.recipe_id=?`, followID, recipeID).Scan(&body, &origin)
+	err := db.QueryRowContext(ctx, `SELECT p.recipe_json,f.origin FROM followed_recipes p JOIN followed_sites f ON f.id=p.site_id WHERE p.site_id=? AND p.recipe_id=?`, siteID, recipeID).Scan(&body, &origin)
 	if errors.Is(err, sql.ErrNoRows) {
 		return item, "", errFollowNotFound
 	}
@@ -604,15 +884,15 @@ func readFollowedRecipe(ctx context.Context, db *sql.DB, followID, recipeID stri
 	if err := json.Unmarshal([]byte(body), &item); err != nil {
 		return item, "", err
 	}
-	item.Image = followedImagePath(followID, item)
+	item.Image = followedImagePath(siteID, item)
 	return item, origin, nil
 }
 
 // copyFollowedRecipe gives the reader their own editable recipe. It keeps the
 // cook's name and a link to the original, and stays when the site unfollows.
 func (h apiHandler) copyFollowedRecipe(w http.ResponseWriter, r *http.Request) {
-	followID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
-	item, origin, err := readFollowedRecipe(r.Context(), h.db, followID, recipeID)
+	siteID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
+	item, origin, err := readFollowedRecipe(r.Context(), h.db, siteID, recipeID)
 	if err != nil {
 		writeFollowResult(w, 0, nil, err)
 		return
@@ -625,7 +905,7 @@ func (h apiHandler) copyFollowedRecipe(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback()
 	userID := authenticatedUser(r)
 	id, err := insertRecipeCopy(r.Context(), tx, userID, recipe{
-		SourceRecipeID: origin + "/recipe?id=" + url.QueryEscape(recipeID),
+		SourceRecipeID: recipePageURL(origin, recipeID),
 		CreatorName:    item.CreatorName, Title: item.Title, Description: item.Description,
 		Ingredients: item.Ingredients, Steps: item.Steps, Servings: item.Servings,
 		PrepTime: item.PrepTime, CookTime: item.CookTime, Tags: item.Tags,
@@ -642,8 +922,8 @@ func (h apiHandler) copyFollowedRecipe(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h apiHandler) followedRecipeImage(w http.ResponseWriter, r *http.Request) {
-	followID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
-	item, origin, err := readFollowedRecipe(r.Context(), h.db, followID, recipeID)
+	siteID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
+	item, origin, err := readFollowedRecipe(r.Context(), h.db, siteID, recipeID)
 	if err != nil {
 		writeFollowResult(w, 0, nil, err)
 		return

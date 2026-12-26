@@ -31,6 +31,8 @@ const (
 	maxFollowedSites     = 100
 	maxFollowChoices     = 5000
 	maxCatalogueRead     = catalogueMaxBytes + 2<<20
+	maxCataloguePages    = 10
+	catalogueTimeout     = 2 * time.Minute
 )
 
 var (
@@ -100,10 +102,11 @@ type followedRecipeSummary struct {
 // offeredCatalogue is another site's catalogue after checking it.
 type offeredCatalogue struct {
 	siteName, etag string
-	recipeCount    int
-	books          []catalogueBook
-	recipes        []offeredRecipe
-	unchanged      bool
+	// next is the place where the following page starts, or empty at the end.
+	next      string
+	books     []catalogueBook
+	recipes   []offeredRecipe
+	unchanged bool
 }
 
 type offeredRecipe struct {
@@ -161,8 +164,42 @@ func followGet(ctx context.Context, client *http.Client, address, etag string) (
 	return client.Do(request)
 }
 
+// readOfferedCatalogue reads every page or fails. Half a list would look as if
+// the other site had taken back everything in the other half.
 func readOfferedCatalogue(ctx context.Context, client *http.Client, origin, etag string) (offeredCatalogue, error) {
-	response, err := followGet(ctx, client, origin+catalogueAddress, etag)
+	ctx, cancel := context.WithTimeout(ctx, catalogueTimeout)
+	defer cancel()
+	offered, err := readCataloguePage(ctx, client, origin+catalogueAddress, etag)
+	if err != nil || offered.unchanged {
+		return offered, err
+	}
+	seen := map[string]bool{}
+	for _, item := range offered.recipes {
+		seen[item.ID] = true
+	}
+	for pages := 1; offered.next != ""; pages++ {
+		if pages == maxCataloguePages {
+			return offeredCatalogue{}, errors.New("catalogue has too many pages")
+		}
+		page, err := readCataloguePage(ctx, client, origin+catalogueAddress+"?after="+url.QueryEscape(offered.next), "")
+		if err != nil {
+			return offeredCatalogue{}, err
+		}
+		for _, item := range page.recipes {
+			if !seen[item.ID] {
+				seen[item.ID] = true
+				offered.recipes = append(offered.recipes, item)
+			}
+		}
+		offered.next = page.next
+		offered.etag = "" // The first page's tag says nothing about the others.
+	}
+	slices.SortStableFunc(offered.recipes, func(a, b offeredRecipe) int { return strings.Compare(b.UpdatedAt, a.UpdatedAt) })
+	return offered, nil
+}
+
+func readCataloguePage(ctx context.Context, client *http.Client, address, etag string) (offeredCatalogue, error) {
+	response, err := followGet(ctx, client, address, etag)
 	if err != nil {
 		return offeredCatalogue{}, err
 	}
@@ -204,10 +241,19 @@ func decodeCatalogue(body []byte) (offeredCatalogue, error) {
 		return offeredCatalogue{}, errors.New("catalogue is not readable")
 	}
 	// Any other JSON Feed lacks the list of cookbooks.
-	if list.Version != catalogueVersion || list.Cookbook.Cookbooks == nil || len(list.Title) > 500 || len(list.Items) > catalogueMaxRecipes || list.Cookbook.RecipeCount < 0 {
+	if list.Version != catalogueVersion || list.Cookbook.Cookbooks == nil || len(list.Title) > 500 || len(list.Items) > catalogueMaxRecipes {
 		return offeredCatalogue{}, errors.New("catalogue has an unsupported shape")
 	}
-	offered := offeredCatalogue{siteName: strings.TrimSpace(list.Title), recipeCount: list.Cookbook.RecipeCount}
+	offered := offeredCatalogue{siteName: strings.TrimSpace(list.Title)}
+	if list.NextURL != "" {
+		// Only the place is taken from the address, so that a site can't send
+		// this one somewhere else.
+		next, err := url.Parse(list.NextURL)
+		if err != nil || next.Query().Get("after") == "" {
+			return offeredCatalogue{}, errors.New("catalogue names a next page that can't be read")
+		}
+		offered.next = next.Query().Get("after")
+	}
 	seenBooks := map[string]bool{}
 	for _, book := range list.Cookbook.Cookbooks {
 		book.Title = strings.TrimSpace(book.Title)
@@ -239,7 +285,7 @@ func decodeOfferedRecipe(raw []byte) (offeredRecipe, bool) {
 	}
 	item, ok := readSchemaRecipe(entry.Cookbook.Recipe)
 	item.ID, item.Version, item.Tags = entry.Cookbook.RecipeID, entry.Cookbook.Version, entry.Tags
-	if !ok || !followedIDPattern.MatchString(item.ID) || len(item.CreatorName) > 200 || item.Version < 0 {
+	if !ok || !followedIDPattern.MatchString(item.ID) || len(item.CreatorName) > maxCreatorNameBytes || item.Version < 0 {
 		return offeredRecipe{}, false
 	}
 	if entry.Image != "" {
@@ -357,7 +403,7 @@ func readKeptRecipes(ctx context.Context, tx *sql.Tx, siteID string) (map[string
 // which is 0 when they came by choosing them, because that isn't news.
 func saveCatalogue(ctx context.Context, tx *sql.Tx, siteID string, offered offeredCatalogue, now, arrivedAt int64) error {
 	result, err := tx.ExecContext(ctx, `UPDATE followed_sites SET site_name=?,offered_recipe_count=?,state='ok',etag=?,last_checked_at=?,last_read_at=? WHERE id=?`,
-		offered.siteName, offered.recipeCount, offered.etag, now, now, siteID)
+		offered.siteName, len(offered.recipes), offered.etag, now, now, siteID)
 	if err != nil {
 		return err
 	}
@@ -583,9 +629,8 @@ func writeFollowResult(w http.ResponseWriter, status int, value any, err error) 
 
 // siteOffer is another site's catalogue as the choosing screen shows it.
 type siteOffer struct {
-	SiteName    string `json:"site_name"`
-	SiteHost    string `json:"site_host"`
-	RecipeCount int    `json:"recipe_count"`
+	SiteName string `json:"site_name"`
+	SiteHost string `json:"site_host"`
 	// FollowID is empty while this site follows nothing there.
 	FollowID  string               `json:"follow_id"`
 	Choices   followChoices        `json:"choices"`
@@ -636,7 +681,7 @@ func (h apiHandler) lookAtSite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	offer := siteOffer{
-		SiteName: offered.siteName, SiteHost: strings.TrimPrefix(origin, "https://"), RecipeCount: offered.recipeCount,
+		SiteName: offered.siteName, SiteHost: strings.TrimPrefix(origin, "https://"),
 		Cookbooks: append([]catalogueBook{}, offered.books...), Recipes: []offerRecipeSummary{},
 	}
 	if err := h.db.QueryRowContext(r.Context(), `SELECT id FROM followed_sites WHERE origin=?`, origin).Scan(&offer.FollowID); err != nil && !errors.Is(err, sql.ErrNoRows) {

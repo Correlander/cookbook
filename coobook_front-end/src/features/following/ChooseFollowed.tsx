@@ -122,7 +122,7 @@ function ChoiceForm({ offer }: { offer: SiteOffer }) {
             <input type="checkbox" checked={choices.everything} onChange={() => setChoices({ ...choices, everything: !choices.everything })} />
             <span>
               <strong>Everything on this site</strong>
-              <small>{countRecipes(offer.recipe_count)} now, and anything {name} shares later</small>
+              <small>{countRecipes(offer.recipes.length)} now, and anything {name} shares later</small>
             </span>
           </label>
         </section>
@@ -150,11 +150,6 @@ function ChoiceForm({ offer }: { offer: SiteOffer }) {
         ))}
         {groups.length === 0 && (
           <p className="cookbook-empty">{wanted ? `Nothing ${name} shares has that in its name.` : `${name} doesn't share any recipes yet.`}</p>
-        )}
-        {offer.recipe_count > offer.recipes.length && (
-          <p className="cookbook-empty">
-            This site shares {countRecipes(offer.recipe_count)}. Only the {offer.recipes.length} changed most recently can be followed.
-          </p>
         )}
       </div>
       <aside aria-label="Your choice">

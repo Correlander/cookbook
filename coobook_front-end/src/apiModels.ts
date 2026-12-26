@@ -329,7 +329,6 @@ export type FollowChoices = z.infer<typeof followChoicesSchema>;
 export const siteOfferSchema = z.object({
   site_name: z.string(),
   site_host: z.string(),
-  recipe_count: count,
   follow_id: z.string(),
   choices: followChoicesSchema,
   cookbooks: z.array(z.object({ id: z.string(), title: z.string(), description: z.string() })),

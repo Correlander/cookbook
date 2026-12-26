@@ -8,7 +8,8 @@ import (
 	"strings"
 )
 
-func (h apiHandler) transferRecipe(w http.ResponseWriter, r *http.Request, recipeID string) {
+func (h apiHandler) transferRecipe(w http.ResponseWriter, r *http.Request) {
+	recipeID := r.PathValue("id")
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
@@ -76,10 +77,6 @@ func (h apiHandler) transferRecipe(w http.ResponseWriter, r *http.Request, recip
 	}
 	if err := insertAuditEvent(tx, ownerID, "recipe.ownership.transfer", "recipes", recipeID, http.StatusOK); err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
-		return
-	}
-	if err := enqueueFederationChange(tx, recipeID); err != nil {
-		writeError(w, http.StatusServiceUnavailable, "federation_queue_unavailable")
 		return
 	}
 	if err := tx.Commit(); err != nil {

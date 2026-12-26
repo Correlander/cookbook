@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { sampleRecipe } from "../src/test/samples.ts";
 import { signInWithSyntheticEmail } from "./auth";
 
 test("creator profile static roots are private shells and require a confirmed session", async ({
@@ -93,7 +94,7 @@ test("authenticated instance profile renders typed attribution and a 404 stays g
           profile,
           items: [
             {
-              recipe: { id: "r1", title: "Soup" },
+              recipe: sampleRecipe({ id: "r1", title: "Soup" }),
               role: "creator",
               provenance: "self_asserted_at_creation",
             },

@@ -47,6 +47,21 @@ export default defineConfig([
     },
   },
   {
+    // These read the types, so they catch a forgotten await and a server reply
+    // used without a schema (see src/shared/reply.ts).
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    extends: [...tseslint.configs.recommendedTypeCheckedOnly],
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
+    rules: {
+      // React ignores what an event handler returns, so an async one is fine.
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false } }],
+      '@typescript-eslint/switch-exhaustiveness-check': 'error',
+    },
+  },
+  {
     files: ['src/**/*.{js,jsx,ts,tsx}'],
     rules: {
       'no-restricted-imports': ['error', {

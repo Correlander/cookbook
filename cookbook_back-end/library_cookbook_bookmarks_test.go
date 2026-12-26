@@ -492,7 +492,7 @@ func TestConcurrentCookbookBookmarkSavesConverge(t *testing.T) {
 	}
 }
 
-func TestCookbookBookmarkMigrationConstraintsAndLifecycle(t *testing.T) {
+func TestCookbookBookmarkConstraintsAndLifecycle(t *testing.T) {
 	db := testDatabase(t)
 	seedCookbookBookmarkActors(t, db)
 	instanceID, err := currentLibraryInstanceID(context.Background(), db)
@@ -536,7 +536,7 @@ func TestCookbookBookmarkMigrationConstraintsAndLifecycle(t *testing.T) {
 		t.Fatalf("cookbook bookmark foreign keys=%v", foreignKeys)
 	}
 	for _, index := range []string{"cookbook_bookmarks_identity_uq", "idx_cookbook_bookmarks_user_created"} {
-		if !migrationObjectExists(t, db, "index", index) {
+		if !databaseObjectExists(t, db, "index", index) {
 			t.Errorf("missing index %q", index)
 		}
 	}

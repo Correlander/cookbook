@@ -111,7 +111,7 @@ func addChefRecipe(t *testing.T, db *sql.DB, id, title string, visible visibilit
 	t.Helper()
 	mustExec(t, db, `INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at)
 		VALUES(?,'ana','Chef Ana',?,'','[{"name":"pasta","quantity":"200 g"}]','[{"text":"Boil","minutes":9,"hands_off":true}]','["quick"]',?,'owner_only','now',?)`, id, title, visible, updated)
-	mustExec(t, db, `INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES(?,?,'off',0,'now')`, id, state)
+	mustExec(t, db, `INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES(?,?,'now')`, id, state)
 	mustExec(t, db, `INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('chef-book',?,'ana','now')`, id)
 }
 
@@ -386,5 +386,55 @@ func TestUnusableRecipeInAFeedDoesNotBlockTheOthers(t *testing.T) {
 	feed, err := decodeFollowFeed([]byte(body), "b")
 	if err != nil || len(feed.recipes) != 1 || feed.recipes[0].ID != "good" {
 		t.Fatalf("feed = %+v %v", feed.recipes, err)
+	}
+}
+
+func TestSavedCopyOfAFollowedRecipeIsTheReadersOwnAndCreditsTheCook(t *testing.T) {
+	sites := newFollowSites(t)
+	book := sites.follow()
+	copyPath := "/api/following/" + book.ID + "/recipes/carbonara/copy"
+	if got := sites.request(followerNobody, http.MethodPost, copyPath, "").Code; got != http.StatusUnauthorized {
+		t.Fatalf("signed-out visitor copies = %d, want 401", got)
+	}
+	response := sites.request(followerMember, http.MethodPost, copyPath, "")
+	var saved recipe
+	if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &saved) != nil {
+		t.Fatalf("copy = %d %s", response.Code, response.Body)
+	}
+	if saved.Title != "Carbonara" || saved.CreatorName != "Chef Ana" || saved.SourceRecipeID != chefSite+"/recipe?id=carbonara" ||
+		saved.OwnerID != followerMember || saved.Visibility != visibilityPrivate || !saved.CanEdit || saved.Steps[0].Minutes != 9 {
+		t.Fatalf("saved copy = %+v", saved)
+	}
+	if got := sites.request(followerAdmin, http.MethodGet, "/api/recipes/"+saved.ID, "").Code; got != http.StatusNotFound {
+		t.Errorf("administrator reads a member's private copy = %d, want 404", got)
+	}
+	created := sites.request(followerMember, http.MethodPost, "/api/menus", `{"title":"Sunday","note":""}`)
+	var menu struct {
+		ID string `json:"id"`
+	}
+	if json.Unmarshal(created.Body.Bytes(), &menu) != nil || menu.ID == "" {
+		t.Fatalf("create menu = %d %s", created.Code, created.Body)
+	}
+	entry := sites.request(followerMember, http.MethodPost, "/api/menus/"+menu.ID+"/entries", `{"version":1,"recipe_id":"`+saved.ID+`","label":"Main","note":"","serving_note":""}`)
+	if entry.Code != http.StatusCreated {
+		t.Errorf("menu with the copy = %d %s", entry.Code, entry.Body)
+	}
+
+	// The copy outlives the original, and moves with its owner's export.
+	mustExec(t, sites.chef, `UPDATE cookbooks SET visibility='private' WHERE id='chef-book'`)
+	sites.check(time.Now().Add(2 * time.Hour))
+	if got := sites.request(followerMember, http.MethodPost, copyPath, "").Code; got != http.StatusNotFound {
+		t.Errorf("copying a withdrawn recipe = %d, want 404", got)
+	}
+	if got := sites.request(followerMember, http.MethodGet, "/api/recipes/"+saved.ID, "").Code; got != http.StatusOK {
+		t.Errorf("copy after the original was withdrawn = %d", got)
+	}
+	longSource := "https://" + strings.Repeat("a", 60) + ".cookbook-fixture.com/recipe?id=" + newID()
+	mustExec(t, sites.family, `UPDATE recipes SET source_recipe_id=? WHERE id=?`, longSource, saved.ID)
+	exported := sites.request(followerMember, http.MethodGet, "/api/export", "")
+	imported := sites.request(followerAdmin, http.MethodPost, "/api/import", exported.Body.String())
+	var source string
+	if err := sites.family.QueryRow(`SELECT source_recipe_id FROM recipes WHERE owner_id='admin'`).Scan(&source); err != nil || source != longSource {
+		t.Fatalf("imported copy source=%q err=%v import=%d %s", source, err, imported.Code, imported.Body)
 	}
 }

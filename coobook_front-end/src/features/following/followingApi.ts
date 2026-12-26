@@ -1,35 +1,14 @@
-import type { PublicRecipeDetail } from "../../apiModels";
+import type { z } from "zod";
+import {
+  followedCookbookListSchema,
+  followedCookbookSchema,
+  publicRecipeDetailSchema,
+  recipeSchema,
+} from "../../apiModels.ts";
+import type { FollowedCookbook } from "../../apiModels.ts";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
 
-export interface FollowedCookbook {
-  id: string;
-  title: string;
-  description: string;
-  site_name: string;
-  site_host: string;
-  source_url: string;
-  state: "ok" | "unreachable" | "withdrawn";
-  recipe_count: number;
-  offered_recipe_count: number;
-  news_count: number;
-  last_read_at: string;
-  recipes?: FollowedRecipeSummary[];
-}
-
-export interface FollowedRecipeSummary {
-  id: string;
-  title: string;
-  creator_name: string;
-  prep_time_minutes: number;
-  cook_time_minutes: number;
-  step_count: number;
-  image?: string;
-  news?: "new" | "changed";
-}
-
-export interface FollowedCookbookList {
-  can_manage: boolean;
-  cookbooks: FollowedCookbook[];
-}
+export type { FollowedCookbook, FollowedCookbookList,  } from "../../apiModels.ts";
 
 const problems: Record<string, string> = {
   invalid_cookbook_address:
@@ -44,32 +23,48 @@ const problems: Record<string, string> = {
   forbidden: "Only the people who manage this site can change what it follows.",
 };
 
-async function request<T>(path: string, failure: string, init?: RequestInit): Promise<T> {
+async function send(path: string, failure: string, init?: RequestInit): Promise<Response> {
   const response = await fetch(`/api/following${path}`, { cache: "no-store", ...init });
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(problems[body?.error ?? ""] ?? failure);
-  }
-  return (response.status === 204 ? undefined : await response.json()) as T;
+  if (!response.ok) throw new Error(problems[await readErrorCode(response) ?? ""] ?? failure);
+  return response;
+}
+
+async function request<Schema extends z.ZodType>(
+  path: string,
+  schema: Schema,
+  failure: string,
+  init?: RequestInit,
+): Promise<z.infer<Schema>> {
+  return readReply(await send(path, failure, init), schema, failure);
 }
 
 export function listFollowedCookbooks() {
-  return request<FollowedCookbookList>("", "Could not load the cookbooks this site follows.");
+  return request("", followedCookbookListSchema, "Could not load the cookbooks this site follows.");
 }
 
 export function getFollowedCookbook(id: string) {
-  return request<FollowedCookbook>(`/${encodeURIComponent(id)}`, "Could not load this cookbook.");
+  return request(`/${encodeURIComponent(id)}`, followedCookbookSchema, "Could not load this cookbook.");
 }
 
 export function getFollowedRecipe(id: string, recipeID: string) {
-  return request<PublicRecipeDetail>(
+  return request(
     `/${encodeURIComponent(id)}/recipes/${encodeURIComponent(recipeID)}`,
+    publicRecipeDetailSchema,
     "Could not load this recipe.",
   );
 }
 
+export function copyFollowedRecipe(id: string, recipeID: string) {
+  return request(
+    `/${encodeURIComponent(id)}/recipes/${encodeURIComponent(recipeID)}/copy`,
+    recipeSchema,
+    "Could not save a copy of this recipe.",
+    { method: "POST" },
+  );
+}
+
 export function followCookbook(address: string) {
-  return request<FollowedCookbook>("", "Could not follow that cookbook. Try again.", {
+  return request("", followedCookbookSchema, "Could not follow that cookbook. Try again.", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ address }),
@@ -77,11 +72,11 @@ export function followCookbook(address: string) {
 }
 
 export function checkFollowedCookbook(id: string) {
-  return request<FollowedCookbook>(`/${encodeURIComponent(id)}/check`, "Could not check for new recipes.", { method: "POST" });
+  return request(`/${encodeURIComponent(id)}/check`, followedCookbookSchema, "Could not check for new recipes.", { method: "POST" });
 }
 
-export function stopFollowingCookbook(id: string) {
-  return request<void>(`/${encodeURIComponent(id)}`, "Could not stop following this cookbook.", { method: "DELETE" });
+export async function stopFollowingCookbook(id: string): Promise<void> {
+  await send(`/${encodeURIComponent(id)}`, "Could not stop following this cookbook.", { method: "DELETE" });
 }
 
 export function followedCookbookHref(id: string, recipeID?: string) {

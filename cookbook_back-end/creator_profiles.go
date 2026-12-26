@@ -9,26 +9,6 @@ import (
 	"unicode/utf8"
 )
 
-const creatorProfilesSchemaDDL = `
-CREATE TABLE creator_profiles (
-  creator_id TEXT NOT NULL PRIMARY KEY
-    CHECK (length(creator_id)=32 AND creator_id NOT GLOB '*[^0-9a-f]*'),
-  user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
-  public_name TEXT NOT NULL
-    CHECK (length(CAST(public_name AS BLOB))<=320
-      AND length(public_name)<=80
-      AND instr(public_name,char(0))=0),
-  bio TEXT NOT NULL DEFAULT ''
-    CHECK (length(CAST(bio AS BLOB))<=1000 AND instr(bio,char(0))=0),
-  visibility TEXT NOT NULL DEFAULT 'private'
-    CHECK (visibility IN ('private','instance')),
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  CHECK (visibility='private' OR length(public_name) BETWEEN 1 AND 80)
-);
-CREATE INDEX creator_profiles_visibility_idx ON creator_profiles(visibility,creator_id);
-`
-
 type creatorProfile struct {
 	ID         string `json:"id"`
 	PublicName string `json:"public_name"`
@@ -54,13 +34,6 @@ func normalizeCreatorProfileInput(publicName, bio, visibility string) (string, s
 		return "", "", "", errors.New("invalid bio")
 	}
 	return publicName, bio, visibility, nil
-}
-
-func readCreatorProfile(ctx context.Context, queryer contentQueryer, creatorID string) (creatorProfile, error) {
-	var profile creatorProfile
-	err := queryer.QueryRowContext(ctx, `SELECT creator_id,public_name,bio,visibility,created_at,updated_at FROM creator_profiles WHERE creator_id=?`, creatorID).
-		Scan(&profile.ID, &profile.PublicName, &profile.Bio, &profile.Visibility, &profile.CreatedAt, &profile.UpdatedAt)
-	return profile, err
 }
 
 func (h apiHandler) creatorProfileSelf(w http.ResponseWriter, r *http.Request) {
@@ -114,7 +87,8 @@ func (h apiHandler) creatorProfileSelf(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (h apiHandler) creatorProfileByID(w http.ResponseWriter, r *http.Request, creatorID string) {
+func (h apiHandler) creatorProfileByID(w http.ResponseWriter, r *http.Request) {
+	creatorID := r.PathValue("id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")

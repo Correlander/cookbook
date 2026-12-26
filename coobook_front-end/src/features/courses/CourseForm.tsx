@@ -1,15 +1,16 @@
 import { useRef, useState } from "react";
 import useModalFocus from "../../useModalFocus.ts";
-import type { Course, CourseCreatorAttribution } from "../../apiModels";
-import { errorMessage } from "../../apiModels";
+import { errorMessage } from "../../apiModels.ts";
+import type { Course, CourseCreatorAttribution } from "../../apiModels.ts";
 import usePublicAuthConfig from "../auth/usePublicAuthConfig.ts";
 import CreatorAttributionFields from "../creator/CreatorAttributionFields.tsx";
 import PublisherProfileSetupGuidance from "../creator/PublisherProfileSetupGuidance.tsx";
+import { readErrorCode } from "../../shared/reply.ts";
 
 interface CourseFormProps {
   course: Course | null;
   onClose: () => void;
-  onSaved: () => Promise<void>;
+  onSaved: () => void | Promise<void>;
 }
 
 export default function CourseForm({ course, onClose, onSaved }: CourseFormProps) {
@@ -57,9 +58,7 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
         },
       );
       if (!response.ok) {
-        const body: unknown = await response.json().catch(() => null);
-        const code = body && typeof body === "object" && "error" in body &&
-          typeof body.error === "string" ? body.error : "";
+        const code = await readErrorCode(response);
         if (response.status === 409 && code === "publisher_profile_required") {
           setPublisherProfileRequired(true);
           return;

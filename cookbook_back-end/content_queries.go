@@ -70,6 +70,14 @@ func readMenuRecipeSummaries(ctx context.Context, queryer contentQueryer, actorI
 // cookbook's owner and its members.
 const recipeActorReadPredicate = `((r.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_recipes cr JOIN cookbooks shared_book ON shared_book.id=cr.cookbook_id LEFT JOIN cookbook_memberships m ON m.cookbook_id=shared_book.id WHERE cr.recipe_id=r.id AND ? IN (shared_book.owner_id,m.user_id))) OR (s.public_instance=1 AND r.visibility='public' AND EXISTS(SELECT 1 FROM recipe_publication_policy p WHERE p.recipe_id=r.id AND p.publication_state='published')))`
 
+// recipeSearchPredicate matches recipes that contain every word of a search, in
+// any order, in the title, description, tags or ingredient names. It takes the
+// trimmed search text twice. json_quote turns the text into a JSON string, and
+// replacing its spaces splits that into a JSON array of words.
+const recipeSearchPredicate = `(?='' OR NOT EXISTS(
+		SELECT 1 FROM json_each('['||replace(json_quote(lower(?)),' ','","')||']') word
+		WHERE instr(lower(r.title||' '||r.description||' '||r.tags_json||' '||COALESCE((SELECT group_concat(json_extract(item.value,'$.name'),' ') FROM json_each(r.ingredients_json) item),'')),word.value)=0))`
+
 const cookbookActorReadPredicate = `(c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?) OR (s.public_instance=1 AND c.visibility='public'))`
 
 // cookbookContributorPredicate says who may add their own recipes to a

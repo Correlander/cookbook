@@ -1,83 +1,27 @@
+import { z } from "zod";
 import { useEffect, useState } from "react";
 import { registerPasskey } from "./passkeys.ts";
-import type { BrowserSession, Passkey } from "./apiModels";
-import { errorMessage } from "./apiModels";
+import { browserSessionSchema, errorMessage, passkeySchema } from "./apiModels.ts";
+import type { BrowserSession, Passkey } from "./apiModels.ts";
+import { readErrorCode, readReply } from "./shared/reply.ts";
 
-interface ImportSummary {
-  recipes: number;
-  cookbooks: number;
-  courses?: number;
-  course_lessons?: number;
-  omitted_course_recipe_links?: number;
-  course_bookmarks?: number;
-  snapshot_copies?: number;
-  snapshot_references?: number;
-  menus?: number;
-  omitted_menu_recipe_links?: number;
-}
-
-function parseImportSummary(value: unknown): ImportSummary | null {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  const recipes = record.recipes;
-  const cookbooks = record.cookbooks;
-  if (!isCount(recipes) || !isCount(cookbooks)) return null;
-
-  const countFields = [
-    "courses",
-    "course_lessons",
-    "omitted_course_recipe_links",
-    "course_bookmarks",
-    "snapshot_copies",
-    "snapshot_references",
-    "menus",
-    "omitted_menu_recipe_links",
-  ] as const;
-  for (const field of countFields) {
-    if (field in record && !isCount(record[field])) return null;
-  }
-
-  const courses = optionalCount(record, "courses");
-  const courseLessons = optionalCount(record, "course_lessons");
-  const omittedCourseLinks = optionalCount(record, "omitted_course_recipe_links");
-  const courseBookmarks = optionalCount(record, "course_bookmarks");
-  const snapshotCopies = optionalCount(record, "snapshot_copies");
-  const snapshotReferences = optionalCount(record, "snapshot_references");
-  const menus = optionalCount(record, "menus");
-  const omittedMenuLinks = optionalCount(record, "omitted_menu_recipe_links");
-
-  return {
-    recipes,
-    cookbooks,
-    ...(courses === undefined ? {} : { courses }),
-    ...(courseLessons === undefined ? {} : { course_lessons: courseLessons }),
-    ...(omittedCourseLinks === undefined ? {} : { omitted_course_recipe_links: omittedCourseLinks }),
-    ...(courseBookmarks === undefined ? {} : { course_bookmarks: courseBookmarks }),
-    ...(snapshotCopies === undefined ? {} : { snapshot_copies: snapshotCopies }),
-    ...(snapshotReferences === undefined ? {} : { snapshot_references: snapshotReferences }),
-    ...(menus === undefined ? {} : { menus }),
-    ...(omittedMenuLinks === undefined ? {} : { omitted_menu_recipe_links: omittedMenuLinks }),
-  };
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
-
-function optionalCount(record: Record<string, unknown>, field: string): number | undefined {
-  const value = record[field];
-  return isCount(value) ? value : undefined;
-}
+const importCount = z.int().nonnegative();
+const importSummarySchema = z.object({
+  recipes: importCount,
+  cookbooks: importCount,
+  courses: importCount.optional(),
+  course_lessons: importCount.optional(),
+  omitted_course_recipe_links: importCount.optional(),
+  course_bookmarks: importCount.optional(),
+  menus: importCount.optional(),
+  omitted_menu_recipe_links: importCount.optional(),
+});
 
 async function failureMessage(
   response: Response,
   fallback: string,
 ): Promise<string> {
-  const body = (await response
-    .clone()
-    .json()
-    .catch(() => null)) as { error?: string } | null;
-  if (body?.error === "reauthentication_required")
+  if ((await readErrorCode(response)) === "reauthentication_required")
     return "Sign in again before changing account security settings.";
   return fallback;
 }
@@ -89,7 +33,6 @@ export default function AccountSecurity() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
-  const [preservePersonalSnapshots, setPreservePersonalSnapshots] = useState(false);
 
   async function reload() {
     const [passkeysResponse, sessionsResponse] = await Promise.all([
@@ -98,23 +41,18 @@ export default function AccountSecurity() {
     ]);
     if (!passkeysResponse.ok || !sessionsResponse.ok)
       throw new Error("Could not load account security details.");
-    const [passkeys, activeSessions] = (await Promise.all([
-      passkeysResponse.json(),
-      sessionsResponse.json(),
-    ])) as [Passkey[], BrowserSession[]];
-    setItems(passkeys);
-    setSessions(activeSessions);
+    setItems(await readReply(passkeysResponse, z.array(passkeySchema), "Could not load account security details."));
+    setSessions(await readReply(sessionsResponse, z.array(browserSessionSchema), "Could not load account security details."));
   }
 
   useEffect(() => {
     let active = true;
     Promise.all([fetch("/api/auth/passkeys"), fetch("/api/auth/sessions")])
-      .then(async (responses) => {
-        if (responses.some((response) => !response.ok))
+      .then(async ([passkeysResponse, sessionsResponse]) => {
+        if (!passkeysResponse.ok || !sessionsResponse.ok)
           throw new Error("Could not load account security details.");
-        const [passkeys, activeSessions] = (await Promise.all(
-          responses.map((response) => response.json()),
-        )) as [Passkey[], BrowserSession[]];
+        const passkeys = await readReply(passkeysResponse, z.array(passkeySchema), "Could not load account security details.");
+        const activeSessions = await readReply(sessionsResponse, z.array(browserSessionSchema), "Could not load account security details.");
         if (active) {
           setItems(passkeys);
           setSessions(activeSessions);
@@ -252,31 +190,9 @@ export default function AccountSecurity() {
         <a className="button button--green" href="/api/export">
           Download export
         </a>
-        <p>
-          Exports stop if a saved copy is restricted or removed; the server will
-          show that error without substituting another copy.
-        </p>
         <label htmlFor="cookbook-import">
           Import a Cookbook export (ZIP or legacy JSON)
         </label>
-        <div>
-          <input
-            id="preserve-personal-snapshots"
-            type="checkbox"
-            checked={preservePersonalSnapshots}
-            disabled={importBusy}
-            onChange={(event) => setPreservePersonalSnapshots(event.target.checked)}
-          />
-          <label htmlFor="preserve-personal-snapshots">
-            I am restoring my own personal account and want to preserve saved
-            private copies from this export
-          </label>
-          <p>
-            Preserved copies remain private and unverified. This choice does not
-            prove source permission, authorship, or account identity. Leave this
-            unchecked to import saved copies as references only.
-          </p>
-        </div>
         <input
           id="cookbook-import"
           type="file"
@@ -290,39 +206,19 @@ export default function AccountSecurity() {
             try {
               if (file.size > 100 * 1024 * 1024)
                 throw new Error("Export files must be 100 MiB or smaller.");
-              const headers: Record<string, string> = {
-                "Content-Type": "application/json",
-              };
-              if (preservePersonalSnapshots)
-                headers["X-Cookbook-Preserve-Personal-Snapshots"] = "true";
               const response = await fetch("/api/import", {
                 method: "POST",
-                headers,
+                headers: { "Content-Type": "application/json" },
                 body: file,
               });
               if (!response.ok) {
-                const body = (await response.clone().json().catch(() => null)) as
-                  | { error?: string }
-                  | null;
-                if (body?.error === "snapshot_already_pinned")
-                  throw new Error(
-                    "A saved copy already exists in this account. The import stopped without replacing it.",
-                  );
-                if (body?.error === "snapshot_restricted")
-                  throw new Error(
-                    "A restricted saved copy already exists in this account. The import stopped without substituting a reference.",
-                  );
-                if (body?.error === "snapshot_removed")
-                  throw new Error(
-                    "A removed saved copy already exists in this account. The import stopped without substituting a reference.",
-                  );
                 throw new Error(
                   "This export could not be imported. Check that it is a valid Cookbook export.",
                 );
               }
-              let summary: ImportSummary | null = null;
+              let summary: z.infer<typeof importSummarySchema> | null = null;
               try {
-                summary = parseImportSummary(await response.json());
+                summary = await readReply(response, importSummarySchema, "The import summary could not be read.");
               } catch {
                 // The import may already have committed; do not invite a retry.
               }
@@ -333,11 +229,6 @@ export default function AccountSecurity() {
                 return;
               }
               const result = summary;
-              const snapshotSummary =
-                Number.isInteger(result.snapshot_copies) &&
-                Number.isInteger(result.snapshot_references)
-                  ? `; ${result.snapshot_copies} private saved ${result.snapshot_copies === 1 ? "copy" : "copies"} preserved as unverified and ${result.snapshot_references} saved ${result.snapshot_references === 1 ? "reference" : "references"} imported as references`
-                  : "";
               const menuSummary =
                 result.menus === undefined
                   ? ""
@@ -349,13 +240,12 @@ export default function AccountSecurity() {
                     ? "; no menu recipe links were omitted"
                     : `; ${result.omitted_menu_recipe_links} menu recipe ${result.omitted_menu_recipe_links === 1 ? "link was" : "links were"} omitted and need relinking`;
               window.alert(
-                `Imported ${result.recipes} recipes and ${result.cookbooks} cookbooks as private copies${typeof result.courses === "number" ? `, ${result.courses} courses and ${result.course_lessons ?? 0} lessons` : ""}${typeof result.omitted_course_recipe_links === "number" && result.omitted_course_recipe_links > 0 ? `; ${result.omitted_course_recipe_links} course recipe links were omitted and need relinking` : ""}${typeof result.course_bookmarks === "number" ? `, plus ${result.course_bookmarks} saved course references` : ""}${menuSummary}${omittedMenuLinksSummary}${snapshotSummary}.`,
+                `Imported ${result.recipes} recipes and ${result.cookbooks} cookbooks as private copies${typeof result.courses === "number" ? `, ${result.courses} courses and ${result.course_lessons ?? 0} lessons` : ""}${typeof result.omitted_course_recipe_links === "number" && result.omitted_course_recipe_links > 0 ? `; ${result.omitted_course_recipe_links} course recipe links were omitted and need relinking` : ""}${typeof result.course_bookmarks === "number" ? `, plus ${result.course_bookmarks} saved course references` : ""}${menuSummary}${omittedMenuLinksSummary}.`,
               );
             } catch (err: unknown) {
               setError(errorMessage(err, "This export could not be imported."));
             } finally {
               setImportBusy(false);
-              setPreservePersonalSnapshots(false);
               event.target.value = "";
             }
           }}

@@ -1,6 +1,12 @@
+import { z } from "zod";
 import { useEffect, useState } from "react";
-import { errorMessage } from "../../apiModels";
-import type { AdminInvitation, AdminInvitationCreated } from "../../apiModels";
+import {
+  adminInvitationCreatedSchema,
+  adminInvitationSchema,
+  errorMessage,
+} from "../../apiModels.ts";
+import type { AdminInvitation } from "../../apiModels.ts";
+import { readReply } from "../../shared/reply.ts";
 
 export default function AdminInvitations() {
   const [authorized, setAuthorized] = useState<boolean | null>(null),
@@ -15,7 +21,7 @@ export default function AdminInvitations() {
       return;
     }
     if (!response.ok) throw new Error("Could not load invitations.");
-    setItems((await response.json()) as AdminInvitation[]);
+    setItems(await readReply(response, z.array(adminInvitationSchema), "Could not load invitations."));
     setAuthorized(true);
   }
   useEffect(() => {
@@ -33,7 +39,7 @@ export default function AdminInvitations() {
         body: JSON.stringify({ email }),
       });
       if (!response.ok) throw new Error("Could not create an invitation.");
-      const invite = (await response.json()) as AdminInvitationCreated;
+      const invite = await readReply(response, adminInvitationCreatedSchema, "Could not create an invitation.");
       setInviteURL(
         `${window.location.origin}/?invite=${encodeURIComponent(invite.token)}`,
       );

@@ -8,7 +8,6 @@ import { X_OK } from 'node:constants'
 
 const root = resolve(import.meta.dirname, '../..')
 const frontend = join(root, 'coobook_front-end')
-const privateSnapshotOptIn = process.env.COOKBOOK_E2E_PRIVATE_SNAPSHOT === '1'
 const defaultBackendSourceDir = join(root, 'cookbook_back-end')
 // Supply a trusted API and its matching source directory together; record both artifacts' provenance in the caller's proof.
 const suppliedApiBinary = process.env.E2E_API_BINARY
@@ -170,7 +169,6 @@ try {
     PLAYWRIGHT_OUTPUT_DIR: join(runDir, 'playwright-output'),
     PLAYWRIGHT_DIST: join(runDir, 'dist'),
     E2E_EMAIL_CAPTURE: capture,
-    ...(privateSnapshotOptIn ? { COOKBOOK_FEDERATION_ORIGIN: 'https://cookbook-e2e.example.org' } : {}),
   }
   const retainedBrowserCache = resolve(root, '..', 'engineering-local/tools/playwright/browsers')
   if (!env.PLAYWRIGHT_BROWSERS_PATH && existsSync(retainedBrowserCache)) env.PLAYWRIGHT_BROWSERS_PATH = retainedBrowserCache
@@ -211,17 +209,6 @@ try {
       COOKBOOK_E2E_RUN_DIR: runDir,
     },
   })
-  if (privateSnapshotOptIn) {
-    await run('go', ['test', '-run', '^TestPreparePrivateSnapshotBrowserFixture$', '-count=1', '.'], {
-        cwd: backendSourceDir,
-      env: {
-        ...env,
-        COOKBOOK_E2E_PRIVATE_SNAPSHOT_FIXTURE: '1',
-        COOKBOOK_E2E_RUN_DIR: runDir,
-        COOKBOOK_E2E_INBOX_URL: `http://127.0.0.1:${apiPort}/api/federation/inbox`,
-      },
-    })
-  }
   await run(join(frontend, 'node_modules/.bin/playwright'), ['test', '--config=e2e/playwright.config.ts', ...process.argv.slice(2)], { cwd: frontend, env })
 } finally {
   await stopAll()

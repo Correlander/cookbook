@@ -171,8 +171,8 @@ func TestForkKeepsAdapterSeparateFromSourceCreator(t *testing.T) {
 		UPDATE instance_settings SET public_instance=1 WHERE id=1;
 		INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at)
 		VALUES('source','owner','Original creator','Pie','Notes','[]','[{"text":"Bake"}]',6,20,40,'[]','public','owner_only',1,'created','updated');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at,published_at)
-		VALUES('source','published','off',0,'now','now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at,published_at)
+		VALUES('source','published','now','now');
 		INSERT INTO creator_profiles(creator_id,user_id,public_name,visibility,created_at,updated_at)
 		VALUES(?,'owner','Original profile','instance','now','now');
 		INSERT INTO content_attributions(id,recipe_id,subject_kind,creator_id,role,provenance,created_at)
@@ -211,7 +211,6 @@ type contentMutationCounts struct {
 	policies        int
 	cookbookRecipes int
 	audits          int
-	outbox          int
 }
 
 func readContentMutationCounts(t *testing.T, db *sql.DB) contentMutationCounts {
@@ -229,7 +228,6 @@ func readContentMutationCounts(t *testing.T, db *sql.DB) contentMutationCounts {
 		{`SELECT COUNT(*) FROM recipe_publication_policy`, &counts.policies},
 		{`SELECT COUNT(*) FROM cookbook_recipes`, &counts.cookbookRecipes},
 		{`SELECT COUNT(*) FROM audit_events`, &counts.audits},
-		{`SELECT COUNT(*) FROM federation_outbox`, &counts.outbox},
 	}
 	for _, item := range queries {
 		if err := db.QueryRow(item.query).Scan(item.target); err != nil {
@@ -254,7 +252,7 @@ func induceCanonicalReadFailure(t *testing.T, db *sql.DB, before contentMutation
 }
 
 func TestCanonicalProjectionFailuresRollBackContentMutations(t *testing.T) {
-	t.Run("recipe create rolls back created profile attribution revision policy audit and outbox", func(t *testing.T) {
+	t.Run("recipe create rolls back created profile attribution revision policy and audit", func(t *testing.T) {
 		db := testDatabase(t)
 		if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now')`); err != nil {
 			t.Fatal(err)

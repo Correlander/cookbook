@@ -35,7 +35,7 @@ it("labels owner, creator, membership and saved facts separately", () => {
   const onRemoveUnavailable = vi.fn();
   render(<LibraryCollection type="recipes" userID="reader" busyBookmarkID="" onBookmarkChange={onBookmarkChange} onMutationUncertain={vi.fn()} onRemoveUnavailable={onRemoveUnavailable} page={{
     total: 1, limit: 24, offset: 0, items: [{
-      availability: "available", target_kind: "local", relationships: ["owned", "shared", "saved"], membership_role: "editor", in_owned_cookbook: true,
+      availability: "available", relationships: ["owned", "shared", "saved"], membership_role: "editor", in_owned_cookbook: true,
       recipe: { id: "local-1", owner_id: "reader", creator_name: "Original author", title: "Adapted stew", description: "", ingredients: [], steps: [{ text: "Cook." }], servings: 1, prep_time_minutes: 0, cook_time_minutes: 1, tags: [], visibility: "private", can_edit: true, can_delete: true, version: 1, created_at: "2026-01-01", updated_at: "2026-01-01" },
     }],
   }} />);
@@ -47,7 +47,7 @@ it("labels owner, creator, membership and saved facts separately", () => {
 it("renders owned-cookbook context without claiming a save, membership, or creator credit", () => {
   render(<LibraryCollection type="recipes" userID="reader" busyBookmarkID="" onBookmarkChange={vi.fn()} onMutationUncertain={vi.fn()} onRemoveUnavailable={vi.fn()} page={{
     total: 1, limit: 24, offset: 0, items: [{
-      availability: "available", target_kind: "local", relationships: ["in_owned_cookbook"],
+      availability: "available", relationships: ["in_owned_cookbook"],
       in_owned_cookbook: true, cookbook_contexts: [{ id: "owner-book" }],
       recipe: { id: "linked-1", owner_id: "cookbook-owner", title: "Cookbook soup", description: "", creator_name: "", ingredients: [], steps: [{ text: "Cook." }], servings: 1, prep_time_minutes: 0, cook_time_minutes: 1, tags: [], visibility: "private", can_edit: false, can_delete: false, version: 1, created_at: "2026-01-01", updated_at: "2026-01-01" },
     }],
@@ -57,40 +57,6 @@ it("renders owned-cookbook context without claiming a save, membership, or creat
   expect(screen.queryByText(/Shared with you · /)).toBeNull();
   expect(screen.queryByText("By cookbook-owner")).toBeNull();
   expect(screen.getByRole("button", { name: "Bookmark" })).toBeTruthy();
-});
-
-it("links remote references to their current cached detail and offers explicit capture when eligible", async () => {
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(JSON.stringify({
-    id: "remote-save", bookmark_id: "remote-save", target_kind: "remote", target: { remote_object_uri: "https://source.example/federation/recipes/abc" },
-    availability: "available", saved: true, created_at: "then", save_state: "reference", can_capture_snapshot: true,
-    remote_recipe: { object_uri: "https://source.example/federation/recipes/abc", source_origin: "https://source.example", source_recipe_id: "abc", creator_name: "Remote chef", sequence: 2, updated_at: "2026-10-01", recipe: { title: "Remote stew", description: "Snapshot", ingredients: [], steps: [{ text: "Simmer." }], servings: 2, prep_time_minutes: 0, cook_time_minutes: 20, tags: [] } },
-  }), { status: 200, headers: { "Content-Type": "application/json" } })));
-  render(<LibraryCollection type="recipes" userID="reader" busyBookmarkID="" onBookmarkChange={vi.fn()} onMutationUncertain={vi.fn()} onRemoveUnavailable={vi.fn()} page={{
-    total: 1, limit: 24, offset: 0, items: [{ availability: "available", target_kind: "remote", relationships: ["saved"], bookmark_id: "remote-save", save_state: "reference", remote_recipe: {
-      object_uri: "https://source.example/federation/recipes/abc", source_origin: "https://source.example", source_recipe_id: "abc", creator_name: "Remote chef", sequence: 2, updated_at: "2026-10-01", recipe: { title: "Remote stew", description: "Snapshot", ingredients: [], steps: [{ text: "Simmer." }], servings: 2, prep_time_minutes: 0, cook_time_minutes: 20, tags: [] },
-    } }],
-  }} />);
-  expect(screen.getByText("Saved reference")).toBeTruthy();
-  expect(screen.getByText(/Reference to https:\/\/source.example; current cached content may change or become unavailable\./)).toBeTruthy();
-  expect(screen.getByText("By Remote chef")).toBeTruthy();
-  expect(await screen.findByRole("button", { name: "Keep this version" })).toBeTruthy();
-  expect(screen.getByRole("link", { name: "Open Remote stew" }).getAttribute("href")).toBe("/recipe?remote_object_uri=https%3A%2F%2Fsource.example%2Ffederation%2Frecipes%2Fabc");
-});
-
-it("links a frozen private copy by bookmark ID and labels imported provenance as unverified", () => {
-  render(<LibraryCollection type="recipes" userID="reader" busyBookmarkID="" onBookmarkChange={vi.fn()} onMutationUncertain={vi.fn()} onRemoveUnavailable={vi.fn()} page={{
-    total: 1, limit: 24, offset: 0, items: [{
-      availability: "available", target_kind: "remote", relationships: ["saved"], bookmark_id: "private-pin",
-      save_state: "snapshot", version_id: "version-2", provenance_state: "user_imported_unverified", source_state: "disconnected",
-      snapshot_recipe: { object_uri: "https://peer.example/r/2", source_origin: "https://peer.example", source_recipe_id: "2", creator_name: "Claimed cook", updated_at: "2026-10-01", recipe: { title: "Saved lentils", description: "", ingredients: [], steps: [{ text: "Simmer" }], servings: 2, prep_time_minutes: 0, cook_time_minutes: 20, tags: [] } },
-    }],
-  }} />);
-  expect(screen.getByRole("link", { name: "Open Saved lentils" }).getAttribute("href")).toBe("/recipe?bookmark_id=private-pin");
-  expect(screen.getByText(/Imported copy · source not verified\. This label does not verify authorship\./)).toBeTruthy();
-  expect(screen.getByText(/Source changes do not update this copy\./)).toBeTruthy();
-  expect(screen.queryByText(/saved \d/)).toBeNull();
-  expect(screen.getByText(/Source status: source disconnected\./)).toBeTruthy();
-  expect(screen.queryByText(/publisher verified/i)).toBeNull();
 });
 
 it("removes unavailable references through the parent without exposing stale content", () => {
@@ -106,7 +72,7 @@ it("removes unavailable references through the parent without exposing stale con
 it("shows a recipe's photo and total time", () => {
   const { container } = render(<LibraryCollection type="recipes" userID="cook" busyBookmarkID="" onBookmarkChange={vi.fn()} onMutationUncertain={vi.fn()} onRemoveUnavailable={vi.fn()} page={{
     total: 1, limit: 24, offset: 0, items: [{
-      availability: "available", target_kind: "local", relationships: ["owned"],
+      availability: "available", relationships: ["owned"],
       recipe: { id: "r1", owner_id: "cook", title: "Pie", image: "/api/media/pie.webp", description: "", creator_name: "", ingredients: [], steps: [{ text: "Bake." }], servings: 1, prep_time_minutes: 30, cook_time_minutes: 45, tags: [], visibility: "private", can_edit: true, can_delete: true, version: 1, created_at: "2026-01-01", updated_at: "2026-01-01" },
     }],
   }} />);

@@ -1,21 +1,22 @@
+import { z } from "zod";
 import { lazy, useEffect, useRef, useState } from "react";
 import FeatureIsland from "../../components/FeatureIsland.tsx";
+import { cookbookSchema, errorMessage, recipeImageSchema, recipeSchema } from "../../apiModels.ts";
 import type {
+  AuthenticatedUser,
   Cookbook,
   CreatorProfile,
   Recipe,
   RecipeCreatePayload,
+  RecipeCreatorAttribution,
   RecipeWritePayload,
-  AuthenticatedUser,
-} from "../../apiModels";
-import { errorMessage } from "../../apiModels";
+} from "../../apiModels.ts";
 import { createStep, recipeSteps } from "../../steps.ts";
 import useModalFocus from "../../useModalFocus.ts";
 import Icon from "./RecipeIcon.tsx";
-import type { RecipeCreatorAttribution } from "../../apiModels";
 import {
   CreatorProfileRequestError,
-  getMyCreatorProfile,
+  getSelfCreatorProfile,
   saveSelfCreatorProfile,
 } from "../creator/creatorProfileApi.ts";
 import PublisherProfileSetupGuidance from "../creator/PublisherProfileSetupGuidance.tsx";
@@ -23,6 +24,7 @@ import usePublicAuthConfig from "../auth/usePublicAuthConfig.ts";
 import IngredientListEditor from "./IngredientListEditor.tsx";
 import RecipeBylineFields from "./RecipeBylineFields.tsx";
 import { createIngredientRow, ingredientRowsToPayload } from "./ingredients.ts";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
 
 /** One choice in the form; the API stores it as visibility plus publication state. */
 type Audience = Recipe["visibility"] | "public_unpublished";
@@ -47,12 +49,9 @@ async function uploadPhoto(
     body: formData,
   });
   if (!response.ok) {
-    const failure = (await response.json().catch(() => null)) as {
-      error?: string;
-    } | null;
-    throw new Error(failure?.error);
+    throw new Error(await readErrorCode(response));
   }
-  return (await response.json()) as { image: string; version: number };
+  return readReply(response, recipeImageSchema, "Could not save this photo.");
 }
 
 const StepListEditor = lazy(() => import("../../StepListEditor.tsx"));
@@ -193,7 +192,7 @@ function RecipeFormInstance({
   useEffect(() => {
     if (!canManageCookbookSharing) return;
     fetch("/api/cookbooks")
-      .then((response) => (response.ok ? response.json() : []))
+      .then((response) => (response.ok ? readReply(response, z.array(cookbookSchema), "Could not load cookbooks.") : []))
       .then(setCookbooks)
       .catch(() => setCookbooks([]));
   }, [canManageCookbookSharing]);
@@ -202,7 +201,7 @@ function RecipeFormInstance({
     let active = true;
     const generation = ++supportCheckGeneration.current;
     setCreatorSupport("checking");
-    void getMyCreatorProfile().then(({ profile }) => {
+    void getSelfCreatorProfile().then(({ profile }) => {
       if (!active || generation !== supportCheckGeneration.current) return;
       setCreatorProfile(profile);
       setCreatorSupport("ready");
@@ -222,7 +221,7 @@ function RecipeFormInstance({
     const generation = ++supportCheckGeneration.current;
     setCreatorSupport("checking");
     try {
-      const { profile } = await getMyCreatorProfile();
+      const { profile } = await getSelfCreatorProfile();
       if (generation !== supportCheckGeneration.current) return;
       setCreatorProfile(profile);
       setCreatorSupport("ready");
@@ -320,8 +319,6 @@ function RecipeFormInstance({
           ...payload,
           initial_publication: {
             publication_state: audience === "public" ? "published" : "unpublished",
-            federation_mode: "off",
-            index_eligible: false,
           },
           ...(creatorSupport === "ready"
             ? { creator_attribution: creatorChoice === "name_claim" ? { kind: "name_claim", name: trimmedCreatorName } : { kind: creatorChoice } }
@@ -338,11 +335,8 @@ function RecipeFormInstance({
       );
       if (generation !== operationGeneration.current) return;
       if (!response.ok) {
-        const failure: unknown = await response.json().catch(() => null);
+        const failureCode = await readErrorCode(response) ?? "";
         if (generation !== operationGeneration.current) return;
-        const failureCode =
-          failure && typeof failure === "object" && "error" in failure &&
-          typeof failure.error === "string" ? failure.error : "";
         if (response.status === 409 && failureCode === "publisher_profile_required") {
           setPublisherProfileRequired(true);
           return;
@@ -369,7 +363,7 @@ function RecipeFormInstance({
           "Could not save this recipe. Check the details and try again.",
         );
       }
-      let saved = (await response.json()) as Recipe;
+      let saved = await readReply(response, recipeSchema, "Could not read the saved recipe. Reload the page to check it.");
       if (generation !== operationGeneration.current) return;
       if (imageFile) {
         const uploadedTo = saved;

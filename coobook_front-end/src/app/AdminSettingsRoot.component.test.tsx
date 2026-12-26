@@ -15,8 +15,6 @@ const settings = {
   registration_policy: "invite_only",
   revision_retention_days: 365,
   audit_retention_days: 365,
-  federation_enabled: false,
-  federation_origin: "",
   public_cookbooks: 0,
   public_recipes: 0,
   public_courses: 0,

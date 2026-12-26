@@ -13,7 +13,7 @@ import usePublicAuthConfig from "../features/auth/usePublicAuthConfig.ts";
 
 type DiscoverType = "recipes" | "cookbooks" | "courses";
 const discoverTypes: DiscoverType[] = ["recipes", "cookbooks", "courses"];
-const discoverOptions = discoverTypes.map((type) => ({ value: type, label: type[0]!.toUpperCase() + type.slice(1) }));
+const discoverOptions = discoverTypes.map((type) => ({ value: type, label: type[0].toUpperCase() + type.slice(1) }));
 
 function routeFromSearch(search: string) {
   const params = new URLSearchParams(search);

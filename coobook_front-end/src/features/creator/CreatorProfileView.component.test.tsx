@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import CreatorProfileView from "./CreatorProfileView.tsx";
+import { sampleRecipe } from "../../test/samples.ts";
 
 afterEach(() => {
   cleanup();
@@ -36,7 +37,7 @@ const publicConfig = (courses_enabled: boolean) => ({
 });
 
 it("shows only typed readable resource projections and keeps role/provenance distinct", async () => {
-  const recipe = { id: "r1", title: "Soup" };
+  const recipe = sampleRecipe({ id: "r1", title: "Soup" });
   const cookbook = {
     id: "b1",
     title: "Family book",
@@ -290,7 +291,7 @@ it("ignores a slower response for a previous profile after route changes", async
 
 it("continues recipes and cookbooks independently from their 24-item boundaries", async () => {
   const recipeItems = Array.from({ length: 24 }, (_, index) => ({
-    recipe: { id: `r${index}`, title: `Soup ${index}` },
+    recipe: sampleRecipe({ id: `r${index}`, title: `Soup ${index}` }),
     role: "creator",
     provenance: "self_asserted_at_creation",
   }));
@@ -320,7 +321,7 @@ it("continues recipes and cookbooks independently from their 24-item boundaries"
       return Promise.resolve(
         recipePage(
           Array.from({ length: 24 }, (_, index) => ({
-            recipe: { id: `r${index + 24}`, title: `Soup ${index + 24}` },
+            recipe: sampleRecipe({ id: `r${index + 24}`, title: `Soup ${index + 24}` }),
             role: "creator",
             provenance: "self_asserted_at_creation",
           })),
@@ -402,7 +403,7 @@ it("disables a pending list request and retries its failed page at the same offs
   });
   let nextPageCalls = 0;
   const firstPage = Array.from({ length: 24 }, (_, index) => ({
-    recipe: { id: `r${index}`, title: `Soup ${index}` },
+    recipe: sampleRecipe({ id: `r${index}`, title: `Soup ${index}` }),
     role: "creator",
     provenance: "self_asserted_at_creation",
   }));
@@ -453,7 +454,7 @@ it("disables a pending list request and retries its failed page at the same offs
         profile,
         items: [
           {
-            recipe: { id: "r24", title: "Soup 24" },
+            recipe: sampleRecipe({ id: "r24", title: "Soup 24" }),
             role: "creator",
             provenance: "self_asserted_at_creation",
           },
@@ -793,7 +794,7 @@ it("keeps the profile and its other lists available when an older course endpoin
           profile,
           items: [
             {
-              recipe: { id: "r1", title: "Soup" },
+              recipe: sampleRecipe({ id: "r1", title: "Soup" }),
               role: "creator",
               provenance: "self_asserted_at_creation",
             },

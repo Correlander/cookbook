@@ -52,7 +52,7 @@ function CreatePage({ navigate }: { navigate: (path: string) => void }) {
                 </section> : <section className="cookbook-dashboard"><button className="text-link" onClick={() => setSelected(null)}>Choose another type</button><h2>{selected === "courses" ? "Course details" : selected === "menus" ? "Create a private menu" : `Create ${selected === "recipes" ? "a recipe" : "a cookbook"}`}</h2></section>}
                 {selected === "recipes" && currentUser && <RecipeForm key={cookbookID} user={currentUser} recipe={null} initialCookbookID={cookbookID} onClose={() => leave(cookbookID ? `/cookbook?id=${encodeURIComponent(cookbookID)}` : "/library?type=recipes")} onUpdated={() => {}} onCreated={(recipe: Recipe) => leave(`/recipe?id=${encodeURIComponent(recipe.id)}`)} />}
                 {selected === "cookbooks" && <CookbookForm onClose={() => leave("/library?type=cookbooks")} onSaved={(book) => leave(`/cookbook?id=${encodeURIComponent(book.id)}`)} />}
-                {selected === "courses" && courseEnabled && <CourseForm course={null} onClose={() => setSelected(null)} onSaved={async () => leave("/")} />}
+                {selected === "courses" && courseEnabled && <CourseForm course={null} onClose={() => setSelected(null)} onSaved={() => leave("/")} />}
                 {selected === "menus" && menuEnabled && <MenuForm menu={null} onClose={() => setSelected(null)} onSaved={(menu: PrivateMenu) => leave(`/menu?id=${encodeURIComponent(menu.id)}`)} />}
               </>}
       </main>

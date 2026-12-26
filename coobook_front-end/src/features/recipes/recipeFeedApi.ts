@@ -1,6 +1,9 @@
+import { z } from "zod";
 export const RECIPE_PAGE_SIZE = 24;
 
-import type { Recipe } from "../../apiModels";
+import { recipeSchema } from "../../apiModels.ts";
+import type { Recipe } from "../../apiModels.ts";
+import { readReply } from "../../shared/reply.ts";
 
 export type RecipeFeedEntry = Recipe;
 
@@ -23,11 +26,8 @@ export async function fetchRecipePage({
   if (query.trim()) params.set("q", query.trim());
 
   const response = await fetch(`${endpoint}?${params}`);
-  if (!response.ok) {
-    throw new Error(
-      offset === 0 ? "Recipes unavailable" : "Could not load more recipes.",
-    );
-  }
+  const failure = offset === 0 ? "Recipes unavailable" : "Could not load more recipes.";
+  if (!response.ok) throw new Error(failure);
 
-  return response.json() as Promise<RecipeFeedEntry[]>;
+  return readReply(response, z.array(recipeSchema), failure);
 }

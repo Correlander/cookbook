@@ -10,7 +10,7 @@
     "dev": "astro dev",
     "build": "astro check && astro build",
     "postbuild": "node scripts/generate-static-headers.mjs",
-    "lint": "eslint .",
+    "lint": "eslint . && knip",
     "test": "npm run test:ops && npm run test:pages",
     "test:pages": "node --test src/quantity.test.ts src/steps.test.ts src/features/recipes/recipeFeedApi.test.ts && vitest run",
     "test:ops": "node --test scripts/generate-static-headers.test.mjs scripts/static-host.test.mjs scripts/static-routes.test.mjs scripts/run-e2e.test.mjs scripts/run-caddy-smoke.test.mjs",
@@ -22,7 +22,8 @@
   "dependencies": {
     "@tailwindcss/vite": "^4.1.14",
     "react": "^19.1.1",
-    "react-dom": "^19.1.1"
+    "react-dom": "^19.1.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
@@ -43,8 +44,8 @@
     "eslint-plugin-react-refresh": "^0.5.7",
     "globals": "^16.4.0",
     "jsdom": "29.1.0",
+    "knip": "^6.58.0",
     "postcss": "^8.5.6",
-    "prettier": "^3.9.10",
     "tailwindcss": "^4.1.14",
     "typescript": "6.0.3",
     "typescript-eslint": "^8.72.1",

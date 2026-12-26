@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import CourseDetail from "./CourseDetail.tsx";
+import { sampleRecipe } from "../../test/samples.ts";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const course = { id: "course-1", owner_id: "owner-1", owner_name: "Current Owner", title: "Bread basics", description: "Lesson series", visibility: "public" as const, lesson_count: 0, created_at: "now", updated_at: "now" };
@@ -37,11 +38,7 @@ it("keeps course custody, unverified name claim, and typed credits separate", as
 
 it.each([false, true])("preserves a public lesson %s draft after the exact publisher requirement", async (editing) => {
   const lesson = { id: "lesson-1", course_id: course.id, title: "Old lesson", content: "Old content", recipe_id: "recipe-1", position: 0, created_at: "now", updated_at: "now" };
-  const recipe = {
-    id: "recipe-1", creator_name: "", title: "Tomato soup", description: "", ingredients: [], steps: [],
-    servings: 1, prep_time_minutes: 1, cook_time_minutes: 1, tags: [], version: 1,
-    created_at: "now", updated_at: "now",
-  };
+  const recipe = sampleRecipe({ id: "recipe-1", title: "Tomato soup" });
   let writes = 0;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);

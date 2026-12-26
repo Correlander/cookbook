@@ -13,8 +13,6 @@ const instanceCLIUsage = `Usage:
   cookbook-backend instance owner recover --account-id <id> --reason <reason>
   cookbook-backend instance passkey-enrollment issue --account-id <id>
   cookbook-backend instance passkey-enrollment revoke --account-id <id>
-  cookbook-backend instance recovery describe --database <path>
-  cookbook-backend instance recovery verify --database <path> --manifest <path|->
 
 The server must be stopped for all commands. Mutating owner and passkey commands
 also require an interactive confirmation. Account creation is a confirmed
@@ -32,8 +30,6 @@ func runInstanceCLI(args []string, input io.Reader, output io.Writer) (bool, err
 			return runInstanceOwnerCLI(args, input, output)
 		case "passkey-enrollment":
 			return runPasskeyEnrollmentCLI(args[2:], input, output)
-		case "recovery":
-			return runPersonActorRecoveryCLI(args[2:], input, output)
 		}
 	}
 	_, _ = fmt.Fprintln(output, instanceCLIUsage)

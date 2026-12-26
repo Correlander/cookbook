@@ -30,6 +30,10 @@ jobs:
           cache-dependency-path: cookbook_back-end/go.sum
       - run: go test -p=2 -timeout 120s ./...
       - run: go vet ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.16.0
+          working-directory: cookbook_back-end
 
   pages:
     name: Page tests
@@ -94,7 +98,6 @@ jobs:
       - run: npm run e2e
         env:
           E2E_SKIP_BUILD: "1"
-          COOKBOOK_E2E_PRIVATE_SNAPSHOT: "1"
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
 
   containers:
@@ -136,18 +139,12 @@ jobs:
       COMPOSE_PROJECT_NAME: cookbook-ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: cookbook_back-end/go.mod
-          cache-dependency-path: cookbook_back-end/go.sum
       - run: sh -n scripts/backup-compose.sh scripts/restore-compose.sh
       - run: docker compose build cookbook
-      - name: Backup tooling, with cold and WAL restore proof
+      - name: Backup scripts, including a real backup and restore
         run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
         env:
-          COOKBOOK_RUN_BACKUP_ACTOR_RESTORE: "1"
-          COOKBOOK_CONTAINER_ENGINE: docker
-          COOKBOOK_BACKUP_ACTOR_IMAGE: cookbook-ci-${{ github.run_id }}-${{ github.run_attempt }}-cookbook
+          COOKBOOK_BACKUP_TEST_IMAGE: cookbook-ci-${{ github.run_id }}-${{ github.run_attempt }}-cookbook
 
   all:
     name: All checks

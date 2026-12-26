@@ -15,7 +15,7 @@ How the code is arranged and why. Read [How Cookbook works](how-it-works.md) fir
 ### Why it is built this way
 
 - **One Go program and one database file** keep self-hosting cheap: a family can run it on a small machine and back it up as one archive.
-- **Pages contain no user data.** They are the same for everyone, so a caching mistake can't leak a private recipe. The browser asks the API what this person may see.
+- **Pages contain no user data.** They are the same for everyone, so a caching mistake can't leak a private recipe. The browser asks the API what this person may see. The one exception is `/recipe`: Caddy adds the recipe's schema.org data, from `/api/public/recipe-page-data`, and only when a signed-out visitor could read the recipe.
 - **Same address for pages and API** means strict same-origin checks and cookies, with no cross-site access to configure.
 
 ## Go API

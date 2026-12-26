@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { MenuEntryView, Recipe } from "../../apiModels";
 import MealPlan from "./MealPlan.tsx";
@@ -33,6 +33,12 @@ function plan(entries: MenuEntryView[]) {
   return render(<MealPlan actorID="actor" menuID="menu" title="Sunday dinner" entries={entries} />);
 }
 
+/** These buttons are on screen but disabled until the recipes load, and a click before then does nothing. */
+const readyButton = (name: string) => waitFor(() => {
+  const button = screen.getByRole<HTMLButtonElement>("button", { name });
+  expect(button.disabled).toBe(false);
+  return button;
+});
 const startList = () => within(screen.getByRole("list", { name: "When to start each dish" })).getAllByRole("listitem").map((item) => item.textContent?.replaceAll("\u202f", " "));
 const cookingStatus = () => within(screen.getByRole("dialog")).getByRole("status").textContent?.replaceAll("\u202f", " ");
 
@@ -50,7 +56,7 @@ it("orders dishes by start time and asks for a time the recipe lacks", async () 
 it("cooks every dish on one screen, scales amounts, and resumes after a reload", async () => {
   const entries = [entry("salad", 0), entry("chicken", 1)];
   const view = plan(entries);
-  await screen.findByRole("button", { name: "Start cooking" });
+  await readyButton("Start cooking");
   fireEvent.change(screen.getByLabelText("Eat at"), { target: { value: "18:30" } });
   fireEvent.change(screen.getByLabelText("People"), { target: { value: "6" } });
   expect(await screen.findByText(/^Salad: amounts stay as written/)).toBeTruthy();
@@ -68,7 +74,7 @@ it("cooks every dish on one screen, scales amounts, and resumes after a reload",
   view.unmount();
   vi.setSystemTime(new Date(2026, 11, 25, 18, 35));
   plan(entries);
-  fireEvent.click(await screen.findByRole("button", { name: "Continue cooking" }));
+  fireEvent.click(await readyButton("Continue cooking"));
   expect(screen.getByText("Roast it.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Finish Roast chicken" }));
   fireEvent.click(screen.getByRole("button", { name: "Start Salad" }));
@@ -80,7 +86,7 @@ it("cooks every dish on one screen, scales amounts, and resumes after a reload",
 
 it("offers the earliest possible meal when it is already too late", async () => {
   plan([entry("chicken", 0)]);
-  await screen.findByRole("button", { name: "Start cooking" });
+  await readyButton("Start cooking");
   fireEvent.change(screen.getByLabelText("Eat at"), { target: { value: "13:00" } });
   expect(screen.getByText(/There isn’t enough time to eat at 1:00/)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: /Eat at 1:50/ }));
@@ -99,7 +105,7 @@ it("says which recipes are left out and retries a failed load", async () => {
 
 it("warns when two dishes need the cook at once, using step times", async () => {
   plan([entry("greens", 0), entry("steak", 1), entry("salad", 2)]);
-  await screen.findByRole("button", { name: "Start cooking" });
+  await readyButton("Start cooking");
   fireEvent.change(screen.getByLabelText("Eat at"), { target: { value: "18:30" } });
   expect(startList().slice(0, 2)).toEqual(["6:15 PMGreens15 min", "6:15 PMSteak15 min"]);
   expect(screen.getByText(/ to .*: Greens and Steak$/).textContent?.replaceAll("\u202f", " ")).toBe("6:15 PM to 6:23 PM: Greens and Steak");
@@ -110,7 +116,7 @@ it("keeps shopping ticks after a reload until the amount changes, and copies wha
   const writeText = vi.fn(() => Promise.resolve());
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   const view = plan([entry("chicken", 0), entry("salad", 1)]);
-  fireEvent.click(await screen.findByRole("button", { name: "Shopping list" }));
+  fireEvent.click(await readyButton("Shopping list"));
   await vi.waitFor(() => expect(screen.getByRole("dialog")).toBeTruthy());
   fireEvent.click(screen.getByRole("checkbox", { name: /8 chicken thighs/ }));
   expect(screen.getByText("1 of 2 left to buy")).toBeTruthy();

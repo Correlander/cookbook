@@ -79,6 +79,8 @@ There are three separate ways to share, each with its own rules.
 
 Publishing also requires you to have a creator profile with a name.
 
+**Share** on a recipe copies its link and says who can open it. For a public recipe, that one link works for people and for other recipe apps: the page carries the recipe in schema.org's standard form, which many recipe apps can import. A recipe that isn't public carries nothing extra, even when its owner opens it.
+
 **With other Cookbook sites: let them follow a cookbook.** Following works like a podcast. If your site allows public browsing and a cookbook is public, someone who runs another Cookbook site can paste the cookbook's address into theirs. There is no separate switch: whatever a stranger can read in that cookbook can be followed, and nothing else is included. See [Following a cookbook on another site](#following-a-cookbook-on-another-site).
 
 ### Following a cookbook on another site

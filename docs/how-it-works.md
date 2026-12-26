@@ -67,7 +67,7 @@ If you lose access to a recipe in a menu, its place and your notes stay, but the
 
 ## What happens when you share a recipe
 
-There are three separate ways to share, each with its own rules.
+There are four separate ways to share, each with its own rules.
 
 **With people you know: put it in a cookbook.** Invite someone to a cookbook and they can read everything in it. A **viewer** can read. An **editor** can also add their own recipes, so a family can fill one cookbook together. The app gives you an invitation link to pass on yourself; it doesn't email it. The person then signs in by email link to accept, so invitations only work if the server has email set up.
 
@@ -81,6 +81,8 @@ There are three separate ways to share, each with its own rules.
 Publishing also requires you to have a creator profile with a name.
 
 **Share** on a recipe copies its link and says who can open it. For a public recipe, that one link works for people and for other recipe apps: the page carries the recipe in schema.org's standard form, which many recipe apps can import. A recipe that isn't public carries nothing extra, even when its owner opens it.
+
+**Inside a blog post: an embed.** Site managers can turn on "Let other websites show our public recipes" in instance settings; it is off by default. **Share** on a public recipe then also offers code to paste into a page on any website. It shows a small card or the full recipe, always with a link back, and it follows later changes. It only ever shows what a signed-out visitor can read. To keep a popular post from flooding your site, an embed is a small page with a shrunken photo, and browsers keep it for an hour. So after you change a recipe, make it private or turn embeds off, someone who already loaded it may see the old version for up to an hour. Browsers also refuse to show your recipe photos on other websites outside an embed.
 
 **With other sites: the catalogue.** If your site allows public browsing, it also publishes one list of its public recipes and cookbooks, at `/api/public/catalogue`. It uses the standard JSON Feed form, so feed readers and other programs can read it, and each entry carries the same schema.org recipe as the recipe's own page. Someone who runs another Cookbook site can choose from it what to follow. There is no separate switch: the catalogue holds what a stranger can already read, and nothing else. A site without public browsing has no catalogue. See [Following another site](#following-another-site).
 

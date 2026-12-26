@@ -195,6 +195,7 @@ func (h mediaHandler) serveImage(w http.ResponseWriter, r *http.Request, recipeI
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Cache-Control", "private, no-store")
+	keepPhotoOnThisSite(w)
 	w.Header().Set("Content-Disposition", "inline; filename=recipe-image")
 	http.ServeContent(w, r, "recipe-image", info.ModTime(), file)
 }

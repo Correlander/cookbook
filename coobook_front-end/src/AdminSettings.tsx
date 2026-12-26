@@ -35,6 +35,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
   const [settings, setSettings] = useState<AdminSettingsModel | null>(null);
   const [publicInstance, setPublicInstance] = useState(false);
   const [coursesEnabled, setCoursesEnabled] = useState(false);
+  const [embedsEnabled, setEmbedsEnabled] = useState(false);
   const [registrationPolicy, setRegistrationPolicy] =
     useState<RegistrationPolicy>("invite_only");
   const [revisionRetention, setRevisionRetention] = useState(365);
@@ -58,6 +59,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
     setSettings(null);
     setPublicInstance(false);
     setCoursesEnabled(false);
+    setEmbedsEnabled(false);
     setRegistrationPolicy("invite_only");
     setRevisionRetention(365);
     setAuditRetention(365);
@@ -99,6 +101,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
       setSupportsPalette(isInstancePalette(data.palette));
       setPublicInstance(data.public_instance);
       setCoursesEnabled(data.courses_enabled);
+      setEmbedsEnabled(data.embeds_enabled);
       setRegistrationPolicy(data.registration_policy);
       setRevisionRetention(data.revision_retention_days);
       setAuditRetention(data.audit_retention_days);
@@ -144,6 +147,8 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
         payload.public_instance = publicInstance;
       if (coursesEnabled !== settings.courses_enabled)
         payload.courses_enabled = coursesEnabled;
+      if (embedsEnabled !== settings.embeds_enabled)
+        payload.embeds_enabled = embedsEnabled;
       if (registrationPolicy !== settings.registration_policy)
         payload.registration_policy = registrationPolicy;
       if (Number(revisionRetention) !== settings.revision_retention_days)
@@ -196,6 +201,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
       setSupportsPalette(isInstancePalette(updated.palette));
       setPublicInstance(updated.public_instance);
       setCoursesEnabled(updated.courses_enabled);
+      setEmbedsEnabled(updated.embeds_enabled);
       setRegistrationPolicy(updated.registration_policy);
       setRevisionRetention(updated.revision_retention_days);
       setAuditRetention(updated.audit_retention_days);
@@ -401,6 +407,22 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
               </span>
             </label>
           )}
+          <label className="admin-settings-option" htmlFor="embeds-enabled">
+            <input
+              id="embeds-enabled"
+              type="checkbox"
+              checked={embedsEnabled}
+              onChange={(event) => setEmbedsEnabled(event.target.checked)}
+            />
+            <span>
+              <strong>Let other websites show our public recipes</strong>
+              <small>
+                Share then offers code that shows a public recipe inside a blog
+                post, with a link back here. It needs public browsing. After you
+                turn it off, readers may still see a recipe for up to an hour.
+              </small>
+            </span>
+          </label>
           </section>
           <section className="instance-settings-section" id="accounts" aria-labelledby="accounts-heading">
           <h3 id="accounts-heading">Accounts</h3>

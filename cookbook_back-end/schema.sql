@@ -16,7 +16,8 @@ CREATE TABLE instance_settings (
   registration_policy_configured INTEGER NOT NULL DEFAULT 0 CHECK (registration_policy_configured IN (0, 1)),
   revision_retention_days INTEGER NOT NULL DEFAULT 365 CHECK (revision_retention_days IN (0, 7, 30, 90, 365)),
   audit_retention_days INTEGER NOT NULL DEFAULT 365 CHECK (audit_retention_days IN (0, 7, 30, 90, 365)),
-  courses_enabled INTEGER NOT NULL DEFAULT 0 CHECK (courses_enabled IN (0, 1))
+  courses_enabled INTEGER NOT NULL DEFAULT 0 CHECK (courses_enabled IN (0, 1)),
+  embeds_enabled INTEGER NOT NULL DEFAULT 0 CHECK (embeds_enabled IN (0, 1))
 );
 
 CREATE TABLE library_instance_identity (

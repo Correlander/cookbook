@@ -23,6 +23,7 @@ const (
 type instanceSettings struct {
 	PublicInstance      bool   `json:"public_instance"`
 	CoursesEnabled      bool   `json:"courses_enabled"`
+	EmbedsEnabled       bool   `json:"embeds_enabled"`
 	RegistrationPolicy  string `json:"registration_policy"`
 	RevisionRetention   int    `json:"revision_retention_days"`
 	AuditRetention      int    `json:"audit_retention_days"`
@@ -56,6 +57,7 @@ func (h apiHandler) instanceSettings(w http.ResponseWriter, r *http.Request) {
 		var input struct {
 			PublicInstance      *bool           `json:"public_instance"`
 			CoursesEnabled      *bool           `json:"courses_enabled"`
+			EmbedsEnabled       *bool           `json:"embeds_enabled"`
 			RegistrationPolicy  *string         `json:"registration_policy"`
 			RevisionRetention   *int            `json:"revision_retention_days"`
 			AuditRetention      *int            `json:"audit_retention_days"`
@@ -91,7 +93,7 @@ func (h apiHandler) instanceSettings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_palette")
 			return
 		}
-		if input.PublicInstance == nil && input.CoursesEnabled == nil && input.RegistrationPolicy == nil && input.RevisionRetention == nil && input.AuditRetention == nil && input.AnonymousHomePreset == nil && input.SiteName == nil && input.Palette == nil {
+		if input.PublicInstance == nil && input.CoursesEnabled == nil && input.EmbedsEnabled == nil && input.RegistrationPolicy == nil && input.RevisionRetention == nil && input.AuditRetention == nil && input.AnonymousHomePreset == nil && input.SiteName == nil && input.Palette == nil {
 			writeError(w, http.StatusBadRequest, "empty_settings_update")
 			return
 		}
@@ -108,7 +110,7 @@ func (h apiHandler) instanceSettings(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		settings, err := updateInstanceSettings(h.db, instanceSettingsChange{
-			publicInstance: input.PublicInstance, coursesEnabled: input.CoursesEnabled,
+			publicInstance: input.PublicInstance, coursesEnabled: input.CoursesEnabled, embedsEnabled: input.EmbedsEnabled,
 			registrationPolicy: input.RegistrationPolicy, revisionRetention: input.RevisionRetention,
 			auditRetention: input.AuditRetention, confirmPublication: input.ConfirmPublication,
 			anonymousHomePreset: anonymousHomePreset, siteName: siteName, palette: palette,
@@ -142,7 +144,7 @@ func readInstanceSettings(db *sql.DB) (instanceSettings, error) {
 	var current instanceSettings
 	var public int
 	var courses int
-	if err := db.QueryRow(`SELECT public_instance,courses_enabled,registration_policy,revision_retention_days,audit_retention_days,anonymous_home_preset,site_name,palette FROM instance_settings WHERE id=1`).Scan(&public, &courses, &current.RegistrationPolicy, &current.RevisionRetention, &current.AuditRetention, &current.AnonymousHomePreset, &current.SiteName, &current.Palette); err != nil {
+	if err := db.QueryRow(`SELECT public_instance,courses_enabled,embeds_enabled,registration_policy,revision_retention_days,audit_retention_days,anonymous_home_preset,site_name,palette FROM instance_settings WHERE id=1`).Scan(&public, &courses, &current.EmbedsEnabled, &current.RegistrationPolicy, &current.RevisionRetention, &current.AuditRetention, &current.AnonymousHomePreset, &current.SiteName, &current.Palette); err != nil {
 		return current, err
 	}
 	current.PublicInstance = public == 1
@@ -164,6 +166,7 @@ var errPublicationConfirmationRequired = errors.New("public content requires adm
 // instanceSettingsChange holds the settings to change; nil leaves one as it is.
 type instanceSettingsChange struct {
 	publicInstance, coursesEnabled         *bool
+	embedsEnabled                          *bool
 	registrationPolicy                     *string
 	revisionRetention, auditRetention      *int
 	anonymousHomePreset, siteName, palette *string
@@ -272,6 +275,11 @@ func updateInstanceSettings(db *sql.DB, change instanceSettingsChange) (instance
 	}
 	if _, err := tx.Exec(`UPDATE instance_settings SET public_instance=?,courses_enabled=?,registration_policy=?,registration_policy_configured=?,revision_retention_days=?,audit_retention_days=?,anonymous_home_preset=?,site_name=?,palette=? WHERE id=1`, publicValue, courses, currentPolicy, registrationPolicyConfigured, currentRevisionRetention, currentAuditRetention, currentAnonymousHomePreset, currentSiteName, currentPalette); err != nil {
 		return instanceSettings{}, err
+	}
+	if change.embedsEnabled != nil {
+		if _, err := tx.Exec(`UPDATE instance_settings SET embeds_enabled=? WHERE id=1`, *change.embedsEnabled); err != nil {
+			return instanceSettings{}, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return instanceSettings{}, err

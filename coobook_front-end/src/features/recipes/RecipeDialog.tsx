@@ -482,7 +482,7 @@ function RecipeDialog({
                 onBookmarkChange?.(nextBookmark, created, removed);
               }}
             />}
-            {!followedFrom && <ShareRecipe key={recipe.id} recipeID={recipe.id} />}
+            {!followedFrom && <ShareRecipe key={recipe.id} recipeID={recipe.id} title={recipe.title} />}
             {presentation === "dialog" && (
               <a
                 className="text-link"

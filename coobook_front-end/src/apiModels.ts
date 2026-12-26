@@ -71,6 +71,7 @@ export const adminSettingsSchema = z.object({
   palette: z.string().optional().catch(undefined),
   public_instance: z.boolean(),
   courses_enabled: z.boolean(),
+  embeds_enabled: z.boolean(),
   registration_policy: registrationPolicySchema,
   revision_retention_days: count,
   audit_retention_days: count,

@@ -282,7 +282,9 @@ export type CookbookInvitation = z.infer<typeof cookbookInvitationSchema>;
 
 export const cookbookInvitationCreatedSchema = cookbookInvitationSchema.extend({ token: z.string() });
 
-// Cookbooks followed on other sites
+// What this site follows on other sites
+
+const followedCount = z.object({ recipe_count: count, news_count: count });
 
 const followedRecipeSummarySchema = z.object({
   id: z.string(),
@@ -293,30 +295,53 @@ const followedRecipeSummarySchema = z.object({
   step_count: count,
   image: z.string().optional(),
   news: z.enum(["new", "changed"]).optional(),
+  cookbook_ids: z.array(z.string()),
 });
-type FollowedRecipeSummary = z.infer<typeof followedRecipeSummarySchema>;
 
-export const followedCookbookSchema = z.object({
+export const followedSiteSchema = followedCount.extend({
   id: z.string(),
-  title: z.string(),
-  description: z.string(),
   site_name: z.string(),
   site_host: z.string(),
-  source_url: z.string(),
   state: z.enum(["ok", "unreachable", "withdrawn"]),
-  recipe_count: count,
+  everything: z.boolean(),
   offered_recipe_count: count,
-  news_count: count,
   last_read_at: z.string(),
+  cookbooks: z.array(followedCount.extend({ id: z.string(), title: z.string(), description: z.string() })),
+  others: followedCount,
   recipes: z.array(followedRecipeSummarySchema).optional(),
 });
-export type FollowedCookbook = z.infer<typeof followedCookbookSchema>;
+export type FollowedSite = z.infer<typeof followedSiteSchema>;
 
-export const followedCookbookListSchema = z.object({
+export const followedSiteListSchema = z.object({
   can_manage: z.boolean(),
-  cookbooks: z.array(followedCookbookSchema),
+  sites: z.array(followedSiteSchema),
 });
-export type FollowedCookbookList = z.infer<typeof followedCookbookListSchema>;
+export type FollowedSiteList = z.infer<typeof followedSiteListSchema>;
+
+const followChoicesSchema = z.object({
+  everything: z.boolean(),
+  cookbook_ids: z.array(z.string()),
+  recipe_ids: z.array(z.string()),
+});
+export type FollowChoices = z.infer<typeof followChoicesSchema>;
+
+export const siteOfferSchema = z.object({
+  site_name: z.string(),
+  site_host: z.string(),
+  recipe_count: count,
+  follow_id: z.string(),
+  choices: followChoicesSchema,
+  cookbooks: z.array(z.object({ id: z.string(), title: z.string(), description: z.string() })),
+  recipes: z.array(z.object({
+    id: z.string(),
+    title: z.string(),
+    creator_name: z.string(),
+    prep_time_minutes: count,
+    cook_time_minutes: count,
+    cookbook_ids: z.array(z.string()),
+  })),
+});
+export type SiteOffer = z.infer<typeof siteOfferSchema>;
 
 // Courses
 

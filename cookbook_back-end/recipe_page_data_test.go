@@ -45,7 +45,8 @@ func TestRecipePageDataDescribesAPublicRecipeForOtherApps(t *testing.T) {
 		"datePublished":"2026-11-01T00:00:00Z","dateModified":"2026-11-02T00:00:00Z",
 		"recipeYield":"2","prepTime":"PT5M","cookTime":"PT10M","totalTime":"PT15M","keywords":"soup",
 		"recipeIngredient":["3 tomatoes, chopped","salt"],
-		"recipeInstructions":[{"@type":"HowToStep","text":"Chop"},{"@type":"HowToStep","text":"Simmer"}]}`), &want)
+		"recipeInstructions":[{"@type":"HowToStep","text":"Chop","cookbookMinutes":5},{"@type":"HowToStep","text":"Simmer","cookbookHandsOff":true}],
+		"cookbookIngredients":[{"name":"tomatoes","quantity":"3","notes":"chopped"},{"name":"salt"}]}`), &want)
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v\nwant %v", got, want)
 	}

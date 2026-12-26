@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 )
@@ -40,6 +39,10 @@ type schemaRecipe struct {
 	Keywords     string       `json:"keywords,omitempty"`
 	Ingredients  []string     `json:"recipeIngredient"`
 	Instructions []schemaStep `json:"recipeInstructions"`
+	// Measured holds each ingredient's amount, name and note apart, which the
+	// standard has no place for. Cookbook sites read it. Other apps skip it and
+	// use recipeIngredient.
+	Measured []ingredient `json:"cookbookIngredients,omitempty"`
 }
 
 type schemaPerson struct {
@@ -50,6 +53,9 @@ type schemaPerson struct {
 type schemaStep struct {
 	Type string `json:"@type"`
 	Text string `json:"text"`
+	// These two are additions of our own, for other Cookbook sites.
+	Minutes  int  `json:"cookbookMinutes,omitempty"`
+	HandsOff bool `json:"cookbookHandsOff,omitempty"`
 }
 
 func (h recipePageDataHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -81,7 +87,7 @@ func schemaRecipeFrom(item publicRecipeDetail, origin string) schemaRecipe {
 	result := schemaRecipe{
 		Context: "https://schema.org", Type: "Recipe",
 		Name: item.Title, Description: item.Description,
-		URL:       origin + "/recipe?id=" + url.QueryEscape(item.ID),
+		URL:       recipePageURL(origin, item.ID),
 		Author:    schemaPerson{Type: "Person", Name: item.CreatorName},
 		Published: item.CreatedAt, Modified: item.UpdatedAt,
 		PrepTime: schemaMinutes(item.PrepTime), CookTime: schemaMinutes(item.CookTime),
@@ -89,6 +95,7 @@ func schemaRecipeFrom(item publicRecipeDetail, origin string) schemaRecipe {
 		Keywords:     strings.Join(item.Tags, ", "),
 		Ingredients:  []string{},
 		Instructions: []schemaStep{},
+		Measured:     item.Ingredients,
 	}
 	if item.Image != "" {
 		result.Image = origin + item.Image
@@ -104,7 +111,7 @@ func schemaRecipeFrom(item publicRecipeDetail, origin string) schemaRecipe {
 		result.Ingredients = append(result.Ingredients, line)
 	}
 	for _, step := range item.Steps {
-		result.Instructions = append(result.Instructions, schemaStep{Type: "HowToStep", Text: step.Text})
+		result.Instructions = append(result.Instructions, schemaStep{Type: "HowToStep", Text: step.Text, Minutes: step.Minutes, HandsOff: step.HandsOff})
 	}
 	return result
 }
@@ -115,4 +122,30 @@ func schemaMinutes(minutes int) string {
 		return ""
 	}
 	return fmt.Sprintf("PT%dM", minutes)
+}
+
+// readSchemaRecipe turns the schema.org form back into a recipe. It returns
+// false for times or servings that schemaRecipeFrom would not have written.
+func readSchemaRecipe(described schemaRecipe) (publicRecipeDetail, bool) {
+	item := publicRecipeDetail{
+		CreatorName: described.Author.Name, Title: described.Name, Description: described.Description,
+		Ingredients: described.Measured, CreatedAt: described.Published, UpdatedAt: described.Modified,
+	}
+	var servingsErr, prepErr, cookErr error
+	if described.Yield != "" {
+		item.Servings, servingsErr = strconv.Atoi(described.Yield)
+	}
+	item.PrepTime, prepErr = readSchemaMinutes(described.PrepTime)
+	item.CookTime, cookErr = readSchemaMinutes(described.CookTime)
+	for _, step := range described.Instructions {
+		item.Steps = append(item.Steps, recipeStep{Text: step.Text, Minutes: step.Minutes, HandsOff: step.HandsOff})
+	}
+	return item, errors.Join(servingsErr, prepErr, cookErr) == nil
+}
+
+func readSchemaMinutes(value string) (int, error) {
+	if value == "" {
+		return 0, nil
+	}
+	return strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(value, "PT"), "M"))
 }

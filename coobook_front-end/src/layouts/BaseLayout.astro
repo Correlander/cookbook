@@ -23,6 +23,7 @@ const { title, description, robots } = Astro.props
     <meta property="og:type" content="website" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
+    <link rel="alternate" type="application/feed+json" title="Public recipes" href="/api/public/catalogue" />
     <title>{title}</title>
     <slot name="head" />
   </head>

@@ -54,7 +54,7 @@ To sign in, set `COOKBOOK_EMAIL_COMMAND` to a script that saves its input, which
 
 **Add an API route.** Add one line to `apiRoutes` in `routes.go`: method and address, who may use it, and the handler. That access level only covers sign-in; the handler still checks what this person may see or change.
 
-**Add a recipe field.** Recipe columns are listed by hand in many queries. Check all of these: `schema.sql`; `recipe`, `recipeInput` and `recipeRevision` in `api.go`; `recipe_mutation.go`; `content_queries.go`; `creator_profile_queries.go`; `public_recipe_detail.go`; `public_cookbooks.go`; `fork.go`; `media.go` (it writes revisions); `portability.go`; then `apiModels.ts`, `RecipeForm.tsx` and `RecipeDialog.tsx`. Decide explicitly whether `following.go` shows it to other sites.
+**Add a recipe field.** Recipe columns are listed by hand in many queries. Check all of these: `schema.sql`; `recipe`, `recipeInput` and `recipeRevision` in `api.go`; `recipe_mutation.go`; `content_queries.go`; `creator_profile_queries.go`; `public_recipe_detail.go`; `public_cookbooks.go`; `fork.go`; `media.go` (it writes revisions); `portability.go`; then `apiModels.ts`, `RecipeForm.tsx` and `RecipeDialog.tsx`. Decide explicitly whether other sites get it: they read recipes in the form `recipe_page_data.go` writes, from the list in `catalogue.go`, and `following.go` reads them back.
 
 **Read something from the server in the site.** Describe the reply as a schema in `src/apiModels.ts` and read it with `readReply` from `src/shared/reply.ts`. The type comes from the schema, so don't write either by hand. When the page shows an error although the request worked, the browser console names the field that didn't fit. In tests, start from the samples in `src/test/samples.ts`.
 

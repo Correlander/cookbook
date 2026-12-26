@@ -19,7 +19,7 @@ export default function FollowThisCookbook({ cookbookID, isOwner }: { cookbookID
       <p>
         {isOwner
           ? "While this site allows public browsing, other Cookbook sites can follow this cookbook’s published recipes. Give them its address."
-          : "Have your own Cookbook site? Paste this cookbook’s address there to follow it."}
+          : "Have your own Cookbook site? Paste this cookbook’s address there to follow it, or anything else shared here."}
       </p>
       <button className="text-link" type="button" onClick={() => void copy()}>Copy address</button>
       {copied !== "no" && <p role="status">{copied === "yes" ? "Address copied." : address}</p>}

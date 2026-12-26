@@ -15,7 +15,6 @@ import { createStep, recipeSteps } from "../../steps.ts";
 import useModalFocus from "../../useModalFocus.ts";
 import Icon from "./RecipeIcon.tsx";
 import {
-  CreatorProfileRequestError,
   getSelfCreatorProfile,
   saveSelfCreatorProfile,
 } from "../creator/creatorProfileApi.ts";

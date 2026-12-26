@@ -24,7 +24,7 @@ async function createPrivateRecipe(page: Page, title: string): Promise<{ id: str
       cookbook_ids: [],
       ingredients: [{ name: "Tomato", quantity: "2" }],
       steps: [{ text: "Cook the tomatoes." }, { text: "Season with salt." }],
-      initial_publication: { publication_state: "unpublished", federation_mode: "off", index_eligible: false },
+      initial_publication: { publication_state: "unpublished" },
     },
   });
   expect(response.status()).toBe(200);

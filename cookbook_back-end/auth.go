@@ -41,34 +41,6 @@ type authHandler struct {
 	trustedProxies []*net.IPNet
 }
 
-func (h authHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if r.Method == http.MethodPost && !validRequestOrigin(r, h.origin) {
-		writeError(w, http.StatusForbidden, "csrf_origin_mismatch")
-		return
-	}
-	switch {
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/email":
-		h.requestEmail(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/consume":
-		h.consumeEmail(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/auth/me":
-		h.me(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/logout":
-		h.logout(w, r)
-	default:
-		writeError(w, 404, "not_found")
-	}
-}
-
-func validRequestOrigin(r *http.Request, expectedOrigin string) bool {
-	origin := r.Header.Get("Origin")
-	if origin == "" || expectedOrigin == "" {
-		return false
-	}
-	u, err := url.Parse(origin)
-	return err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http") && origin == expectedOrigin && u.Host == r.Host
-}
-
 func normalizeOrigin(raw string) (string, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || u.User != nil || (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || (u.Scheme != "https" && u.Scheme != "http") {

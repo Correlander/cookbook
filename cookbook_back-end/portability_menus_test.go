@@ -111,7 +111,7 @@ func TestPortableV10OwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	invalidArchive, err := buildPortableExportArchive(invalidManifest, "", nil, nil)
+	invalidArchive, err := buildPortableExportArchive(invalidManifest, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,13 +233,12 @@ func TestPortableV9ArchiveWithoutMenusRemainsImportable(t *testing.T) {
 	creatorName := "v9 unverified course claim"
 	courses := []portableCourse{{ID: "course-source", Title: "Source course", Visibility: "private", CreatorName: &creatorName, Lessons: []portableCourseLesson{}}}
 	omittedCourses := 0
-	emptySnapshots := []portableSnapshotReference{}
-	bundle := portableBundle{Format: portableFormatV9, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &courses, OmittedCourseRecipeLinks: &omittedCourses, SnapshotEntries: &emptySnapshots}
+	bundle := portableBundle{Format: portableFormatV9, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &courses, OmittedCourseRecipeLinks: &omittedCourses}
 	manifest, err := json.Marshal(bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	archive, err := buildPortableExportArchive(manifest, "", nil, nil)
+	archive, err := buildPortableExportArchive(manifest, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

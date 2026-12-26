@@ -52,7 +52,7 @@ func TestAnonymousHomePresetSettingsUseOwnerAdminCapabilityAndRejectInvalidValue
 	if len(public) != 8 || projected.AnonymousHomePreset != anonymousHomePresetDiscoveryFirst || !projected.MenuAPI || !projected.CourseCreatorAttribution || projected.Branding.SiteName != defaultSiteName || projected.Branding.Palette != defaultPalette {
 		t.Fatalf("public config preset/capabilities or safe field set are wrong: %+v body=%s", projected, publicConfig.Body)
 	}
-	for _, forbidden := range []string{"federation_enabled", "federation_origin", "private_snapshot_storage_limit_bytes", "public_recipes", "public_cookbooks", "public_courses"} {
+	for _, forbidden := range []string{"public_recipes", "public_cookbooks", "public_courses"} {
 		if _, exists := public[forbidden]; exists {
 			t.Fatalf("public config exposed administrative field %q", forbidden)
 		}
@@ -124,10 +124,6 @@ func TestSiteBrandingSettingsValidationCapabilitiesAndIsolation(t *testing.T) {
 	if read.Code != http.StatusOK || json.Unmarshal(read.Body.Bytes(), &settings) != nil || settings.SiteName != defaultSiteName || settings.Palette != defaultPalette {
 		t.Fatalf("default settings status=%d settings=%+v body=%s", read.Code, settings, read.Body)
 	}
-	var outboxBefore int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_outbox`).Scan(&outboxBefore); err != nil {
-		t.Fatal(err)
-	}
 	valid := callAPI(handler, http.MethodPatch, "/api/admin/settings", map[string]any{"site_name": "  Crème 🍲 Kitchen  ", "palette": "plum"}, cookies["owner"])
 	if valid.Code != http.StatusOK || json.Unmarshal(valid.Body.Bytes(), &settings) != nil || settings.SiteName != "Crème 🍲 Kitchen" || settings.Palette != "plum" {
 		t.Fatalf("valid branding update status=%d settings=%+v body=%s", valid.Code, settings, valid.Body)
@@ -147,10 +143,6 @@ func TestSiteBrandingSettingsValidationCapabilitiesAndIsolation(t *testing.T) {
 	var registrationConfigured int
 	if err := db.QueryRow(`SELECT registration_policy_configured FROM instance_settings WHERE id=1`).Scan(&registrationConfigured); err != nil || registrationConfigured != 0 {
 		t.Fatalf("branding-only update changed registration configuration: %d err=%v", registrationConfigured, err)
-	}
-	var outboxAfter int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_outbox`).Scan(&outboxAfter); err != nil || outboxAfter != outboxBefore {
-		t.Fatalf("branding-only update changed federation outbox count from %d to %d: %v", outboxBefore, outboxAfter, err)
 	}
 	if _, err := db.Exec(`UPDATE instance_settings SET site_name='Baseline',palette='garden' WHERE id=1`); err != nil {
 		t.Fatal(err)
@@ -203,7 +195,7 @@ func TestInstanceSettingsRequireAdminAndConfirmExistingPublication(t *testing.T)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,is_admin,created_at) VALUES('admin','admin@example.test','Admin',1,'now'),('member','member@example.test','Member',0,'now');
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('public-book','member','Public cookbook','public','now','now'),('private-book','member','Private cookbook','private','now','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,visibility,edit_policy,created_at,updated_at) VALUES('public-recipe','member','Member','Public recipe','public','owner_only','now','now'),('private-recipe','member','Member','Private recipe','private','owner_only','now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('public-recipe','published','off',0,'now'),('private-recipe','unpublished','off',0,'now')`); err != nil {
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('public-recipe','published','now'),('private-recipe','unpublished','now')`); err != nil {
 		t.Fatal(err)
 	}
 	insertCompletedPublisherProfile(t, db, "member", "Member publisher")
@@ -229,7 +221,7 @@ func TestInstanceSettingsRequireAdminAndConfirmExistingPublication(t *testing.T)
 	if initial.Code != http.StatusOK || json.Unmarshal(initial.Body.Bytes(), &settings) != nil {
 		t.Fatalf("admin settings status=%d body=%s", initial.Code, initial.Body)
 	}
-	if settings.PublicInstance || settings.PublicCookbooks != 1 || settings.PublicRecipes != 1 || settings.RegistrationPolicy != "invite_only" || settings.RevisionRetention != 365 || settings.AuditRetention != 365 || settings.PrivateSnapshotStorageLimitBytes != defaultRemoteSnapshotStoreSize {
+	if settings.PublicInstance || settings.PublicCookbooks != 1 || settings.PublicRecipes != 1 || settings.RegistrationPolicy != "invite_only" || settings.RevisionRetention != 365 || settings.AuditRetention != 365 {
 		t.Fatalf("unexpected initial settings: %+v", settings)
 	}
 
@@ -248,14 +240,6 @@ func TestInstanceSettingsRequireAdminAndConfirmExistingPublication(t *testing.T)
 	}
 	if !settings.PublicInstance || settings.RegistrationPolicy != "open" || settings.RevisionRetention != 90 || settings.AuditRetention != 30 {
 		t.Fatalf("settings not updated: %+v", settings)
-	}
-	quota := callAPI(handler, http.MethodPatch, "/api/admin/settings", map[string]any{"private_snapshot_storage_limit_bytes": int64(1024)}, adminCookie)
-	if quota.Code != http.StatusOK || json.Unmarshal(quota.Body.Bytes(), &settings) != nil || settings.PrivateSnapshotStorageLimitBytes != 1024 {
-		t.Fatalf("snapshot quota update status=%d settings=%+v body=%s", quota.Code, settings, quota.Body)
-	}
-	invalidQuota := callAPI(handler, http.MethodPatch, "/api/admin/settings", map[string]any{"private_snapshot_storage_limit_bytes": 0}, adminCookie)
-	if invalidQuota.Code != http.StatusBadRequest {
-		t.Fatalf("zero snapshot quota status=%d body=%s", invalidQuota.Code, invalidQuota.Body)
 	}
 	publicRecipes := callAPI(handler, http.MethodGet, "/api/public/recipes", nil, nil)
 	var recipes []recipe

@@ -1,11 +1,15 @@
-import type {
-  Cookbook,
-  CookbookInvitation,
-  CookbookMember,
-  PublicCookbook,
-  PublicCookbookRecipe,
-  Recipe,
-} from "../../apiModels";
+import { z } from "zod";
+import {
+  cookbookInvitationCreatedSchema,
+  cookbookInvitationSchema,
+  cookbookMemberSchema,
+  cookbookSchema,
+  publicCookbookRecipeSchema,
+  publicCookbookSchema,
+  recipeSchema,
+} from "../../apiModels.ts";
+import type { Cookbook, CookbookInvitation, CookbookMember } from "../../apiModels.ts";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
 
 export const COOKBOOK_PAGE_SIZE = 24;
 
@@ -33,16 +37,17 @@ export class CookbookApiError extends Error {
   }
 }
 
-async function readJson<T>(
+async function readJson<Schema extends z.ZodType>(
   url: string,
+  schema: Schema,
   failure: string | ((response: Response) => string),
   init?: RequestInit,
-): Promise<T> {
+): Promise<z.infer<Schema>> {
   const response = await fetch(url, init);
   if (!response.ok) {
     throw new Error(typeof failure === "string" ? failure : failure(response));
   }
-  return response.json() as Promise<T>;
+  return readReply(response, schema, typeof failure === "string" ? failure : failure(response));
 }
 
 async function send(
@@ -55,23 +60,26 @@ async function send(
 }
 
 export function listCookbooks(offset: number, failure: string) {
-  return readJson<Cookbook[]>(
+  return readJson(
     `/api/cookbooks?limit=${COOKBOOK_PAGE_SIZE}&offset=${offset}`,
+    z.array(cookbookSchema),
     failure,
   );
 }
 
 export function getCookbook(cookbookID: string, failure: string) {
-  return readJson<Cookbook>(
+  return readJson(
     `/api/cookbooks/${encodeURIComponent(cookbookID)}`,
+    cookbookSchema,
     failure,
     { cache: "no-store" },
   );
 }
 
 export function getPublicCookbook(cookbookID: string, failure: string) {
-  return readJson<PublicCookbook>(
+  return readJson(
     `/api/public/cookbooks/${encodeURIComponent(cookbookID)}`,
+    publicCookbookSchema,
     failure,
     { cache: "no-store" },
   );
@@ -87,7 +95,7 @@ export function listPublicCookbooks(
     offset: String(offset),
   });
   if (query.trim()) params.set("q", query.trim());
-  return readJson<PublicCookbook[]>(`/api/public/cookbooks?${params}`, failure);
+  return readJson(`/api/public/cookbooks?${params}`, z.array(publicCookbookSchema), failure);
 }
 
 export function listCookbookRecipes(
@@ -103,7 +111,7 @@ export function listCookbookRecipes(
   });
   if (filters.query.trim()) params.set("q", filters.query.trim());
   if (filters.tag.trim()) params.set("tag", filters.tag.trim());
-  return readJson<Recipe[]>(`/api/recipes?${params}`, failure);
+  return readJson(`/api/recipes?${params}`, z.array(recipeSchema), failure);
 }
 
 export function listPublicCookbookRecipes(
@@ -118,8 +126,9 @@ export function listPublicCookbookRecipes(
   });
   if (filters.query.trim()) params.set("q", filters.query.trim());
   if (filters.tag.trim()) params.set("tag", filters.tag.trim());
-  return readJson<PublicCookbookRecipe[]>(
+  return readJson(
     `/api/public/cookbooks/${encodeURIComponent(cookbookID)}/recipes?${params}`,
+    z.array(publicCookbookRecipeSchema),
     failure,
   );
 }
@@ -138,9 +147,7 @@ export function saveCookbook(
       }),
     }).then(async (response) => {
       if (!response.ok) {
-        const body: unknown = await response.json().catch(() => null);
-        const code = body && typeof body === "object" && "error" in body &&
-          typeof body.error === "string" ? body.error : "request_failed";
+        const code = await readErrorCode(response) ?? "request_failed";
         throw new CookbookApiError(
           response.status === 403
             ? "This instance does not allow that visibility or you cannot edit this cookbook."
@@ -149,7 +156,7 @@ export function saveCookbook(
           code,
         );
       }
-      return response.json() as Promise<Cookbook>;
+      return readReply(response, cookbookSchema, "Could not save this cookbook. Try again.");
     });
 }
 
@@ -169,8 +176,8 @@ export async function getCookbookMembers(
     throw new Error("Could not load cookbook members.");
   }
   const [members, invitations] = await Promise.all([
-    membersResponse.json() as Promise<CookbookMember[]>,
-    inviteResponse.json() as Promise<CookbookInvitation[]>,
+    readReply(membersResponse, z.array(cookbookMemberSchema), "Could not load cookbook members."),
+    readReply(inviteResponse, z.array(cookbookInvitationSchema), "Could not load cookbook members."),
   ]);
   return { members, invitations };
 }
@@ -180,8 +187,9 @@ export function createCookbookInvitation(
   email: string,
   role: CookbookInvitation["role"],
 ) {
-  return readJson<CookbookInvitation & { token: string }>(
+  return readJson(
     `/api/cookbooks/${cookbookID}/members/invitations`,
+    cookbookInvitationCreatedSchema,
     "Could not invite this person.",
     {
       method: "POST",

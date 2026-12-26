@@ -114,8 +114,6 @@ type SettingsSnapshot = {
   registration_policy: string
   revision_retention_days: number
   audit_retention_days: number
-  federation_enabled: boolean
-  federation_origin: string
 }
 
 async function readSettingsSnapshot(page: Page): Promise<SettingsSnapshot> {
@@ -128,8 +126,6 @@ async function readSettingsSnapshot(page: Page): Promise<SettingsSnapshot> {
     registration_policy: settings.registration_policy,
     revision_retention_days: settings.revision_retention_days,
     audit_retention_days: settings.audit_retention_days,
-    federation_enabled: settings.federation_enabled,
-    federation_origin: settings.federation_origin,
   }
 }
 
@@ -211,7 +207,6 @@ async function expectSettingsWriteDenied(page: Page, observerPage: Page): Promis
         courses_enabled: false,
         registration_policy: 'disabled',
         revision_retention_days: 365,
-        federation_enabled: false,
       }),
     })
     return response.status

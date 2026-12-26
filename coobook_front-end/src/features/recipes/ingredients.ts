@@ -29,7 +29,7 @@ export function createIngredientRow(
 export function parseIngredientLine(line: string): IngredientRow {
   const text = line.trim().replace(/^(?:[-*•▢☐]\s*)/u, "");
   const match = text.match(leadingAmount);
-  const rest = match ? match[2]! : text;
+  const rest = match ? match[2] : text;
   const comma = rest.indexOf(",");
   return createIngredientRow({
     quantity: match?.[1]?.trim(),

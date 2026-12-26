@@ -10,9 +10,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
-
-	"Cookbook_Database_Backend/internal/federation/exchangev2"
 )
 
 const publicationFixtureTime = "2026-11-03T12:00:00.000000000Z"
@@ -25,7 +22,7 @@ type publicationTestEnv struct {
 	recipient *http.Cookie
 }
 
-func newPublicationTestEnv(t *testing.T, visibilityValue visibility, state RecipePublicationState, mode RecipeFederationMode, federation bool) publicationTestEnv {
+func newPublicationTestEnv(t *testing.T, visibilityValue visibility, state RecipePublicationState) publicationTestEnv {
 	t.Helper()
 	db := testDatabase(t)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES
@@ -33,11 +30,7 @@ func newPublicationTestEnv(t *testing.T, visibilityValue visibility, state Recip
 		publicationFixtureTime, publicationFixtureTime, publicationFixtureTime); err != nil {
 		t.Fatal(err)
 	}
-	origin := ""
-	if federation {
-		origin = testFederationOrigin
-	}
-	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1,federation_enabled=?,federation_origin=? WHERE id=1`, boolInt(federation), origin); err != nil {
+	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at)
@@ -52,27 +45,9 @@ func newPublicationTestEnv(t *testing.T, visibilityValue visibility, state Recip
 	if state == RecipePublicationPublished {
 		publishedAt = publicationFixtureTime
 	}
-	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_by,updated_at,published_at)
-		VALUES('0123456789abcdef0123456789abcdef',?,?,0,'owner',?,?)`, state, mode, publicationFixtureTime, publishedAt); err != nil {
+	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_by,updated_at,published_at)
+		VALUES('0123456789abcdef0123456789abcdef',?,'owner',?,?)`, state, publicationFixtureTime, publishedAt); err != nil {
 		t.Fatal(err)
-	}
-	if federation {
-		if err := registerFederationPeer(db, "https://peer.example.org", true); err != nil {
-			t.Fatal(err)
-		}
-		if state == RecipePublicationPublished && mode == RecipeFederationFollowers {
-			tx, err := db.Begin()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := enqueueFederationChange(tx, testFederationID); err != nil {
-				_ = tx.Rollback()
-				t.Fatal(err)
-			}
-			if err := tx.Commit(); err != nil {
-				t.Fatal(err)
-			}
-		}
 	}
 	ownerToken, _, err := issueSession(db, "owner")
 	if err != nil {
@@ -122,7 +97,7 @@ func callContentAPI(h http.Handler, method, path, body string, cookie *http.Cook
 
 func publicationGET(t *testing.T, env publicationTestEnv) (recipePublicationView, string) {
 	t.Helper()
-	response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testFederationID+"/publication", "", env.owner)
+	response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testRecipeID+"/publication", "", env.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("publication GET=%d %s", response.Code, response.Body)
 	}
@@ -139,35 +114,35 @@ func publicationPUT(t *testing.T, env publicationTestEnv, cookie *http.Cookie, e
 	if err != nil {
 		t.Fatal(err)
 	}
-	return callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testFederationID+"/publication", string(body), cookie, etag)
+	return callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testRecipeID+"/publication", string(body), cookie, etag)
 }
 
 func TestRecipePublicationOwnerRouteAndFailClosedReads(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPrivate, RecipePublicationUnpublished, RecipeFederationOff, false)
-	if response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testFederationID+"/publication", "", nil); response.Code != http.StatusUnauthorized {
+	env := newPublicationTestEnv(t, visibilityPrivate, RecipePublicationUnpublished)
+	if response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testRecipeID+"/publication", "", nil); response.Code != http.StatusUnauthorized {
 		t.Fatalf("anonymous publication GET=%d %s", response.Code, response.Body)
 	}
-	if response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testFederationID+"/publication", "", env.other); response.Code != http.StatusNotFound {
+	if response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testRecipeID+"/publication", "", env.other); response.Code != http.StatusNotFound {
 		t.Fatalf("non-owner publication GET=%d %s", response.Code, response.Body)
 	}
 	view, etag := publicationGET(t, env)
-	if denied := publicationPUT(t, env, env.other, etag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff}); denied.Code != http.StatusNotFound {
+	if denied := publicationPUT(t, env, env.other, etag, recipePublicationInput{PublicationState: RecipePublicationPublished}); denied.Code != http.StatusNotFound {
 		t.Fatalf("non-owner publication PUT=%d %s", denied.Code, denied.Body)
 	}
 	digest := sha256.Sum256(envPublicationBytes(t, env))
 	if etag != `"sha256:`+hex.EncodeToString(digest[:])+`"` || len(etag) != len(`"sha256:`)+64+1 {
 		t.Fatalf("unexpected canonical ETag %q", etag)
 	}
-	if view.RecipeID != testFederationID || view.PublicationState != RecipePublicationUnpublished || view.FederationMode != RecipeFederationOff || view.IndexEligible || view.UpdatedBy == nil || *view.UpdatedBy != "owner" || view.Visibility != visibilityPrivate || view.PublicInstance != true || view.FederationEnabled || responseCacheControl(t, env) != "private, no-store, no-transform" {
+	if view.RecipeID != testRecipeID || view.PublicationState != RecipePublicationUnpublished || view.UpdatedBy == nil || *view.UpdatedBy != "owner" || view.Visibility != visibilityPrivate || view.PublicInstance != true || responseCacheControl(t, env) != "private, no-store, no-transform" {
 		t.Fatalf("unexpected owner publication view: %+v", view)
 	}
 	if _, err := env.db.Exec(`DELETE FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`); err != nil {
 		t.Fatal(err)
 	}
-	if response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testFederationID+"/publication", "", env.other); response.Code != http.StatusNotFound {
+	if response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testRecipeID+"/publication", "", env.other); response.Code != http.StatusNotFound {
 		t.Fatalf("non-owner learned about missing policy: %d %s", response.Code, response.Body)
 	}
-	if response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testFederationID+"/publication", "", env.owner); response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), "storage_error") {
+	if response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testRecipeID+"/publication", "", env.owner); response.Code != http.StatusInternalServerError || !strings.Contains(response.Body.String(), "storage_error") {
 		t.Fatalf("missing policy GET=%d %s", response.Code, response.Body)
 	}
 	var count int
@@ -178,7 +153,7 @@ func TestRecipePublicationOwnerRouteAndFailClosedReads(t *testing.T) {
 
 func envPublicationBytes(t *testing.T, env publicationTestEnv) []byte {
 	t.Helper()
-	response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testFederationID+"/publication", "", env.owner)
+	response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testRecipeID+"/publication", "", env.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("publication GET=%d %s", response.Code, response.Body)
 	}
@@ -187,7 +162,7 @@ func envPublicationBytes(t *testing.T, env publicationTestEnv) []byte {
 
 func responseCacheControl(t *testing.T, env publicationTestEnv) string {
 	t.Helper()
-	response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testFederationID+"/publication", "", env.owner)
+	response := callContentAPI(env.handler, http.MethodGet, "/api/recipes/"+testRecipeID+"/publication", "", env.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("publication GET=%d %s", response.Code, response.Body)
 	}
@@ -195,9 +170,9 @@ func responseCacheControl(t *testing.T, env publicationTestEnv) string {
 }
 
 func TestRecipePublicationIfMatchNoOpAndConcurrentPrecondition(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationUnpublished, RecipeFederationOff, false)
+	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationUnpublished)
 	_, etag := publicationGET(t, env)
-	input := recipePublicationInput{PublicationState: RecipePublicationUnpublished, FederationMode: RecipeFederationOff}
+	input := recipePublicationInput{PublicationState: RecipePublicationUnpublished}
 	if response := publicationPUT(t, env, env.owner, "", input); response.Code != http.StatusPreconditionRequired {
 		t.Fatalf("missing If-Match=%d %s", response.Code, response.Body)
 	}
@@ -206,22 +181,23 @@ func TestRecipePublicationIfMatchNoOpAndConcurrentPrecondition(t *testing.T) {
 			t.Errorf("invalid If-Match %q status=%d body=%s", invalid, response.Code, response.Body)
 		}
 	}
-	missingField := callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testFederationID+"/publication", `{"publication_state":"unpublished","federation_mode":"off"}`, env.owner, etag)
-	if missingField.Code != http.StatusBadRequest || !strings.Contains(missingField.Body.String(), "invalid_json") {
-		t.Fatalf("incomplete policy tuple=%d %s", missingField.Code, missingField.Body)
+	missingField := callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testRecipeID+"/publication", `{}`, env.owner, etag)
+	if missingField.Code != http.StatusBadRequest || !strings.Contains(missingField.Body.String(), "invalid_publication_policy") {
+		t.Fatalf("missing publication state=%d %s", missingField.Code, missingField.Body)
+	}
+	unknownField := callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testRecipeID+"/publication", `{"publication_state":"unpublished","publish_everywhere":true}`, env.owner, etag)
+	if unknownField.Code != http.StatusBadRequest || !strings.Contains(unknownField.Body.String(), "invalid_json") {
+		t.Fatalf("unknown publication field=%d %s", unknownField.Code, unknownField.Body)
 	}
 	if response := publicationPUT(t, env, env.owner, etag, input); response.Code != http.StatusOK || response.Header().Get("ETag") != etag || response.Header().Get("Cache-Control") != "private, no-store, no-transform" || response.Body.String() != string(envPublicationBytes(t, env)) {
 		t.Fatalf("no-op PUT=%d cache-control=%q etag=%q body=%s", response.Code, response.Header().Get("Cache-Control"), response.Header().Get("ETag"), response.Body)
 	}
-	var audits, outbox int
+	var audits int
 	if err := env.db.QueryRow(`SELECT COUNT(*) FROM audit_events`).Scan(&audits); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM federation_outbox`).Scan(&outbox); err != nil {
-		t.Fatal(err)
-	}
-	if audits != 0 || outbox != 0 {
-		t.Fatalf("no-op wrote audit/outbox: audits=%d outbox=%d", audits, outbox)
+	if audits != 0 {
+		t.Fatalf("no-op wrote %d audit events", audits)
 	}
 	insertCompletedPublisherProfile(t, env.db, "owner", "Private publisher")
 	input.PublicationState = RecipePublicationPublished
@@ -278,7 +254,7 @@ func TestRecipePublicationIfMatchNoOpAndConcurrentPrecondition(t *testing.T) {
 		t.Fatalf("policy PUT changed body or duplicate audit: version=%d revisions=%d publish_audits=%d", version, revisions, actionCount)
 	}
 	publishedAt := *current.PublishedAt
-	withdraw := publicationPUT(t, env, env.owner, currentETag, recipePublicationInput{PublicationState: RecipePublicationWithdrawn, FederationMode: RecipeFederationOff})
+	withdraw := publicationPUT(t, env, env.owner, currentETag, recipePublicationInput{PublicationState: RecipePublicationWithdrawn})
 	if withdraw.Code != http.StatusOK {
 		t.Fatalf("withdrawal=%d %s", withdraw.Code, withdraw.Body)
 	}
@@ -286,7 +262,7 @@ func TestRecipePublicationIfMatchNoOpAndConcurrentPrecondition(t *testing.T) {
 	if withdrawn.PublicationState != RecipePublicationWithdrawn || withdrawn.PublishedAt == nil || *withdrawn.PublishedAt != publishedAt || withdrawnETag == currentETag {
 		t.Fatalf("withdraw did not preserve publication history/change ETag: %+v %s", withdrawn, withdrawnETag)
 	}
-	republish := publicationPUT(t, env, env.owner, withdrawnETag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff})
+	republish := publicationPUT(t, env, env.owner, withdrawnETag, recipePublicationInput{PublicationState: RecipePublicationPublished})
 	if republish.Code != http.StatusOK {
 		t.Fatalf("republish=%d %s", republish.Code, republish.Body)
 	}
@@ -296,95 +272,38 @@ func TestRecipePublicationIfMatchNoOpAndConcurrentPrecondition(t *testing.T) {
 	}
 }
 
-func TestRecipePublicationGatesAndTransactionalFailures(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationUnpublished, RecipeFederationOff, false)
+func TestRecipePublicationAuditFailureRollsBack(t *testing.T) {
+	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationUnpublished)
 	_, etag := publicationGET(t, env)
-	if response := publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff, IndexEligible: true}); response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "index_submission_unavailable") {
-		t.Fatalf("index opt-in status=%d %s", response.Code, response.Body)
-	}
-	unavailable := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationOff, false)
-	_, unavailableETag := publicationGET(t, unavailable)
-	response := publicationPUT(t, unavailable, unavailable.owner, unavailableETag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationFollowers})
-	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "federation_unavailable") {
-		t.Fatalf("follower opt-in without federation=%d %s", response.Code, response.Body)
-	}
 	insertCompletedPublisherProfile(t, env.db, "owner", "Private publisher")
 	if _, err := env.db.Exec(`CREATE TRIGGER reject_publication_audit BEFORE INSERT ON audit_events WHEN NEW.action='recipe.publication.publish' BEGIN SELECT RAISE(ABORT,'audit failure'); END`); err != nil {
 		t.Fatal(err)
 	}
-	response = publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff})
+	response := publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished})
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("audit failure PUT=%d %s", response.Code, response.Body)
 	}
-	var state, mode, updatedAt string
+	var state, updatedAt string
 	var published sql.NullString
-	if err := env.db.QueryRow(`SELECT publication_state,federation_mode,updated_at,published_at FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &mode, &updatedAt, &published); err != nil {
+	if err := env.db.QueryRow(`SELECT publication_state,updated_at,published_at FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &updatedAt, &published); err != nil {
 		t.Fatal(err)
 	}
-	if state != string(RecipePublicationUnpublished) || mode != string(RecipeFederationOff) || updatedAt != publicationFixtureTime || published.Valid {
-		t.Fatalf("audit failure partially committed policy: %s/%s/%s/%+v", state, mode, updatedAt, published)
-	}
-	if _, err := env.db.Exec(`DROP TRIGGER reject_publication_audit`); err != nil {
-		t.Fatal(err)
-	}
-
-	fed := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationOff, true)
-	_, fedETag := publicationGET(t, fed)
-	insertCompletedPublisherProfile(t, fed.db, "owner", "Private publisher")
-	if _, err := fed.db.Exec(`CREATE TRIGGER reject_publication_outbox BEFORE INSERT ON federation_outbox BEGIN SELECT RAISE(ABORT,'outbox failure'); END`); err != nil {
-		t.Fatal(err)
-	}
-	response = publicationPUT(t, fed, fed.owner, fedETag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationFollowers})
-	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "federation_queue_unavailable") {
-		t.Fatalf("outbox failure PUT=%d %s", response.Code, response.Body)
-	}
-	if err := fed.db.QueryRow(`SELECT federation_mode FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&mode); err != nil || mode != string(RecipeFederationOff) {
-		t.Fatalf("outbox failure committed consent=%q err=%v", mode, err)
-	}
-	var audits int
-	if err := fed.db.QueryRow(`SELECT COUNT(*) FROM audit_events`).Scan(&audits); err != nil || audits != 0 {
-		t.Fatalf("outbox failure committed audit=%d err=%v", audits, err)
-	}
-}
-
-func TestRecipePublicationConsentRevocationRequiresTombstoneIdentity(t *testing.T) {
-	offline := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationFollowers, false)
-	_, offlineETag := publicationGET(t, offline)
-	response := publicationPUT(t, offline, offline.owner, offlineETag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff})
-	if response.Code != http.StatusOK {
-		t.Fatalf("revocation blocked by disabled federation gate=%d %s", response.Code, response.Body)
-	}
-	var storedMode string
-	if err := offline.db.QueryRow(`SELECT federation_mode FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&storedMode); err != nil || storedMode != string(RecipeFederationOff) {
-		t.Fatalf("disabled gate rewrote or blocked owner revocation=%q err=%v", storedMode, err)
-	}
-
-	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationFollowers, true)
-	if _, err := env.db.Exec(`UPDATE instance_settings SET federation_origin='' WHERE id=1`); err != nil {
-		t.Fatal(err)
-	}
-	_, etag := publicationGET(t, env)
-	response = publicationPUT(t, env, env.owner, etag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff})
-	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "federation_queue_unavailable") {
-		t.Fatalf("revocation without stable object identity=%d %s", response.Code, response.Body)
-	}
-	var mode string
-	if err := env.db.QueryRow(`SELECT federation_mode FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&mode); err != nil || mode != string(RecipeFederationFollowers) {
-		t.Fatalf("failed tombstone changed owner consent=%q err=%v", mode, err)
+	if state != string(RecipePublicationUnpublished) || updatedAt != publicationFixtureTime || published.Valid {
+		t.Fatalf("audit failure partially committed policy: %s/%s/%+v", state, updatedAt, published)
 	}
 }
 
 func TestRecipeVisibilityExpansionConfirmationAndAuditRollback(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPrivate, RecipePublicationUnpublished, RecipeFederationOff, false)
+	env := newPublicationTestEnv(t, visibilityPrivate, RecipePublicationUnpublished)
 	body := `{"title":"Soup updated","description":"Warm soup","ingredients":[],"steps":[{"text":"Cook"}],"servings":2,"prep_time_minutes":5,"cook_time_minutes":10,"tags":[],"visibility":"public","version":1}`
-	response := callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testFederationID, body, env.owner)
+	response := callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testRecipeID, body, env.owner)
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "publication_confirmation_required") {
 		t.Fatalf("public visibility without confirmation=%d %s", response.Code, response.Body)
 	}
 	if _, err := env.db.Exec(`CREATE TRIGGER reject_visibility_audit BEFORE INSERT ON audit_events WHEN NEW.action='recipe.visibility.change' BEGIN SELECT RAISE(ABORT,'audit failure'); END`); err != nil {
 		t.Fatal(err)
 	}
-	response = callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testFederationID, strings.TrimSuffix(body, `,"version":1}`)+`,"confirm_public_access":true,"version":1}`, env.owner)
+	response = callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testRecipeID, strings.TrimSuffix(body, `,"version":1}`)+`,"confirm_public_access":true,"version":1}`, env.owner)
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("visibility audit failure=%d %s", response.Code, response.Body)
 	}
@@ -392,7 +311,7 @@ func TestRecipeVisibilityExpansionConfirmationAndAuditRollback(t *testing.T) {
 	if _, err := env.db.Exec(`DROP TRIGGER reject_visibility_audit`); err != nil {
 		t.Fatal(err)
 	}
-	response = callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testFederationID, strings.TrimSuffix(body, `,"version":1}`)+`,"confirm_public_access":true,"version":1}`, env.owner)
+	response = callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testRecipeID, strings.TrimSuffix(body, `,"version":1}`)+`,"confirm_public_access":true,"version":1}`, env.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("confirmed public visibility=%d %s", response.Code, response.Body)
 	}
@@ -414,7 +333,7 @@ func TestRecipeVisibilityExpansionConfirmationAndAuditRollback(t *testing.T) {
 		t.Fatalf("visibility change audit/body version = %d/%d/%d", visibilityAudit, genericAudit, version)
 	}
 	bodyOnly := `{"title":"Soup edited","description":"Warm soup","ingredients":[],"steps":[{"text":"Cook"}],"servings":2,"prep_time_minutes":5,"cook_time_minutes":10,"tags":[],"visibility":"public","version":2}`
-	response = callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testFederationID, bodyOnly, env.owner)
+	response = callContentAPI(env.handler, http.MethodPut, "/api/recipes/"+testRecipeID, bodyOnly, env.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("body-only update=%d %s", response.Code, response.Body)
 	}
@@ -445,7 +364,7 @@ func assertVisibilityRollbackState(t *testing.T, db *sql.DB) {
 }
 
 func TestRecipeCreatePublicationDefaultsAndExplicitChoice(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPrivate, RecipePublicationUnpublished, RecipeFederationOff, false)
+	env := newPublicationTestEnv(t, visibilityPrivate, RecipePublicationUnpublished)
 	payload := `{"title":"New soup","description":"Created","ingredients":[],"steps":[{"text":"Cook"}],"servings":2,"prep_time_minutes":5,"cook_time_minutes":10,"tags":[],"visibility":"private"}`
 	response := callContentAPI(env.handler, http.MethodPost, "/api/recipes", payload, env.owner)
 	if response.Code != http.StatusOK {
@@ -455,13 +374,13 @@ func TestRecipeCreatePublicationDefaultsAndExplicitChoice(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	var state, mode, updatedBy, updatedAt string
+	var state, updatedBy, updatedAt string
 	var published sql.NullString
-	if err := env.db.QueryRow(`SELECT publication_state,federation_mode,updated_by,updated_at,published_at FROM recipe_publication_policy WHERE recipe_id=?`, created.ID).Scan(&state, &mode, &updatedBy, &updatedAt, &published); err != nil {
+	if err := env.db.QueryRow(`SELECT publication_state,updated_by,updated_at,published_at FROM recipe_publication_policy WHERE recipe_id=?`, created.ID).Scan(&state, &updatedBy, &updatedAt, &published); err != nil {
 		t.Fatal(err)
 	}
-	if state != string(RecipePublicationUnpublished) || mode != string(RecipeFederationOff) || updatedBy != "owner" || published.Valid || len(updatedAt) != len(publicationFixtureTime) {
-		t.Fatalf("safe policy defaults=%s/%s/%s/%s/%+v", state, mode, updatedBy, updatedAt, published)
+	if state != string(RecipePublicationUnpublished) || updatedBy != "owner" || published.Valid || len(updatedAt) != len(publicationFixtureTime) {
+		t.Fatalf("safe policy defaults=%s/%s/%s/%+v", state, updatedBy, updatedAt, published)
 	}
 	publicPayload := `{"title":"Public soup","ingredients":[],"steps":[{"text":"Cook"}],"visibility":"public"}`
 	response = callContentAPI(env.handler, http.MethodPost, "/api/recipes", publicPayload, env.owner)
@@ -472,7 +391,7 @@ func TestRecipeCreatePublicationDefaultsAndExplicitChoice(t *testing.T) {
 	if _, err := env.db.Exec(`CREATE TRIGGER reject_create_audit BEFORE INSERT ON audit_events WHEN NEW.action='recipe.publication.initialize' BEGIN SELECT RAISE(ABORT,'audit failure'); END`); err != nil {
 		t.Fatal(err)
 	}
-	confirmed := `{"title":"Public soup","ingredients":[],"steps":[{"text":"Cook"}],"visibility":"public","confirm_public_access":true,"initial_publication":{"publication_state":"published","federation_mode":"off","index_eligible":false}}`
+	confirmed := `{"title":"Public soup","ingredients":[],"steps":[{"text":"Cook"}],"visibility":"public","confirm_public_access":true,"initial_publication":{"publication_state":"published"}}`
 	response = callContentAPI(env.handler, http.MethodPost, "/api/recipes", confirmed, env.owner)
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("create audit failure=%d %s", response.Code, response.Body)
@@ -500,27 +419,24 @@ func TestRecipeCreatePublicationDefaultsAndExplicitChoice(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &created); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.db.QueryRow(`SELECT publication_state,federation_mode,updated_by,published_at FROM recipe_publication_policy WHERE recipe_id=?`, created.ID).Scan(&state, &mode, &updatedBy, &published); err != nil {
+	if err := env.db.QueryRow(`SELECT publication_state,updated_by,published_at FROM recipe_publication_policy WHERE recipe_id=?`, created.ID).Scan(&state, &updatedBy, &published); err != nil {
 		t.Fatal(err)
 	}
-	if state != string(RecipePublicationPublished) || mode != string(RecipeFederationOff) || updatedBy != "owner" || !published.Valid {
-		t.Fatalf("explicit initial publication=%s/%s/%s/%+v", state, mode, updatedBy, published)
+	if state != string(RecipePublicationPublished) || updatedBy != "owner" || !published.Valid {
+		t.Fatalf("explicit initial publication=%s/%s/%+v", state, updatedBy, published)
 	}
 }
 
 func TestRecipeLifecycleWithdrawsAndNeverResurrectsLegacyPublication(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationFollowers, true)
+	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished)
 	_, oldETag := publicationGET(t, env)
-	response := callContentAPI(env.handler, http.MethodDelete, "/api/recipes/"+testFederationID, "", env.owner)
+	response := callContentAPI(env.handler, http.MethodDelete, "/api/recipes/"+testRecipeID, "", env.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("trash=%d %s", response.Code, response.Body)
 	}
-	var state, mode, updatedBy string
-	var sequence, published, deleted, version, revisionCount int
-	if err := env.db.QueryRow(`SELECT publication_state,federation_mode,updated_by FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &mode, &updatedBy); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.db.QueryRow(`SELECT sequence,published FROM federation_local_objects WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&sequence, &published); err != nil {
+	var state, updatedBy string
+	var deleted, version, revisionCount int
+	if err := env.db.QueryRow(`SELECT publication_state,updated_by FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &updatedBy); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.db.QueryRow(`SELECT deleted_at IS NOT NULL,version FROM recipes WHERE id='0123456789abcdef0123456789abcdef'`).Scan(&deleted, &version); err != nil {
@@ -529,58 +445,50 @@ func TestRecipeLifecycleWithdrawsAndNeverResurrectsLegacyPublication(t *testing.
 	if err := env.db.QueryRow(`SELECT COUNT(*) FROM recipe_revisions WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&revisionCount); err != nil {
 		t.Fatal(err)
 	}
-	if state != string(RecipePublicationWithdrawn) || mode != string(RecipeFederationOff) || updatedBy != "owner" || sequence != 2 || published != 0 || deleted != 1 || version != 1 || revisionCount != 1 {
-		t.Fatalf("trash lifecycle state=%s/%s actor=%s seq=%d published=%d deleted=%d version=%d revisions=%d", state, mode, updatedBy, sequence, published, deleted, version, revisionCount)
+	if state != string(RecipePublicationWithdrawn) || updatedBy != "owner" || deleted != 1 || version != 1 || revisionCount != 1 {
+		t.Fatalf("trash lifecycle state=%s actor=%s deleted=%d version=%d revisions=%d", state, updatedBy, deleted, version, revisionCount)
 	}
-	response = callContentAPI(env.handler, http.MethodPost, "/api/recipes/"+testFederationID+"/restore", "", env.owner)
+	response = callContentAPI(env.handler, http.MethodPost, "/api/recipes/"+testRecipeID+"/restore", "", env.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("restore=%d %s", response.Code, response.Body)
 	}
 	view, newETag := publicationGET(t, env)
-	if view.PublicationState != RecipePublicationWithdrawn || view.FederationMode != RecipeFederationOff || newETag == oldETag {
+	if view.PublicationState != RecipePublicationWithdrawn || newETag == oldETag {
 		t.Fatalf("restore re-published or failed to invalidate old ETag: %+v %s", view, newETag)
 	}
-	stale := publicationPUT(t, env, env.owner, oldETag, recipePublicationInput{PublicationState: RecipePublicationPublished, FederationMode: RecipeFederationOff})
+	stale := publicationPUT(t, env, env.owner, oldETag, recipePublicationInput{PublicationState: RecipePublicationPublished})
 	if stale.Code != http.StatusPreconditionFailed {
 		t.Fatalf("pre-trash ETag accepted after restore=%d %s", stale.Code, stale.Body)
 	}
 
-	legacy := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationOff, false)
+	legacy := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished)
 	if _, err := legacy.db.Exec(`UPDATE recipes SET deleted_at=? WHERE id='0123456789abcdef0123456789abcdef'`, publicationFixtureTime); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := legacy.db.Exec(`UPDATE recipe_publication_policy SET updated_by=NULL,published_at=NULL WHERE recipe_id='0123456789abcdef0123456789abcdef'`); err != nil {
 		t.Fatal(err)
 	}
-	response = callContentAPI(legacy.handler, http.MethodPost, "/api/recipes/"+testFederationID+"/restore", "", legacy.owner)
+	response = callContentAPI(legacy.handler, http.MethodPost, "/api/recipes/"+testRecipeID+"/restore", "", legacy.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("legacy public restore=%d %s", response.Code, response.Body)
 	}
 	var legacyPublished sql.NullString
-	if err := legacy.db.QueryRow(`SELECT publication_state,federation_mode,published_at FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &mode, &legacyPublished); err != nil {
+	if err := legacy.db.QueryRow(`SELECT publication_state,published_at FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &legacyPublished); err != nil {
 		t.Fatal(err)
 	}
-	if state != string(RecipePublicationWithdrawn) || mode != string(RecipeFederationOff) || legacyPublished.Valid {
-		t.Fatalf("legacy public recipe auto-published after restore=%s/%s/%+v", state, mode, legacyPublished)
+	if state != string(RecipePublicationWithdrawn) || legacyPublished.Valid {
+		t.Fatalf("legacy public recipe auto-published after restore=%s/%+v", state, legacyPublished)
 	}
 }
 
-func TestRecipeTrashAuditAndOutboxFailuresRollbackLifecycle(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationFollowers, true)
+func TestRecipeTrashAuditFailureRollsBack(t *testing.T) {
+	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished)
 	if _, err := env.db.Exec(`CREATE TRIGGER reject_trash_audit BEFORE INSERT ON audit_events WHEN NEW.action='recipe.trash' BEGIN SELECT RAISE(ABORT,'audit failure'); END`); err != nil {
 		t.Fatal(err)
 	}
-	response := callContentAPI(env.handler, http.MethodDelete, "/api/recipes/"+testFederationID, "", env.owner)
+	response := callContentAPI(env.handler, http.MethodDelete, "/api/recipes/"+testRecipeID, "", env.owner)
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("trash audit failure=%d %s", response.Code, response.Body)
-	}
-	assertActivePublishedFixture(t, env.db)
-	if _, err := env.db.Exec(`DROP TRIGGER reject_trash_audit; CREATE TRIGGER reject_trash_outbox BEFORE INSERT ON federation_outbox BEGIN SELECT RAISE(ABORT,'outbox failure'); END`); err != nil {
-		t.Fatal(err)
-	}
-	response = callContentAPI(env.handler, http.MethodDelete, "/api/recipes/"+testFederationID, "", env.owner)
-	if response.Code != http.StatusServiceUnavailable || !strings.Contains(response.Body.String(), "federation_queue_unavailable") {
-		t.Fatalf("trash outbox failure=%d %s", response.Code, response.Body)
 	}
 	assertActivePublishedFixture(t, env.db)
 }
@@ -588,189 +496,44 @@ func TestRecipeTrashAuditAndOutboxFailuresRollbackLifecycle(t *testing.T) {
 func assertActivePublishedFixture(t *testing.T, db *sql.DB) {
 	t.Helper()
 	var deleted int
-	var state, mode string
-	var sequence, published int
+	var state string
 	if err := db.QueryRow(`SELECT deleted_at IS NOT NULL FROM recipes WHERE id='0123456789abcdef0123456789abcdef'`).Scan(&deleted); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT publication_state,federation_mode FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &mode); err != nil {
+	if err := db.QueryRow(`SELECT publication_state FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT sequence,published FROM federation_local_objects WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&sequence, &published); err != nil {
-		t.Fatal(err)
-	}
-	var outbox, audits int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_outbox`).Scan(&outbox); err != nil {
-		t.Fatal(err)
-	}
+	var audits int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM audit_events`).Scan(&audits); err != nil {
 		t.Fatal(err)
 	}
-	if deleted != 0 || state != string(RecipePublicationPublished) || mode != string(RecipeFederationFollowers) || sequence != 1 || published != 1 || outbox != 1 || audits != 0 {
-		t.Fatalf("failed trash partially committed: deleted=%d policy=%s/%s sequence=%d published=%d outbox=%d audits=%d", deleted, state, mode, sequence, published, outbox, audits)
+	if deleted != 0 || state != string(RecipePublicationPublished) || audits != 0 {
+		t.Fatalf("failed trash partially committed: deleted=%d policy=%s audits=%d", deleted, state, audits)
 	}
 }
 
 func TestRecipeOwnershipTransferWithdrawsPublicationAtomically(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationFollowers, true)
-	response := callContentAPI(env.handler, http.MethodPost, "/api/recipes/"+testFederationID+"/transfer", `{"email":"recipient@example.test"}`, env.owner)
+	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished)
+	response := callContentAPI(env.handler, http.MethodPost, "/api/recipes/"+testRecipeID+"/transfer", `{"email":"recipient@example.test"}`, env.owner)
 	if response.Code != http.StatusOK {
 		t.Fatalf("transfer=%d %s", response.Code, response.Body)
 	}
-	var owner, state, mode, actor string
-	var version, sequence, published, revisionCount int
+	var owner, state, actor string
+	var version, revisionCount int
 	if err := env.db.QueryRow(`SELECT owner_id,version FROM recipes WHERE id='0123456789abcdef0123456789abcdef'`).Scan(&owner, &version); err != nil {
 		t.Fatal(err)
 	}
-	if err := env.db.QueryRow(`SELECT publication_state,federation_mode,updated_by FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &mode, &actor); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.db.QueryRow(`SELECT sequence,published FROM federation_local_objects WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&sequence, &published); err != nil {
+	if err := env.db.QueryRow(`SELECT publication_state,updated_by FROM recipe_publication_policy WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&state, &actor); err != nil {
 		t.Fatal(err)
 	}
 	if err := env.db.QueryRow(`SELECT COUNT(*) FROM recipe_revisions WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&revisionCount); err != nil {
 		t.Fatal(err)
 	}
-	if owner != "recipient" || state != string(RecipePublicationWithdrawn) || mode != string(RecipeFederationOff) || actor != "owner" || version != 1 || sequence != 2 || published != 0 || revisionCount != 1 {
-		t.Fatalf("transfer outcome owner=%s policy=%s/%s actor=%s version=%d seq=%d published=%d revisions=%d", owner, state, mode, actor, version, sequence, published, revisionCount)
+	if owner != "recipient" || state != string(RecipePublicationWithdrawn) || actor != "owner" || version != 1 || revisionCount != 1 {
+		t.Fatalf("transfer outcome owner=%s policy=%s actor=%s version=%d revisions=%d", owner, state, actor, version, revisionCount)
 	}
 	var auditCount int
 	if err := env.db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action='recipe.ownership.transfer'`).Scan(&auditCount); err != nil || auditCount != 1 {
 		t.Fatalf("transfer audit count=%d err=%v", auditCount, err)
-	}
-}
-
-func TestLocalCreationFieldsNeverEnterFederationWireSchema(t *testing.T) {
-	payload, err := serializeFederationEvent(testFederationOrigin, testFederationID, federationEventSnapshot, 1, timeNowForPublicationTest(), true, true, federationRecipeSource{ID: testFederationID, CreatorName: "Owner", Title: "Dish", Visibility: visibilityPublic})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var event map[string]any
-	if err := json.Unmarshal(payload, &event); err != nil {
-		t.Fatal(err)
-	}
-	for name, mutate := range map[string]func(map[string]any){
-		"top-level initial publication": func(body map[string]any) {
-			body["initial_publication"] = map[string]any{"publication_state": "published"}
-		},
-		"top-level visibility confirmation": func(body map[string]any) { body["confirm_public_access"] = true },
-		"recipe initial publication": func(body map[string]any) {
-			body["recipe"].(map[string]any)["initial_publication"] = map[string]any{}
-		},
-		"recipe visibility confirmation": func(body map[string]any) { body["recipe"].(map[string]any)["confirm_public_access"] = true },
-	} {
-		t.Run(name, func(t *testing.T) {
-			copy := make(map[string]any, len(event))
-			for key, value := range event {
-				copy[key] = value
-			}
-			encoded, err := json.Marshal(copy)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var fresh map[string]any
-			if err := json.Unmarshal(encoded, &fresh); err != nil {
-				t.Fatal(err)
-			}
-			mutate(fresh)
-			encoded, err = json.Marshal(fresh)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, _, err := decodeFederationEvent(encoded); err == nil {
-				t.Fatal("accepted local-only creation field on federation wire")
-			}
-		})
-	}
-}
-
-func timeNowForPublicationTest() time.Time { return time.Now().UTC() }
-
-func TestFederationRetentionAssertionIsCurrentOwnerExactVersionAndAtomic(t *testing.T) {
-	env := newPublicationTestEnv(t, visibilityPublic, RecipePublicationPublished, RecipeFederationFollowers, true)
-	if err := registerFederationPeer(env.db, "https://legacy-v1.example.org", true); err != nil {
-		t.Fatal(err)
-	}
-	path := "/api/recipes/" + testFederationID + "/federation-retention"
-	noV2Peer := callContentAPI(env.handler, http.MethodPost, path, `{"expected_recipe_version":1}`, env.owner)
-	if noV2Peer.Code != http.StatusConflict {
-		t.Fatalf("assertion without an opted-in peer status=%d body=%s", noV2Peer.Code, noV2Peer.Body)
-	}
-	var sequenceBeforeOptIn int64
-	if err := env.db.QueryRow(`SELECT sequence FROM federation_local_objects WHERE recipe_id=?`, testFederationID).Scan(&sequenceBeforeOptIn); err != nil || sequenceBeforeOptIn != 1 {
-		t.Fatalf("no-peer assertion advanced sequence=%d err=%v", sequenceBeforeOptIn, err)
-	}
-	if _, err := env.db.Exec(`UPDATE federation_peers SET exchange_profile=? WHERE origin='https://peer.example.org'`, federationExchangeV2Retention); err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		name, body string
-		cookie     *http.Cookie
-		want       int
-	}{
-		{name: "non-owner", body: `{"expected_recipe_version":1}`, cookie: env.other, want: http.StatusConflict},
-		{name: "stale version", body: `{"expected_recipe_version":2}`, cookie: env.owner, want: http.StatusConflict},
-		{name: "unexpected caller field", body: `{"expected_recipe_version":1,"owner_id":"owner"}`, cookie: env.owner, want: http.StatusBadRequest},
-	} {
-		rec := callContentAPI(env.handler, http.MethodPost, path, tc.body, tc.cookie)
-		if rec.Code != tc.want {
-			t.Fatalf("%s status=%d body=%s want=%d", tc.name, rec.Code, rec.Body, tc.want)
-		}
-	}
-	var before int64
-	if err := env.db.QueryRow(`SELECT sequence FROM federation_local_objects WHERE recipe_id=?`, testFederationID).Scan(&before); err != nil || before != 1 {
-		t.Fatalf("denied sequence=%d err=%v", before, err)
-	}
-	response := callContentAPI(env.handler, http.MethodPost, path, `{"expected_recipe_version":1}`, env.owner)
-	if response.Code != http.StatusAccepted {
-		t.Fatalf("owner assertion status=%d body=%s", response.Code, response.Body)
-	}
-	var sequence int64
-	if err := env.db.QueryRow(`SELECT sequence FROM federation_local_objects WHERE recipe_id=?`, testFederationID).Scan(&sequence); err != nil || sequence != 2 {
-		t.Fatalf("accepted sequence=%d err=%v", sequence, err)
-	}
-	var payload []byte
-	if err := env.db.QueryRow(`SELECT payload FROM federation_outbox WHERE peer_origin='https://peer.example.org' ORDER BY sequence DESC LIMIT 1`).Scan(&payload); err != nil {
-		t.Fatal(err)
-	}
-	event, err := exchangev2.Decode(payload)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if event.RetentionGrant == nil || event.RetentionGrant.ObjectID != event.ObjectID || event.RetentionGrant.Sequence != event.Sequence || event.RetentionGrant.PayloadSHA256 != exchangev2.PayloadDigest(event.Payload) || event.Sequence != 2 {
-		t.Fatalf("grant is not exactly bound: %+v", event.RetentionGrant)
-	}
-	var legacyRows int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM federation_outbox WHERE peer_origin='https://legacy-v1.example.org'`).Scan(&legacyRows); err != nil || legacyRows != 0 {
-		t.Fatalf("owner assertion reached default-v1 peer rows=%d err=%v", legacyRows, err)
-	}
-	var auditCount int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action='recipe.federation.retention.assert' AND response_status=?`, http.StatusAccepted).Scan(&auditCount); err != nil || auditCount != 1 {
-		t.Fatalf("transactional audit count=%d err=%v", auditCount, err)
-	}
-	var outboxBefore int
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM federation_outbox`).Scan(&outboxBefore); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.db.Exec(`CREATE TRIGGER reject_retention_assertion BEFORE INSERT ON federation_outbox WHEN json_extract(CAST(NEW.payload AS TEXT),'$.retention_grant') IS NOT NULL BEGIN SELECT RAISE(ABORT,'injected assertion failure'); END`); err != nil {
-		t.Fatal(err)
-	}
-	rejected := callContentAPI(env.handler, http.MethodPost, path, `{"expected_recipe_version":1}`, env.owner)
-	if rejected.Code != http.StatusInternalServerError {
-		t.Fatalf("outbox failure status=%d body=%s", rejected.Code, rejected.Body)
-	}
-	var afterSequence int64
-	var outboxAfter, auditAfter int
-	if err := env.db.QueryRow(`SELECT sequence FROM federation_local_objects WHERE recipe_id=?`, testFederationID).Scan(&afterSequence); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM federation_outbox`).Scan(&outboxAfter); err != nil {
-		t.Fatal(err)
-	}
-	if err := env.db.QueryRow(`SELECT COUNT(*) FROM audit_events WHERE action='recipe.federation.retention.assert' AND response_status=?`, http.StatusAccepted).Scan(&auditAfter); err != nil {
-		t.Fatal(err)
-	}
-	if afterSequence != 2 || outboxAfter != outboxBefore || auditAfter != 1 {
-		t.Fatalf("failed assertion committed state sequence=%d outbox=%d/%d audit=%d", afterSequence, outboxAfter, outboxBefore, auditAfter)
 	}
 }

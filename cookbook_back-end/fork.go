@@ -13,7 +13,8 @@ import (
 // site, which is a host name of up to 253 bytes and an ID of up to 200.
 const maxSourceRecipeBytes = 500
 
-func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request, recipeID string) {
+func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
+	recipeID := r.PathValue("id")
 	if r.Method != http.MethodPost {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return

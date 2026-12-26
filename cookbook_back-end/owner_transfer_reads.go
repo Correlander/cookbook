@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -54,7 +55,7 @@ func readPendingOwnerTransfersForActor(ctx context.Context, db *sql.DB, actorID 
 		WHERE a.singleton_id=1 AND (t.from_user_id=? OR t.to_user_id=?)
 		ORDER BY t.created_at,t.id LIMIT 1`, actorID, actorID, actorID).
 		Scan(&id, &fromUserID, &toUserID, &state, &createdAt, &expiresAt, &counterpartyName)
-	if err == sql.ErrNoRows {
+	if errors.Is(err, sql.ErrNoRows) {
 		var authorityExists int
 		if checkErr := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM instance_authority WHERE singleton_id=1`).Scan(&authorityExists); checkErr != nil {
 			return nil, fmt.Errorf("check instance authority for pending transfer read: %w", checkErr)

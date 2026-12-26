@@ -11,6 +11,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import RecipeCollection from "./RecipeCollection.tsx";
 import useRecipeFeed from "./useRecipeFeed.ts";
 import type { RecipeFeed } from "./useRecipeFeed.ts";
+import { sampleRecipe } from "../../test/samples.ts";
 
 afterEach(() => {
   cleanup();
@@ -87,7 +88,7 @@ describe("RecipeCollection", () => {
         const url = String(input);
         requests.push(url);
         return Promise.resolve(
-          jsonResponse([{ id: requests.length, title: "Apple pie" }]),
+          jsonResponse([sampleRecipe({ id: String(requests.length), title: "Apple pie" })]),
         );
       }),
     );
@@ -101,7 +102,7 @@ describe("RecipeCollection", () => {
     ).toBeTruthy();
     expect(requests[0]).toBe("/api/public/recipes?limit=24&offset=0");
     fireEvent.click(screen.getByRole("button", { name: "Apple pie" }));
-    expect(onOpenRecipe).toHaveBeenCalledWith({ id: 1, title: "Apple pie" });
+    expect(onOpenRecipe).toHaveBeenCalledWith(expect.objectContaining({ id: "1", title: "Apple pie" }));
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Signed in" }));
     await waitFor(() =>
@@ -127,13 +128,13 @@ describe("RecipeCollection", () => {
         requests.push(url);
         if (url.includes("q=next"))
           return Promise.resolve(
-            jsonResponse([{ id: 50, title: "New search result" }]),
+            jsonResponse([sampleRecipe({ id: "50", title: "New search result" })]),
           );
         if (url.endsWith("offset=0")) {
           return Promise.resolve(
             jsonResponse(
-              Array.from({ length: 24 }, (_, index) => ({
-                id: index + 1,
+              Array.from({ length: 24 }, (_, index) => sampleRecipe({
+                id: String(index + 1),
                 title: `Recipe ${index + 1}`,
               })),
             ),
@@ -158,8 +159,8 @@ describe("RecipeCollection", () => {
     ).toBeTruthy();
     laterPage.resolve(
       jsonResponse([
-        { id: 24, title: "Recipe 24 duplicate" },
-        { id: 25, title: "Stale recipe" },
+        sampleRecipe({ id: "24", title: "Recipe 24 duplicate" }),
+        sampleRecipe({ id: "25", title: "Stale recipe" }),
       ]),
     );
     await waitFor(() =>
@@ -185,8 +186,8 @@ describe("RecipeCollection", () => {
         if (url.includes("q=new") && url.includes("offset=0")) {
           return Promise.resolve(
             jsonResponse(
-              Array.from({ length: 24 }, (_, index) => ({
-                id: index + 101,
+              Array.from({ length: 24 }, (_, index) => sampleRecipe({
+                id: String(index + 101),
                 title: `New recipe ${index + 1}`,
               })),
             ),
@@ -199,8 +200,8 @@ describe("RecipeCollection", () => {
           const firstID = defaultFeedLoads === 1 ? 1 : 201;
           return Promise.resolve(
             jsonResponse(
-              Array.from({ length: 24 }, (_, index) => ({
-                id: firstID + index,
+              Array.from({ length: 24 }, (_, index) => sampleRecipe({
+                id: String(firstID + index),
                 title: `${titlePrefix} ${index + 1}`,
               })),
             ),
@@ -248,8 +249,8 @@ describe("RecipeCollection", () => {
 
     newPage.resolve(
       jsonResponse(
-        Array.from({ length: 24 }, (_, index) => ({
-          id: index + 225,
+        Array.from({ length: 24 }, (_, index) => sampleRecipe({
+          id: String(index + 225),
           title: `Refreshed recipe ${index + 25}`,
         })),
       ),
@@ -278,8 +279,8 @@ describe("RecipeCollection", () => {
         if (url.endsWith("offset=0")) {
           return Promise.resolve(
             jsonResponse(
-              Array.from({ length: 24 }, (_, index) => ({
-                id: index + 1,
+              Array.from({ length: 24 }, (_, index) => sampleRecipe({
+                id: String(index + 1),
                 title: `Recipe ${index + 1}`,
               })),
             ),
@@ -287,8 +288,8 @@ describe("RecipeCollection", () => {
         }
         return Promise.resolve(
           jsonResponse([
-            { id: 24, title: "Duplicate recipe" },
-            { id: 25, title: "Recipe 25" },
+            sampleRecipe({ id: "24", title: "Duplicate recipe" }),
+            sampleRecipe({ id: "25", title: "Recipe 25" }),
           ]),
         );
       }),
@@ -323,8 +324,8 @@ describe("RecipeCollection", () => {
         .fn()
         .mockResolvedValueOnce(
           jsonResponse(
-            Array.from({ length: 24 }, (_, index) => ({
-              id: index + 1,
+            Array.from({ length: 24 }, (_, index) => sampleRecipe({
+              id: String(index + 1),
               title: `Recipe ${index + 1}`,
             })),
           ),
@@ -362,7 +363,7 @@ describe("RecipeCollection", () => {
     expect(container.querySelectorAll('[role="status"]')).toHaveLength(1);
     await waitFor(() => expect(status.textContent).toBe("Loading recipes…"));
 
-    result.resolve(jsonResponse([{ id: 1, title: "Apple pie" }]));
+    result.resolve(jsonResponse([sampleRecipe({ id: "1", title: "Apple pie" })]));
     await waitFor(() => expect(status.textContent).toBe("1 recipe loaded."));
   });
 
@@ -376,9 +377,9 @@ describe("RecipeCollection", () => {
         requests.push(url);
         if (url.includes("q=old")) return oldQuery.promise;
         if (url.includes("q=new"))
-          return Promise.resolve(jsonResponse([{ id: 2, title: "New recipe" }]));
+          return Promise.resolve(jsonResponse([sampleRecipe({ id: "2", title: "New recipe" })]));
         if (url.endsWith("offset=0"))
-          return Promise.resolve(jsonResponse([{ id: 1, title: "Initial recipe" }]));
+          return Promise.resolve(jsonResponse([sampleRecipe({ id: "1", title: "Initial recipe" })]));
         return Promise.resolve(jsonResponse([]));
       }),
     );
@@ -407,7 +408,7 @@ describe("RecipeCollection", () => {
     expect(status.textContent).not.toContain("old");
 
     await act(async () => {
-      oldQuery.resolve(jsonResponse([{ id: 3, title: "Old recipe" }]));
+      oldQuery.resolve(jsonResponse([sampleRecipe({ id: "3", title: "Old recipe" })]));
     });
     await passTime(1000);
     expect(status.textContent).toBe("1 recipe found for new.");

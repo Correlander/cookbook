@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { InstanceAuthority } from "../../apiModels";
+import { instanceAuthoritySchema } from "../../apiModels.ts";
+import type { InstanceAuthority } from "../../apiModels.ts";
+import { readReply } from "../../shared/reply.ts";
 
 export type InstanceAuthorityState =
   | { status: "idle" }
@@ -8,19 +10,6 @@ export type InstanceAuthorityState =
   | { status: "error"; userID: string; message: string };
 
 const INSTANCE_AUTHORITY_ERROR = "Could not load instance permissions. Try again.";
-
-function isInstanceAuthority(value: unknown): value is InstanceAuthority {
-  if (!value || typeof value !== "object") return false;
-  const authority = value as Partial<InstanceAuthority>;
-  return (
-    typeof authority.is_instance_owner === "boolean" &&
-    typeof authority.is_admin === "boolean" &&
-    typeof authority.owner_claimed === "boolean" &&
-    typeof authority.can_manage_instance_roles === "boolean" &&
-    (authority.can_manage_instance_settings === undefined ||
-      typeof authority.can_manage_instance_settings === "boolean")
-  );
-}
 
 export default function useInstanceAuthority(
   userID: string | null,
@@ -42,9 +31,7 @@ export default function useInstanceAuthority(
         cache: "no-store",
       });
       if (!response.ok) throw new Error(INSTANCE_AUTHORITY_ERROR);
-      const value: unknown = await response.json();
-      if (!isInstanceAuthority(value))
-        throw new Error(INSTANCE_AUTHORITY_ERROR);
+      const value = await readReply(response, instanceAuthoritySchema, INSTANCE_AUTHORITY_ERROR);
       if (isCurrent())
         setStoredState({ status: "ready", userID, authority: value });
     } catch {

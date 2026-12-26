@@ -161,7 +161,7 @@ test("an edit from an out-of-date tab is refused instead of overwriting the newe
   await expect(page.getByRole("heading", { name: "Dal with spinach", exact: true })).toBeVisible();
 });
 
-test("a household shares a cookbook, copies from it, hands a recipe over and signs out", async ({ page, browser }) => {
+test("a household shares a cookbook, cooks one meal on two phones, copies a recipe, hands a recipe over and signs out", async ({ page, browser }) => {
   const ownerName = "Household owner with a deliberately long display name";
   await signInWithSyntheticEmail(page, page.request, "household-owner@example.test", ownerName);
   const book = await post(page, "/api/cookbooks", { title: "Family suppers", description: "", visibility: "private" });
@@ -188,6 +188,32 @@ test("a household shares a cookbook, copies from it, hands a recipe over and sig
     await cousin.goto(`/recipe?id=${recipeID}`);
     await expect(cousin.getByRole("heading", { name: "Shared dal", exact: true })).toBeVisible();
     await expect(cousin.getByRole("button", { name: "Edit recipe" })).toHaveCount(0);
+
+    // Both open the same menu. What one does shows on the other's phone, without reloading.
+    const menu = await post(page, "/api/menus", { title: "Friday supper", note: "" });
+    await post(page, `/api/menus/${menu.id}/entries`, { recipe_id: recipeID, label: "", note: "", serving_note: "", version: 1 });
+    await cousin.goto("/library?type=menus");
+    await cousin.getByRole("link", { name: "Open Friday supper" }).click();
+    await page.goto(`/menu?id=${menu.id}`);
+    for (const person of [page, cousin]) await person.getByRole("button", { name: "Cook this meal" }).click();
+    await page.getByLabel("People").fill("6");
+    await expect(cousin.getByLabel("People")).toHaveValue("6");
+    const cooking = (person: Page) => person.getByRole("dialog", { name: "Friday supper" });
+    for (const person of [page, cousin]) await person.getByRole("button", { name: "Start cooking" }).click();
+    await cooking(cousin).getByRole("button", { name: "Start Shared dal" }).click();
+    await expect(cooking(page).getByText("Rinse the lentils.")).toBeVisible();
+    await cooking(page).getByRole("button", { name: "Finish Shared dal" }).or(cooking(page).getByRole("button", { name: "Next step for Shared dal" })).click();
+    await expect(cooking(cousin).getByText("Simmer until soft.")).toBeVisible();
+    for (const person of [page, cousin]) {
+      await person.keyboard.press("Escape");
+      await person.getByRole("button", { name: "Shopping list" }).click();
+    }
+    const tick = (person: Page) => cooking(person).getByRole("checkbox").first();
+    await tick(cousin).check();
+    await expect(tick(page)).toBeChecked();
+    await cousin.goto(`/recipe?id=${recipeID}`);
+    await page.goto(`/cookbook?id=${book.id}`);
+
     await cousin.getByRole("button", { name: "Create a copy" }).click();
     await expect(cousin.getByText("Owned by you · Your copy")).toBeVisible();
     await expect(cousin.locator(".recipe-columns ol").getByRole("listitem"))

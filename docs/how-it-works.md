@@ -36,6 +36,7 @@ Most confusion about this app comes from these.
 | **Cookbook member** | Someone invited into a cookbook. They can read every recipe in it, private ones included |
 | **Visibility** | Who a recipe is meant for: private, unlisted or public |
 | **Published** | A second switch, separate from visibility. A recipe must be public *and* published before strangers see it |
+| **Member of the site** | Anyone with an account here. If the site allows open sign-up, that is anyone who signs up |
 | **Bookmark** | A pointer to someone else's recipe. If you lose access, the bookmark goes blank |
 | **Copy** (called *fork* in code) | Your own separate recipe, which you can edit. Photos are not copied |
 | **Following** | This site reads what another Cookbook site shares and keeps an up-to-date, read-only copy for its own people. It can follow the whole site, a cookbook or a single recipe |
@@ -58,14 +59,18 @@ Phones hide details in photo files, such as where and when a photo was taken. Th
 
 ## Cooking a whole meal
 
-A **menu** is your own private list of recipes for one meal. **Cook this meal** takes a serving time and counts back to say when to start each dish, then shows every dish on one screen.
+A **menu** is a list of recipes for one meal. Everyone with an account on the site can open every menu and cook from it. Only the person who made it can change its dishes, name or notes, or delete it. Signed-out visitors never see menus.
+
+**Cook this meal** takes a serving time and counts back to say when to start each dish, then shows every dish on one screen.
 
 - **How long a dish takes.** If every step has minutes, it uses those. Otherwise it uses the recipe's prep and cook times.
 - **Clashes.** Steps can be marked as hands-off, such as baking. The plan warns when two dishes need your hands at once, and names dishes it can't check because a step has no minutes. It only warns. It doesn't move start times.
 - **Shopping list.** It combines the ingredients of every dish for the number of people you choose. It adds amounts only when the units match, and never converts between units.
-- **What is remembered.** The serving time, number of people, progress and shopping ticks stay in that browser. They don't follow you to another device.
+- **Cooking together.** The serving time, number of people, progress and shopping ticks are shared. Anyone on the site can change them, and other open phones show it within a few seconds. If two people move the same dish at once, the second is told and sees where it is. It needs a connection: when a tap can't be saved, the page says so and takes it back.
+- **When it starts afresh.** Six hours after the serving time, the time, progress and ticks clear. The number of people stays. Without a serving time, they stay until someone starts over or unticks them.
+- **Changing a recipe while it's being cooked.** Progress is a step number, so if steps are added or removed, check where you are.
 
-If you lose access to a recipe in a menu, its place and your notes stay, but the recipe shows as unavailable.
+A menu doesn't give anyone access to a recipe. A dish you can't open keeps its place and notes, but shows as unavailable, and its ingredients and progress are left out for you.
 
 ## What happens when you share a recipe
 

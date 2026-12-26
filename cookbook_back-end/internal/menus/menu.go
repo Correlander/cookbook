@@ -1,4 +1,4 @@
-// Package menus contains the private meal-menu domain and SQL persistence.
+// Package menus contains the meal-menu domain and SQL persistence.
 // Cross-feature recipe and creator policy remains in the application root.
 package menus
 

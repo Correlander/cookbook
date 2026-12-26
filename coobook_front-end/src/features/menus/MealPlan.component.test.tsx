@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { MenuEntryView, Recipe } from "../../apiModels";
+import type { MealPlanState, MenuEntryView, Recipe } from "../../apiModels";
 import MealPlan from "./MealPlan.tsx";
+import { applyChange } from "./mealPlanChanges.ts";
+import type { MealPlanChange } from "./mealPlanChanges.ts";
 import { sampleRecipe } from "../../test/samples.ts";
 
 const recipes: Record<string, Partial<Recipe>> = {
@@ -16,21 +18,42 @@ function entry(id: string, position: number): MenuEntryView {
   return { id: `entry-${id}`, position, label: "", note: "", serving_note: "", available: true, recipe: { id, title: id } };
 }
 
+const menuID = "a".repeat(32);
 let failing: Set<string>;
+/** The plan as the server holds it, shared by every phone. */
+let shared: MealPlanState;
+/** What the server says to the next change instead of saving it. */
+let refusal: Response | Error | null;
+const onMenuChanged = vi.fn();
 
 beforeEach(() => {
   failing = new Set();
+  shared = { serve_at: null, people: null, dishes: {}, menu_version: 1 };
+  refusal = null;
+  onMenuChanged.mockClear();
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   vi.setSystemTime(new Date(2026, 11, 25, 12, 0));
-  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input) === `/api/menus/${menuID}/plan`) {
+      if (init?.method === "PATCH") {
+        const answer = refusal;
+        refusal = null;
+        if (answer instanceof Error) return Promise.reject(answer);
+        if (answer) return Promise.resolve(answer);
+        shared = applyChange(shared, JSON.parse(init.body as string) as MealPlanChange);
+      }
+      return Promise.resolve(new Response(JSON.stringify(shared)));
+    }
     const id = String(input).split("/").at(-1)!;
     return Promise.resolve(failing.has(id) ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(sampleRecipe(recipes[id]))));
   }));
 });
-afterEach(() => { cleanup(); window.localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });
+/** Someone comes back to the page, which asks for the latest plan at once. */
+const lookAgain = () => act(async () => { document.dispatchEvent(new Event("visibilitychange")); await Promise.resolve(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); });
 
 function plan(entries: MenuEntryView[]) {
-  return render(<MealPlan actorID="actor" menuID="menu" title="Sunday dinner" entries={entries} />);
+  return render(<MealPlan menuID={menuID} menuVersion={1} onMenuChanged={onMenuChanged} title="Sunday dinner" entries={entries} />);
 }
 
 /** These buttons are on screen but disabled until the recipes load, and a click before then does nothing. */
@@ -41,6 +64,40 @@ const readyButton = (name: string) => waitFor(() => {
 });
 const startList = () => within(screen.getByRole("list", { name: "When to start each dish" })).getAllByRole("listitem").map((item) => item.textContent?.replaceAll("\u202f", " "));
 const cookingStatus = () => within(screen.getByRole("dialog")).getByRole("status").textContent?.replaceAll("\u202f", " ");
+
+it("shows other people’s taps and keeps this person’s", async () => {
+  plan([entry("chicken", 0), entry("salad", 1)]);
+  fireEvent.click(await readyButton("Start cooking"));
+  fireEvent.click(screen.getByRole("button", { name: "Start Salad" }));
+  await vi.waitFor(() => expect(shared.dishes["entry-salad"]?.step).toBe(0));
+
+  shared = applyChange(shared, { action: "set_step", entry_id: "entry-chicken", from: null, step: 1 });
+  await lookAgain();
+  expect(await screen.findByText("Roast it.")).toBeTruthy();
+  expect(screen.getByText("Toss it.")).toBeTruthy();
+});
+
+it("goes back to what the server has when a tap can’t be saved, and says so", async () => {
+  plan([entry("chicken", 0)]);
+  fireEvent.click(await readyButton("Start cooking"));
+  refusal = new TypeError("Failed to fetch");
+  fireEvent.click(screen.getByRole("button", { name: "Start Roast chicken" }));
+  expect((await screen.findByRole("alert")).textContent).toBe("That wasn’t saved. Check your connection and try again.");
+  expect(screen.getByRole("button", { name: "Start Roast chicken" })).toBeTruthy();
+
+  // Someone else has already moved it.
+  shared = applyChange(shared, { action: "set_step", entry_id: "entry-chicken", from: null, step: 1 });
+  refusal = new Response(JSON.stringify({ error: "meal_plan_changed" }), { status: 409 });
+  fireEvent.click(screen.getByRole("button", { name: "Start Roast chicken" }));
+  expect(await screen.findByText("Roast it.")).toBeTruthy();
+  expect(screen.getByRole("alert").textContent).toContain("Someone else just moved this dish.");
+});
+
+it("asks for the menu again when its dishes changed", async () => {
+  shared.menu_version = 2;
+  plan([entry("chicken", 0)]);
+  await vi.waitFor(() => expect(onMenuChanged).toHaveBeenCalledTimes(1));
+});
 
 it("orders dishes by start time and asks for a time the recipe lacks", async () => {
   plan([entry("salad", 0), entry("chicken", 1), entry("bread", 2)]);
@@ -70,6 +127,7 @@ it("cooks every dish on one screen, scales amounts, and resumes after a reload",
   fireEvent.click(screen.getByRole("button", { name: "Start Roast chicken" }));
   expect(screen.getByText("Season it.")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Next step for Roast chicken" }));
+  await vi.waitFor(() => expect(shared.dishes["entry-chicken"]?.step).toBe(1));
 
   view.unmount();
   vi.setSystemTime(new Date(2026, 11, 25, 18, 35));
@@ -97,7 +155,7 @@ it("says which recipes are left out and retries a failed load", async () => {
   failing.add("salad");
   plan([entry("chicken", 0), entry("salad", 1), { id: "gone", position: 2, label: "", note: "", serving_note: "", available: false }]);
   expect((await screen.findByRole("alert")).textContent).toContain("Could not load salad.");
-  expect(screen.getByText(/One recipe is no longer available to you/)).toBeTruthy();
+  expect(screen.getByText(/One recipe is not available to you/)).toBeTruthy();
   failing.clear();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
@@ -138,6 +196,6 @@ it("keeps shopping ticks after a reload until the amount changes, and copies wha
 
 it("says which dishes the shopping list leaves out", async () => {
   failing.add("salad");
-  render(<MealPlan actorID="actor" menuID="menu" title="Sunday dinner" entries={[entry("chicken", 0), entry("salad", 1)]} startShopping />);
+  render(<MealPlan menuID={menuID} menuVersion={1} onMenuChanged={onMenuChanged} title="Sunday dinner" entries={[entry("chicken", 0), entry("salad", 1)]} startShopping />);
   expect((await screen.findByText(/^Not on this list/)).textContent).toBe("Not on this list: salad.");
 });

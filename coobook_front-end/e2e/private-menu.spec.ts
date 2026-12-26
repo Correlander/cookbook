@@ -42,7 +42,7 @@ async function tabTo(page: Page, target: import("@playwright/test").Locator): Pr
   await expect(target).toBeFocused();
 }
 
-test("ordinary owners create, order, reopen, and cook from private menus while others remain denied", async ({ browser }) => {
+test("ordinary owners create, order, reopen, and cook from private menus while other members can only cook from them", async ({ browser }) => {
   const creator = await openContext(browser);
   let reader: { context: BrowserContext; page: Page } | undefined;
   let anonymous: { context: BrowserContext; page: Page } | undefined;
@@ -123,7 +123,7 @@ test("ordinary owners create, order, reopen, and cook from private menus while o
     await expect(creator.page.getByText("Serve first.")).toBeVisible();
     await expect(creator.page.getByText("Serve second.")).toBeVisible();
     await creator.page.getByRole("button", { name: "Move Second course up" }).click();
-    const orderedEntries = creator.page.locator("article[aria-labelledby='private-menu-title'] ol > li");
+    const orderedEntries = creator.page.locator("article[aria-labelledby='menu-title-heading'] ol > li");
     const secondCourse = orderedEntries.filter({ has: creator.page.getByRole("heading", { name: "Second course", exact: true }) });
     const firstCourse = orderedEntries.filter({ has: creator.page.getByRole("heading", { name: "First course", exact: true }) });
     await expect(secondCourse).toBeVisible();
@@ -144,7 +144,7 @@ test("ordinary owners create, order, reopen, and cook from private menus while o
 
     await creator.page.goto("/library?type=menus");
     await expect(creator.page.getByRole("link", { name: "Open Dinner menu revised" })).toBeVisible();
-    await expect(creator.page.getByText("Owned by you · 2 recipes")).toBeVisible();
+    await expect(creator.page.getByText("Yours · 2 recipes")).toBeVisible();
     await creator.page.getByRole("link", { name: "Open Dinner menu revised" }).click();
     await expect(creator.page).toHaveURL(new RegExp(`/menu\\?id=${menuID}$`));
     const recipeLink = firstCourse.getByRole("link", { name: /Private menu recipe/ });
@@ -189,16 +189,18 @@ test("ordinary owners create, order, reopen, and cook from private menus while o
     const readerUser = await signInWithSyntheticEmail(reader.page, reader.page.request, "private-menu-reader@example.test", "Private menu reader");
     expect(readerUser.is_admin).toBe(false);
     const readerAPI = await reader.page.request.get(`/api/menus/${menuID}`, { headers: { Origin: baseURL } });
-    expect(readerAPI.status()).toBe(404);
+    expect(readerAPI.status()).toBe(200);
+    expect(await readerAPI.text()).not.toContain("Private menu recipe ");
     await reader.page.goto(`/menu?id=${menuID}`);
-    await expect(reader.page.getByRole("alert")).toContainText(/unavailable|could not load/i);
-    await expect(reader.page.getByRole("heading", { name: "Dinner menu revised" })).toHaveCount(0);
+    await expect(reader.page.getByRole("heading", { name: "Dinner menu revised" })).toBeVisible();
+    await expect(reader.page.getByText("You can’t open this recipe.")).toHaveCount(2);
+    await expect(reader.page.getByRole("button", { name: "Delete menu" })).toHaveCount(0);
 
     anonymous = await openContext(browser);
     const anonymousAPI = await anonymous.page.request.get(`/api/menus/${menuID}`, { headers: { Origin: baseURL } });
     expect(anonymousAPI.status()).toBe(401);
     await anonymous.page.goto(`/menu?id=${menuID}`);
-    await expect(anonymous.page.getByRole("heading", { name: "Sign in to view this private menu" })).toBeVisible();
+    await expect(anonymous.page.getByRole("heading", { name: "Sign in to view this menu" })).toBeVisible();
     await expect(anonymous.page.getByRole("heading", { name: "Dinner menu revised" })).toHaveCount(0);
   } catch (error) {
     primaryFailure = error;

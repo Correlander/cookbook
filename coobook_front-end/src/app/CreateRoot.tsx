@@ -6,7 +6,7 @@ import RecipeForm from "../features/recipes/RecipeForm.tsx";
 import CookbookForm from "../features/cookbooks/CookbookForm.tsx";
 import CourseForm from "../features/courses/CourseForm.tsx";
 import MenuForm from "../features/menus/MenuForm.tsx";
-import type { PrivateMenu } from "../apiModels";
+import type { Menu } from "../apiModels";
 import usePublicAuthConfig from "../features/auth/usePublicAuthConfig.ts";
 
 type CreateType = "recipes" | "cookbooks" | "courses" | "menus";
@@ -47,11 +47,11 @@ function CreatePage({ navigate }: { navigate: (path: string) => void }) {
                     <button className="button button--green" onClick={() => setSelected("menus")}>Menu</button>
                   </div>
                   {courseEnabled === null && !configError && <p role="status">Checking whether courses are turned on…</p>}
-                </section> : <section className="cookbook-dashboard"><button className="text-link" onClick={() => setSelected(null)}>Choose another type</button><h2>{selected === "courses" ? "Course details" : selected === "menus" ? "Create a private menu" : `Create ${selected === "recipes" ? "a recipe" : "a cookbook"}`}</h2></section>}
+                </section> : <section className="cookbook-dashboard"><button className="text-link" onClick={() => setSelected(null)}>Choose another type</button><h2>{selected === "courses" ? "Course details" : selected === "menus" ? "Create a menu" : `Create ${selected === "recipes" ? "a recipe" : "a cookbook"}`}</h2></section>}
                 {selected === "recipes" && currentUser && <RecipeForm key={cookbookID} user={currentUser} recipe={null} initialCookbookID={cookbookID} onClose={() => leave(cookbookID ? `/cookbook?id=${encodeURIComponent(cookbookID)}` : "/library?type=recipes")} onUpdated={() => {}} onCreated={(recipe: Recipe) => leave(`/recipe?id=${encodeURIComponent(recipe.id)}`)} />}
                 {selected === "cookbooks" && <CookbookForm onClose={() => leave("/library?type=cookbooks")} onSaved={(book) => leave(`/cookbook?id=${encodeURIComponent(book.id)}`)} />}
                 {selected === "courses" && courseEnabled && <CourseForm course={null} onClose={() => setSelected(null)} onSaved={() => leave("/")} />}
-                {selected === "menus" && <MenuForm menu={null} onClose={() => setSelected(null)} onSaved={(menu: PrivateMenu) => leave(`/menu?id=${encodeURIComponent(menu.id)}`)} />}
+                {selected === "menus" && <MenuForm menu={null} onClose={() => setSelected(null)} onSaved={(menu: Menu) => leave(`/menu?id=${encodeURIComponent(menu.id)}`)} />}
               </>}
       </main>
     </div>

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { busyMoments, clockValue, EMPTY_PLAN, nextClockTime, parseMealPlan, planDishes, stepMinutes } from "./mealTiming.ts";
+import { busyMoments, clockValue, nextClockTime, planDishes, stepMinutes } from "./mealTiming.ts";
 import { formatMinutes } from "../../steps.ts";
 
 const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
@@ -22,18 +22,6 @@ it("reads a clock time as its next occurrence", () => {
   expect(nextClockTime("", at(25, 12))).toBeNull();
   expect(nextClockTime("25:00", at(25, 12))).toBeNull();
   expect(clockValue(at(25, 8, 5))).toBe("08:05");
-});
-
-it("keeps a meal in progress past its serving time, then forgets it but not its settings", () => {
-  const saved = { serveAt: at(25, 18, 30), people: 6, minutes: { a: 20 }, steps: { a: 1 }, bought: { onion: "2" } };
-  expect(parseMealPlan(JSON.stringify(saved), at(25, 19))).toEqual(saved);
-  expect(parseMealPlan(JSON.stringify(saved), at(26, 9))).toEqual({ ...saved, serveAt: null, steps: {}, bought: {} });
-});
-
-it("ignores damaged saved plans", () => {
-  expect(parseMealPlan("{", 0)).toEqual(EMPTY_PLAN);
-  expect(parseMealPlan(null, 0)).toEqual(EMPTY_PLAN);
-  expect(parseMealPlan(JSON.stringify({ serveAt: "x", people: -1, minutes: { a: 0 }, steps: { a: "1" }, bought: { onion: 2 } }), 0)).toEqual(EMPTY_PLAN);
 });
 
 it("formats durations", () => {

@@ -27,12 +27,12 @@ it("explains what an export holds and reports what was imported", async () => {
   expect(screen.getByText(/Exports include owned recipes, cookbooks, courses, lesson text, and menus/)).toBeTruthy();
   expect(screen.getByText(/other links are omitted and can be relinked after import/)).toBeTruthy();
   expect(screen.getByText(/Saved course references remain references and are not mapped/)).toBeTruthy();
-  await waitFor(() => expect(alert).toHaveBeenCalledWith("Imported 2 recipes and 1 cookbooks as private copies, 2 courses and 5 lessons; 3 course recipe links were omitted and need relinking, 3 private menus; 1 menu recipe link was omitted and needs relinking, plus 4 saved course references."));
+  await waitFor(() => expect(alert).toHaveBeenCalledWith("Imported 2 recipes and 1 cookbooks as private copies, 2 courses and 5 lessons; 3 course recipe links were omitted and need relinking, 3 menus; 1 menu recipe link was omitted and needs relinking, plus 4 saved course references."));
 });
 
 it("mentions omitted links only when there are some", async () => {
   const alert = setupImportResult({ ...emptySummary, menus: 1 });
-  await waitFor(() => expect(alert).toHaveBeenCalledWith("Imported 0 recipes and 0 cookbooks as private copies, 0 courses and 0 lessons, 1 private menu, plus 0 saved course references."));
+  await waitFor(() => expect(alert).toHaveBeenCalledWith("Imported 0 recipes and 0 cookbooks as private copies, 0 courses and 0 lessons, 1 menu, plus 0 saved course references."));
 });
 
 it.each([

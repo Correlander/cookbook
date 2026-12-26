@@ -71,7 +71,7 @@ it("offers courses only when the server configuration enables them", async () =>
 
 it("opens the menu form from a link and goes to the new menu", async () => {
   window.history.replaceState(null, "", "/create?type=menus");
-  const created = { id: "a".repeat(32), title: "Dinner", note: "Friday", version: 1, created_at: "2026-11-04T20:00:00Z", updated_at: "2026-11-04T20:00:00Z", entries: [] };
+  const created = { id: "a".repeat(32), title: "Dinner", note: "Friday", yours: true, version: 1, created_at: "2026-11-04T20:00:00Z", updated_at: "2026-11-04T20:00:00Z", entries: [] };
   const calls: string[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input); calls.push(url);
@@ -84,7 +84,7 @@ it("opens the menu form from a link and goes to the new menu", async () => {
   vi.stubGlobal("fetch", fetchMock);
   render(<CreateRoot navigate={navigate} />);
   expect(await screen.findByRole("dialog")).toBeTruthy();
-  expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Create a private menu" })).toBeTruthy();
+  expect(within(screen.getByRole("dialog")).getByRole("heading", { name: "Create a menu" })).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Dinner" } });
   fireEvent.change(screen.getByRole("combobox", { name: "Whose menu is it?" }), { target: { value: "local_profile" } });
   fireEvent.click(screen.getByRole("button", { name: "Create menu" }));

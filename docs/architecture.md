@@ -63,7 +63,7 @@ Following uses the HTTP client from `buildOutboundClient`. It only connects over
 
 The build works out a content security policy for each page from the scripts and styles in it, and writes it for Caddy (`static-csp.caddy`) and other hosts (`_headers`). It fails on inline scripts and event-handler attributes. Go sets its own policy on API responses.
 
-Menu serving times, cooking progress and shopping ticks are kept only in that browser.
+A meal in progress is one JSON value per menu, in `meal_plans`, which `meal_plan.go` reads and changes. Each tap is one small change made inside a transaction, so two people's taps don't overwrite each other. Open pages ask for the plan every three seconds (`useMealPlan.ts`). The plan leaves out dishes whose recipe the reader can't open, and its changes stay out of the audit log.
 
 ## Tests
 

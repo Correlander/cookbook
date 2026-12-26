@@ -1,6 +1,7 @@
-import { privateMenuPageSchema, privateMenuSchema } from "../../apiModels.ts";
-import type { MenuCreatorChoice, PrivateMenu, PrivateMenuPage } from "../../apiModels.ts";
+import { mealPlanSchema, menuPageSchema, menuSchema } from "../../apiModels.ts";
+import type { MealPlanState, MenuCreatorChoice, Menu, MenuPage } from "../../apiModels.ts";
 import { parseReply, readErrorCode } from "../../shared/reply.ts";
+import type { MealPlanChange } from "./mealPlanChanges.ts";
 
 const MENU_PAGE_SIZE = 24;
 const MENU_MAX_PAGE_SIZE = 100;
@@ -60,50 +61,50 @@ export interface MenuOrderInput {
   entry_ids: string[];
 }
 
-export function parsePrivateMenu(value: unknown): PrivateMenu {
+export function parseMenu(value: unknown): Menu {
   try {
-    return parseReply(privateMenuSchema, value, "Could not load this menu.");
+    return parseReply(menuSchema, value, "Could not load this menu.");
   } catch {
     throw new MenuApiError("Could not load this menu.", 200);
   }
 }
 
-export function parsePrivateMenuPage(
+export function parseMenuPage(
   value: unknown,
   expectedOffset?: number,
   expectedLimit?: number,
-): PrivateMenuPage {
-  const page = parseReply(privateMenuPageSchema, value, "Could not load your menus Library.");
+): MenuPage {
+  const page = parseReply(menuPageSchema, value, "Could not load the menus.");
   if ((expectedOffset !== undefined && page.offset !== expectedOffset) ||
       (expectedLimit !== undefined && page.limit !== expectedLimit)) {
-    throw new Error("Could not load your menus Library.");
+    throw new Error("Could not load the menus.");
   }
   return page;
 }
 
-export async function fetchPrivateMenuPage(
+export async function fetchMenuPage(
   offset = 0,
   limit = MENU_PAGE_SIZE,
-): Promise<PrivateMenuPage> {
+): Promise<MenuPage> {
   validatePage(offset, limit);
   const params = new URLSearchParams({ limit: String(limit), offset: String(offset) });
   const response = await fetch(`${MENU_LIST_PATH}?${params}`, {
     cache: "no-store",
     credentials: "same-origin",
   });
-  const value = await readJson(response, "Could not load your menus Library.");
-  return parsePrivateMenuPage(value, offset, limit);
+  const value = await readJson(response, "Could not load the menus.");
+  return parseMenuPage(value, offset, limit);
 }
 
-export async function fetchPrivateMenu(menuID: string): Promise<PrivateMenu> {
+export async function fetchMenu(menuID: string): Promise<Menu> {
   const response = await fetch(menuPath(menuID), {
     cache: "no-store",
     credentials: "same-origin",
   });
-  return parsePrivateMenu(await readJson(response, "Could not load this menu."));
+  return parseMenu(await readJson(response, "Could not load this menu."));
 }
 
-export async function createPrivateMenu(input: CreateMenuInput): Promise<PrivateMenu> {
+export async function createMenu(input: CreateMenuInput): Promise<Menu> {
   validateCreateMenuInput(input);
   const response = await fetch("/api/menus", {
     method: "POST",
@@ -112,41 +113,41 @@ export async function createPrivateMenu(input: CreateMenuInput): Promise<Private
     cache: "no-store",
     body: JSON.stringify(input),
   });
-  return parsePrivateMenu(await readJson(response, "Could not create this menu.", 201));
+  return parseMenu(await readJson(response, "Could not create this menu.", 201));
 }
 
-export async function updatePrivateMenu(menuID: string, input: UpdateMenuInput): Promise<PrivateMenu> {
+export async function updateMenu(menuID: string, input: UpdateMenuInput): Promise<Menu> {
   validateMenuID(menuID);
   validateVersion(input.version);
   if (!isBoundedText(input.title.trim(), 160, 640, true) || !isBoundedText(input.note, 4000, 16000, false)) throw invalidInput();
   const response = await fetch(menuPath(menuID), jsonMutation("PUT", input));
-  return parsePrivateMenu(await readJson(response, "Could not update this menu."));
+  return parseMenu(await readJson(response, "Could not update this menu."));
 }
 
-export async function addPrivateMenuEntry(menuID: string, input: MenuEntryAddInput): Promise<PrivateMenu> {
+export async function addMenuEntry(menuID: string, input: MenuEntryAddInput): Promise<Menu> {
   validateMenuID(menuID);
   validateVersion(input.version);
   validateEntryFields(input);
   validateRecipeID(input.recipe_id);
   const response = await fetch(`${menuPath(menuID)}/entries`, jsonMutation("POST", input));
-  return parsePrivateMenu(await readJson(response, "Could not add this recipe to the menu.", 201));
+  return parseMenu(await readJson(response, "Could not add this recipe to the menu.", 201));
 }
 
-export async function updatePrivateMenuEntry(
+export async function updateMenuEntry(
   menuID: string,
   entryID: string,
   input: MenuEntryUpdateInput,
-): Promise<PrivateMenu> {
+): Promise<Menu> {
   validateMenuID(menuID);
   validateEntryID(entryID);
   validateVersion(input.version);
   validateEntryFields(input);
   if (input.recipe_id !== undefined) validateRecipeID(input.recipe_id);
   const response = await fetch(`${menuPath(menuID)}/entries/${encodeURIComponent(entryID)}`, jsonMutation("PUT", input));
-  return parsePrivateMenu(await readJson(response, "Could not update this menu entry."));
+  return parseMenu(await readJson(response, "Could not update this menu entry."));
 }
 
-export async function removePrivateMenuEntry(menuID: string, entryID: string, version: number): Promise<PrivateMenu> {
+export async function removeMenuEntry(menuID: string, entryID: string, version: number): Promise<Menu> {
   validateMenuID(menuID);
   validateEntryID(entryID);
   validateVersion(version);
@@ -155,18 +156,28 @@ export async function removePrivateMenuEntry(menuID: string, entryID: string, ve
     credentials: "same-origin",
     cache: "no-store",
   });
-  return parsePrivateMenu(await readJson(response, "Could not remove this menu entry."));
+  return parseMenu(await readJson(response, "Could not remove this menu entry."));
 }
 
-export async function reorderPrivateMenuEntries(menuID: string, input: MenuOrderInput): Promise<PrivateMenu> {
+export async function reorderMenuEntries(menuID: string, input: MenuOrderInput): Promise<Menu> {
   validateMenuID(menuID);
   validateVersion(input.version);
   if (!Array.isArray(input.entry_ids) || input.entry_ids.length > MENU_MAX_ENTRIES || input.entry_ids.some((id) => !isOpaqueID(id)) || new Set(input.entry_ids).size !== input.entry_ids.length) throw invalidInput();
   const response = await fetch(`${menuPath(menuID)}/entries/order`, jsonMutation("PUT", input));
-  return parsePrivateMenu(await readJson(response, "Could not reorder this menu."));
+  return parseMenu(await readJson(response, "Could not reorder this menu."));
 }
 
-export async function deletePrivateMenu(menuID: string, version: number): Promise<void> {
+export async function fetchMealPlan(menuID: string): Promise<MealPlanState> {
+  const response = await fetch(`${menuPath(menuID)}/plan`, { cache: "no-store", credentials: "same-origin" });
+  return parseReply(mealPlanSchema, await readJson(response, "Could not load the meal plan."), "Could not load the meal plan.");
+}
+
+export async function changeMealPlan(menuID: string, change: MealPlanChange): Promise<MealPlanState> {
+  const response = await fetch(`${menuPath(menuID)}/plan`, jsonMutation("PATCH", change));
+  return parseReply(mealPlanSchema, await readJson(response, "Could not save that."), "Could not save that.");
+}
+
+export async function deleteMenu(menuID: string, version: number): Promise<void> {
   validateMenuID(menuID);
   validateVersion(version);
   const response = await fetch(versionedPath(menuPath(menuID), version), {
@@ -227,7 +238,7 @@ function versionedPath(path: string, version: number): string {
   return `${path}?${params}`;
 }
 
-function jsonMutation(method: "POST" | "PUT", body: unknown): RequestInit {
+function jsonMutation(method: "POST" | "PUT" | "PATCH", body: unknown): RequestInit {
   return {
     method,
     headers: { "Content-Type": "application/json" },
@@ -250,12 +261,13 @@ async function readJson(response: Response, fallback: string, expectedStatus = 2
 
 function menuError(status: number, code: string | undefined, fallback: string): MenuApiError {
   const messages: Record<string, string> = {
-    unauthorized: "Sign in to manage your private menus.",
+    unauthorized: "Sign in to see this menu.",
     invalid_json: "The menu request was invalid.",
     invalid_menu: "The menu request was invalid.",
     invalid_pagination: "The menu page request was invalid.",
     not_found: "This menu is unavailable.",
     version_conflict: "This menu changed elsewhere. Reload it before saving.",
+    meal_plan_changed: "Someone else just moved this dish. It now shows where it is.",
     menu_limit_reached: "The menu or entry limit has been reached.",
     recipe_unavailable: "This recipe is no longer available to add.",
     method_not_allowed: "This menu action is unavailable.",

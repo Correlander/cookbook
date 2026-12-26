@@ -8,7 +8,7 @@ You run Cookbook on your own server. Everything starts private. The people you i
 
 - **Recipes** with ingredients, steps, photos, tags, scaling, version history and a trash you can restore from.
 - **Cookbooks** you share with people as viewers or editors.
-- **Meals:** put recipes in a menu, pick a serving time, and get start times, one cooking screen and one shopping list.
+- **Meals:** put recipes in a menu, pick a serving time, and get start times, one cooking screen and one shopping list that everyone on the site shares live.
 - **Following:** read what someone else shares on their Cookbook site, kept up to date. Follow everything, a cookbook or a single recipe.
 - **Optional:** public browsing and courses. Both are off by default.
 - **Your data stays yours:** personal export and import, and full-server backup.

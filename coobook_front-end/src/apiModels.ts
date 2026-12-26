@@ -372,7 +372,7 @@ export const courseLessonSchema = z.object({
 });
 export type CourseLesson = z.infer<typeof courseLessonSchema>;
 
-// Menus. Only the owner sees these, so anything unexpected is refused.
+// Menus. Everyone on the site can open them; `yours` says who can change them.
 
 const menuID = z.string().regex(/^[a-f0-9]{32}$/);
 const timestamp = z.string().refine((value) => Number.isFinite(Date.parse(value)));
@@ -394,10 +394,11 @@ const menuEntrySchema = z.discriminatedUnion("available", [
 export type MenuEntryView = z.infer<typeof menuEntrySchema>;
 export type MenuEntry = Extract<MenuEntryView, { available: true }>;
 
-export const privateMenuSchema = z.object({
+export const menuSchema = z.object({
   id: menuID,
   title: z.string().max(640).refine((title) => title.trim() !== ""),
   note: z.string().max(16_000),
+  yours: z.boolean(),
   creator_name: z.string().max(320).optional(),
   version: z.int().positive(),
   created_at: timestamp,
@@ -407,15 +408,33 @@ export const privateMenuSchema = z.object({
     .refine((entries) => entries.every((entry, index) => entry.position === index), "entries are out of order")
     .refine((entries) => new Set(entries.map((entry) => entry.id)).size === entries.length, "an entry is repeated"),
 });
-export type PrivateMenu = z.infer<typeof privateMenuSchema>;
+export type Menu = z.infer<typeof menuSchema>;
 
-export const privateMenuPageSchema = z.object({
-  menus: z.array(privateMenuSchema),
+/** How far a meal has got. Everyone who opens the menu shares it. */
+export const mealPlanSchema = z.object({
+  /** Exact moment to eat, so the plan does not jump to tomorrow while cooking. */
+  serve_at: z.number().nullable(),
+  people: z.int().positive().nullable(),
+  /** By menu entry ID, holding only dishes that have something to remember. */
+  dishes: z.record(z.string(), z.object({
+    /** Entered here when the recipe has no times. */
+    minutes: z.int().positive().nullable(),
+    /** Null until started. The step count itself means the dish is ready. */
+    step: count.nullable(),
+    /** Amount already bought for this dish, by ingredient. */
+    bought: z.record(z.string(), z.string()),
+  })),
+  menu_version: z.int().positive(),
+});
+export type MealPlanState = z.infer<typeof mealPlanSchema>;
+
+export const menuPageSchema = z.object({
+  menus: z.array(menuSchema),
   total: count,
   limit: z.int().min(1).max(100),
   offset: count.max(1_000_000),
 }).refine((page) => page.menus.length <= page.limit, "more menus than the page holds");
-export type PrivateMenuPage = z.infer<typeof privateMenuPageSchema>;
+export type MenuPage = z.infer<typeof menuPageSchema>;
 
 // The Library: what someone owns, shares or saved
 
@@ -597,7 +616,7 @@ export interface RecipeBookmarkTarget {
 
 export type LibraryType = "recipes" | "cookbooks" | "courses" | "menus";
 export interface LibraryMenuItem {
-  menu: PrivateMenu;
+  menu: Menu;
 }
 
 export type RecipeBookmarkStatus = { saved: false } | { saved: true; bookmark_id: string };

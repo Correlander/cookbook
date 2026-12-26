@@ -88,8 +88,6 @@ async function createRecipe(
         : {}),
       initial_publication: {
         publication_state: visibility === "public" ? "published" : "unpublished",
-        federation_mode: "off",
-        index_eligible: false,
       },
     },
   });

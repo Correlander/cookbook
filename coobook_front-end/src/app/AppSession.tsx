@@ -7,7 +7,9 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import type { AuthenticatedUser } from "../apiModels";
+import { authenticatedUserSchema } from "../apiModels.ts";
+import type { AuthenticatedUser } from "../apiModels.ts";
+import { readReply } from "../shared/reply.ts";
 
 export type AppSessionStatus =
   | "loading"
@@ -70,7 +72,7 @@ export function AppSessionProvider({ children }: { children: ReactNode }) {
         return null;
       }
 
-      const user = (await response.json()) as AuthenticatedUser;
+      const user = await readReply(response, authenticatedUserSchema, SESSION_CHECK_ERROR);
       if (!isCurrent()) return null;
       currentUserRef.current = user;
       setState({ status: "authenticated", currentUser: user });

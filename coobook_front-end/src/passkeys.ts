@@ -291,7 +291,7 @@ async function runSignInCeremony(
   const { ceremony_id: ceremonyID, options } =
     (await startResponse.json()) as PasskeyBeginResponse;
   const publicKey = publicKeyRequestOptions(
-    options.publicKey as RequestOptionsJSON,
+    options.publicKey,
   );
   const credential = await navigator.credentials.get({ publicKey });
   if (!isPublicKeyCredential(credential))

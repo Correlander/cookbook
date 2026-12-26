@@ -18,8 +18,8 @@ func TestRecipeSearchFindsIngredientsEverywhere(t *testing.T) {
 			('soup','rose','Rose','Quick soup','','[{"name":"Chicken stock"},{"name":"Salt & \"smoked\" pepper"}]','[]','[]','public',1,'now','2'),
 			('cake','rose','Rose','Plain cake','','[]','[]','[]','public',1,'now','1'),
 			('secret','adam','Adam','Adam''s secret','','[{"name":"Chicken"}]','[]','[]','private',1,'now','0');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at)
-			SELECT id,'published','off',0,'now' FROM recipes WHERE owner_id='rose';
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at)
+			SELECT id,'published','now' FROM recipes WHERE owner_id='rose';
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) SELECT 'family',id,'rose','now' FROM recipes WHERE owner_id='rose';
 		UPDATE instance_settings SET public_instance=1 WHERE id=1;
 	`); err != nil {

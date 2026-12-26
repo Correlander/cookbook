@@ -96,7 +96,8 @@ func recipeCookbookIDsForActor(ctx context.Context, tx *sql.Tx, actorID string, 
 	return result, rows.Err()
 }
 
-func (h apiHandler) creatorProfileRecipes(w http.ResponseWriter, r *http.Request, creatorID string) {
+func (h apiHandler) creatorProfileRecipes(w http.ResponseWriter, r *http.Request) {
+	creatorID := r.PathValue("id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
@@ -232,7 +233,8 @@ func (h apiHandler) creatorProfileRecipes(w http.ResponseWriter, r *http.Request
 	writeJSON(w, http.StatusOK, result)
 }
 
-func (h apiHandler) creatorProfileCookbooks(w http.ResponseWriter, r *http.Request, creatorID string) {
+func (h apiHandler) creatorProfileCookbooks(w http.ResponseWriter, r *http.Request) {
+	creatorID := r.PathValue("id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
@@ -297,7 +299,8 @@ func (h apiHandler) creatorProfileCookbooks(w http.ResponseWriter, r *http.Reque
 	writeJSON(w, http.StatusOK, result)
 }
 
-func (h apiHandler) creatorProfileCourses(w http.ResponseWriter, r *http.Request, creatorID string) {
+func (h apiHandler) creatorProfileCourses(w http.ResponseWriter, r *http.Request) {
+	creatorID := r.PathValue("id")
 	w.Header().Set("Cache-Control", "private, no-store")
 	if r.Method != http.MethodGet {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")

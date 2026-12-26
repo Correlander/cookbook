@@ -19,7 +19,7 @@ test("static course page checks access before lessons and saves an explicit refe
       branding: { site_name: "Cookbook", palette: "garden" },
     } });
     if (url.pathname === "/api/courses/course-e2e" && request.method() === "GET") return route.fulfill({ json: course });
-    if (url.pathname === "/api/courses/course-e2e/lessons") return route.fulfill({ json: [{ id: "lesson-1", course_id: course.id, title: "Mix dough", content: "Combine flour and water.", position: 0 }] });
+    if (url.pathname === "/api/courses/course-e2e/lessons") return route.fulfill({ json: [{ id: "lesson-1", course_id: course.id, title: "Mix dough", content: "Combine flour and water.", position: 0, created_at: "now", updated_at: "now" }] });
     if (url.pathname === "/api/library/course-bookmarks/status") return route.fulfill({ json: saved ? { saved: true, bookmark_id: "bookmark-course" } : { saved: false } });
     if (url.pathname === "/api/library/course-bookmarks" && request.method() === "POST") { saved = true; return route.fulfill({ status: 201, json: { bookmark_id: "bookmark-course", course_id: course.id, created_at: "now" } }); }
     if (url.pathname === "/api/library/course-bookmarks/bookmark-course" && request.method() === "DELETE") { saved = false; return route.fulfill({ status: 204 }); }

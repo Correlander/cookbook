@@ -1,13 +1,19 @@
+import { z } from "zod";
 import { lazy, useEffect, useRef, useState } from "react";
 import FeatureIsland from "../../components/FeatureIsland.tsx";
+import {
+  errorMessage,
+  recipeRevisionDiffSchema,
+  recipeRevisionSchema,
+  recipeSchema,
+} from "../../apiModels.ts";
 import type {
   PublicRecipeDetail,
   Recipe,
   RecipeBookmarkView,
   RecipeRevision,
   RecipeRevisionDiff,
-} from "../../apiModels";
-import { errorMessage } from "../../apiModels";
+} from "../../apiModels.ts";
 import { scaleQuantity } from "../../quantity.ts";
 import { stepTiming } from "../../steps.ts";
 import useModalFocus from "../../useModalFocus.ts";
@@ -15,10 +21,9 @@ import BookmarkAction from "../library/BookmarkAction.tsx";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
 import Icon from "./RecipeIcon.tsx";
 import ShareRecipe from "./ShareRecipe.tsx";
-import type { RemoteRecipe } from "./recipeUiTypes.ts";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
 
-export type FrozenRemoteRecipe = Omit<RemoteRecipe, "sequence"> & { sequence?: number };
-type RecipeDetailPresentation = Recipe | PublicRecipeDetail | RemoteRecipe | FrozenRemoteRecipe;
+type RecipeDetailPresentation = Recipe | PublicRecipeDetail;
 
 const CookingMode = lazy(() => import("../../CookingMode.tsx"));
 const RecipePublicationPanel = lazy(
@@ -35,11 +40,7 @@ async function apiFailure(
   response: Response,
   fallback: string,
 ): Promise<Error> {
-  const body = await response
-    .clone()
-    .json()
-    .catch(() => null);
-  if (body?.error === "reauthentication_required")
+  if ((await readErrorCode(response)) === "reauthentication_required")
     return new Error("Sign in again before transferring recipe ownership.");
   return new Error(fallback);
 }
@@ -62,7 +63,7 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
     fetch(`/api/recipes/${recipe.id}/revisions`)
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load revision history.");
-        const data = (await response.json()) as RecipeRevision[];
+        const data = await readReply(response, z.array(recipeRevisionSchema), "Could not load revision history.");
         if (active) setRevisions(data);
       })
       .catch((err: unknown) => {
@@ -84,7 +85,7 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
         `/api/recipes/${recipe.id}/revisions/diff?from=${version}&to=${recipe.version}`,
       );
       if (!response.ok) throw new Error("Could not compare these versions.");
-      setDiff((await response.json()) as RecipeRevisionDiff);
+      setDiff(await readReply(response, recipeRevisionDiffSchema, "Could not compare these versions."));
     } catch (err: unknown) {
       setError(errorMessage(err, "Could not compare these versions."));
     } finally {
@@ -110,7 +111,7 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
           "This recipe changed elsewhere. Reload it before restoring.",
         );
       if (!response.ok) throw new Error("Could not restore this revision.");
-      onRestored((await response.json()) as Recipe);
+      onRestored(await readReply(response, recipeSchema, "Could not restore this revision."));
     } catch (err: unknown) {
       setError(errorMessage(err, "Could not restore this revision."));
     } finally {
@@ -259,17 +260,12 @@ function RecipeDialog({
     })) || [];
   if (!recipe) return null;
   const currentRecipe = recipe;
-  const isRemote = !("version" in currentRecipe);
-  const isPrivateSnapshot = isRemote && savedBookmark?.save_state === "snapshot";
-  const sourceSequence = "sequence" in currentRecipe ? currentRecipe.sequence : undefined;
   const localRecipe = isLocalRecipe(currentRecipe);
   // A copy saved from a followed cookbook keeps the original's address.
   const sourceAddress = localRecipe && currentRecipe.source_recipe_id?.startsWith("https://")
     ? currentRecipe.source_recipe_id
     : null;
-  const bookmarkTarget = isRemote
-    ? { remote_object_uri: currentRecipe.id }
-    : { local_recipe_id: currentRecipe.id };
+  const bookmarkTarget = { local_recipe_id: currentRecipe.id };
   async function moveToTrash(): Promise<void> {
     if (!isLocalRecipe(currentRecipe)) return;
     if (!window.confirm(`Move “${currentRecipe.title}” to your trash?`)) return;
@@ -314,18 +310,6 @@ function RecipeDialog({
           </span>
           <h2 id="dialog-title">{recipe.title}</h2>
           <p>{recipe.description}</p>
-          {isPrivateSnapshot && savedBookmark?.provenance_state === "user_imported_unverified" && (
-            <p className="dialog-note">Imported private copy · source not verified. This does not establish authorship.</p>
-          )}
-          {isPrivateSnapshot && savedBookmark?.provenance_state === "publisher_verified" && (
-            <p className="dialog-note">Frozen private copy{sourceSequence === undefined ? "" : ` · source sequence ${sourceSequence}`} · publisher retention claim recorded; this does not establish authorship. Source changes do not update this copy.</p>
-          )}
-          {isPrivateSnapshot && !savedBookmark?.provenance_state && (
-            <p className="dialog-note">Frozen private copy · source verification details are unavailable. Source changes do not update this copy.</p>
-          )}
-          {isPrivateSnapshot && savedBookmark?.source_state && (
-            <p className="dialog-note">Source status: {formatRemoteSourceState(savedBookmark.source_state)}.</p>
-          )}
           {currentUserID && isLocalRecipe(currentRecipe) && (
             <CreatorCredits
               attributions={currentRecipe.creator_attributions}
@@ -343,9 +327,9 @@ function RecipeDialog({
             <p className="dialog-note">From {followedFrom.source}</p>
           ) : publicRead ? (
             <p className="dialog-note">Public on this instance</p>
-          ) : !isRemote ? (
+          ) : (
             <p className="dialog-note">Available to you</p>
-          ) : null}
+          )}
           {"source_recipe_id" in recipe && recipe.source_recipe_id && (
             <p className="dialog-note">
               A copy of a recipe by {recipe.creator_name || "another cook"}.
@@ -447,7 +431,7 @@ function RecipeDialog({
                     );
                     if (!response.ok)
                       throw new Error("Could not save a copy of this recipe.");
-                    const copied = (await response.json()) as Recipe;
+                    const copied = await readReply(response, recipeSchema, "Could not save a copy of this recipe.");
                     if (onCopied) onCopied(copied);
                     else {
                       onClose();
@@ -498,8 +482,8 @@ function RecipeDialog({
                 onBookmarkChange?.(nextBookmark, created, removed);
               }}
             />}
-            {!isRemote && !followedFrom && <ShareRecipe key={recipe.id} recipeID={recipe.id} />}
-            {!isRemote && presentation === "dialog" && (
+            {!followedFrom && <ShareRecipe key={recipe.id} recipeID={recipe.id} />}
+            {presentation === "dialog" && (
               <a
                 className="text-link"
                 href={`/recipe?id=${encodeURIComponent(recipe.id)}`}
@@ -616,9 +600,7 @@ function RecipeDialog({
               <FeatureIsland name="Recipe publication" loading="publication settings">
                 <RecipePublicationPanel
                   recipeId={recipe.id}
-                  recipeVersion={currentRecipe.version}
                   isOwner
-                  isRemote={false}
                   open
                   onClose={() => setPublicationOpen(false)}
                 />
@@ -631,13 +613,6 @@ function RecipeDialog({
           )}
           {historyOpen && localRecipe && (
             <RecipeHistory recipe={currentRecipe} onRestored={onRestored} />
-          )}
-          {isRemote && "source_origin" in recipe && (
-            <p className="dialog-note">
-              {isPrivateSnapshot
-                ? `From ${recipe.source_origin}. This personal copy is read-only.`
-                : `Reference from ${recipe.source_origin}. Its origin or cached version may become unavailable.`}
-            </p>
           )}
         </div>
         {cookingOpen && (
@@ -665,17 +640,6 @@ function RecipeDialog({
       {content}
     </div>
   );
-}
-
-function formatRemoteSourceState(value: string): string {
-  switch (value) {
-    case "published": return "available at last check";
-    case "withdrawn": return "withdrawn by the source";
-    case "disconnected": return "source disconnected";
-    case "unreachable": return "source unreachable";
-    case "unknown_legacy": return "unavailable or unknown";
-    default: return "status unavailable";
-  }
 }
 
 export default RecipeDialog;

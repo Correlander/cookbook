@@ -89,31 +89,8 @@ func createInstanceAccount(ctx context.Context, db *sql.DB, rawEmail, rawDisplay
 }
 
 func validateInstanceAccountCreateEligibility(ctx context.Context, queryer sqliteExecutor) error {
-	requiredTables := []struct {
-		table   string
-		columns []string
-	}{
-		{table: "users", columns: []string{"id", "email", "display_name", "is_admin", "created_at"}},
-		{table: "audit_events", columns: []string{"id", "actor_id", "action", "resource_type", "resource_id", "response_status", "created_at"}},
-	}
-	for _, required := range requiredTables {
-		var objectType string
-		if err := queryer.QueryRowContext(ctx, `SELECT type FROM sqlite_master WHERE name=?`, required.table).Scan(&objectType); err != nil || objectType != "table" {
-			return ErrInstanceAccountDatabaseSchema
-		}
-		columns, err := tableColumnDetails(ctx, queryer, required.table)
-		if err != nil || len(columns) == 0 {
-			return ErrInstanceAccountDatabaseSchema
-		}
-		present := make(map[string]struct{}, len(columns))
-		for _, column := range columns {
-			present[column.name] = struct{}{}
-		}
-		for _, column := range required.columns {
-			if _, exists := present[column]; !exists {
-				return ErrInstanceAccountDatabaseSchema
-			}
-		}
+	if err := checkSchema(ctx, queryer); err != nil {
+		return ErrInstanceAccountDatabaseSchema
 	}
 	var accountCount int
 	if err := queryer.QueryRowContext(ctx, `SELECT COUNT(*) FROM users`).Scan(&accountCount); err != nil {
@@ -160,14 +137,14 @@ func formatInstanceAccountIdentity(account instanceAccountIdentity) string {
 }
 
 // openAccountLookupDatabase opens an existing SQLite file in read-only mode for
-// offline local inspection. It never creates a database or applies migrations.
+// offline local inspection. It never creates a database.
 func openAccountLookupDatabase(path string) (*sql.DB, error) {
 	return openExistingAccountDatabase(path, "ro", "account lookup")
 }
 
 // openExistingAccountDatabase opens only an existing regular file. In
-// particular, the provisioning CLI must not initialize an empty path or run
-// schema migrations as a side effect.
+// particular, the provisioning CLI must not create or fill a database as a
+// side effect.
 func openExistingAccountDatabase(path, mode, operation string) (*sql.DB, error) {
 	path = strings.TrimSpace(path)
 	if path == "" || path == ":memory:" || strings.HasPrefix(path, "file:") {

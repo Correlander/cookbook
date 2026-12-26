@@ -111,7 +111,7 @@ func TestPortableV9CourseClaimsExportAndImportAsExternalClaims(t *testing.T) {
 }
 
 func TestPortableV9CourseCreatorNameVersionPresenceAndBounds(t *testing.T) {
-	valid := `{"format":"cookbook-export-v9","cookbooks":[],"recipes":[],"bookmarks":[],"attributions":[],"cookbook_bookmarks":[],"course_bookmarks":[],"courses":[{"id":"course","title":"Course","description":"","creator_name":"","visibility":"private","lessons":[]}],"omitted_course_recipe_links":0,"snapshot_entries":[]}`
+	valid := `{"format":"cookbook-export-v9","cookbooks":[],"recipes":[],"bookmarks":[],"attributions":[],"cookbook_bookmarks":[],"course_bookmarks":[],"courses":[{"id":"course","title":"Course","description":"","creator_name":"","visibility":"private","lessons":[]}],"omitted_course_recipe_links":0}`
 	archive := func(manifest string) []byte {
 		t.Helper()
 		return portableV4ArchiveManifest(t, []byte(manifest))
@@ -143,7 +143,6 @@ func TestPortableV9CourseCreatorNameVersionPresenceAndBounds(t *testing.T) {
 	}
 	v6NullCourses := strings.Replace(valid, "cookbook-export-v9", "cookbook-export-v6", 1)
 	v6NullCourses = strings.Replace(v6NullCourses, `"courses":[{"id":"course","title":"Course","description":"","creator_name":"","visibility":"private","lessons":[]}],"omitted_course_recipe_links":0`, `"Courses":null`, 1)
-	v6NullCourses = strings.Replace(v6NullCourses, `,"snapshot_entries":[]`, "", 1)
 	if _, _, err := decodePortableArchive(archive(v6NullCourses)); err == nil {
 		t.Fatal("v6 accepted a null v7+ courses container through a case-insensitive root alias")
 	}
@@ -178,12 +177,11 @@ func TestPortableV9CourseCreatorNameVersionPresenceAndBounds(t *testing.T) {
 func TestPortableV9CourseAttributionValidationAndAtomicImport(t *testing.T) {
 	name := ""
 	courses := []portableCourse{{ID: "source-course", Title: "Course", Visibility: "private", CreatorName: &name, Lessons: []portableCourseLesson{}}}
-	snapshots := []portableSnapshotReference{}
 	base := portableBundle{
 		Format: portableFormatV9, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{},
 		Attributions:      []portableAttribution{{TargetKind: "course", TargetID: "source-course", SourceInstanceID: strings.Repeat("a", 32), CreatorID: strings.Repeat("b", 32), Role: "creator", Provenance: "claim"}},
 		CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &courses,
-		OmittedCourseRecipeLinks: new(int), SnapshotEntries: &snapshots,
+		OmittedCourseRecipeLinks: new(int),
 	}
 	if err := validatePortableBundle(base); err != nil {
 		t.Fatalf("valid v9 course attribution rejected: %v", err)
@@ -205,7 +203,6 @@ func TestPortableV9CourseAttributionValidationAndAtomicImport(t *testing.T) {
 	legacyCourses[0].CreatorName = nil
 	legacy.Courses = &legacyCourses
 	legacy.Attributions = append([]portableAttribution(nil), base.Attributions...)
-	legacy.SnapshotEntries = &snapshots
 	if err := validatePortableBundle(legacy); err == nil {
 		t.Fatal("v8 archive accepted a v9 course attribution target")
 	}

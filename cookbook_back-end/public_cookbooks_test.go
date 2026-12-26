@@ -18,8 +18,8 @@ func TestPublicCookbooksExposeOnlyPublicResources(t *testing.T) {
 		('public-recipe','owner','Owner','Public soup','','[]','[]','[]','public','owner_only','now','2026-01-02'),
 		('private-recipe','owner','Owner','Secret soup','','[]','[]','[]','private','owner_only','now','2026-01-03'),
 		('unlisted-recipe','owner','Owner','Unlisted soup','','[]','[]','[]','unlisted','owner_only','now','2026-01-01');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES
-		('public-recipe','published','off',0,'now'),('private-recipe','unpublished','off',0,'now'),('unlisted-recipe','unpublished','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
+		('public-recipe','published','now'),('private-recipe','unpublished','now'),('unlisted-recipe','unpublished','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES
 		('public-book','public-recipe','owner','now'),('public-book','private-recipe','owner','now'),('public-book','unlisted-recipe','owner','now'),('private-book','public-recipe','owner','now')`)
 	if err != nil {
@@ -81,8 +81,8 @@ func TestPublicCookbookMetadataByIDUsesAnonymousProjectionAndPublicCount(t *test
 		('unpublished','owner','Owner','Unpublished','[]','[]','[]','public','owner_only','created','updated'),
 		('private','owner','Owner','Private','[]','[]','[]','private','owner_only','created','updated'),
 		('deleted','owner','Owner','Deleted','[]','[]','[]','public','owner_only','created','updated');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES
-		('eligible','published','off',0,'now'),('unpublished','unpublished','off',0,'now'),('private','published','off',0,'now'),('deleted','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
+		('eligible','published','now'),('unpublished','unpublished','now'),('private','published','now'),('deleted','published','now');
 		UPDATE recipes SET deleted_at='deleted' WHERE id='deleted';
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES
 		('public-book','eligible','owner','now'),('public-book','unpublished','owner','now'),('public-book','private','owner','now'),('public-book','deleted','owner','now')`)
@@ -167,7 +167,7 @@ func TestPublicCookbookRecipeQueryRechecksVisibilityAfterAuthorization(t *testin
 		INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now');
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('book','owner','Public book','public','now','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES('soup','owner','Owner','Soup','[]','[]','[]','public','owner_only','now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('soup','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('soup','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('book','soup','owner','now')`)
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +199,7 @@ func TestPublicCookbookEndpointsValidateMethodsPaginationAndSearch(t *testing.T)
 		INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now');
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('book','owner','Soup book','public','now','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES('soup','owner','Owner','Tomato soup','','[]','[]','[]','public','owner_only','now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('soup','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('soup','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('book','soup','owner','now')`)
 	if err != nil {
 		t.Fatal(err)
@@ -223,8 +223,8 @@ func TestPublicCookbookEndpointsValidateMethodsPaginationAndSearch(t *testing.T)
 	}
 	wrongMethod := httptest.NewRecorder()
 	handler.ServeHTTP(wrongMethod, httptest.NewRequest(http.MethodPost, "/api/public/cookbooks", nil))
-	if wrongMethod.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("public cookbook write status=%d, want 405", wrongMethod.Code)
+	if wrongMethod.Code != http.StatusForbidden || wrongMethod.Body.String() != "{\"error\":\"csrf_origin_required\"}\n" {
+		t.Fatalf("public cookbook write = %d %s, want it refused like a public recipe write", wrongMethod.Code, wrongMethod.Body)
 	}
 }
 
@@ -238,8 +238,8 @@ func TestPublicCookbookRecipeTagFilterAndSortPreserveVisibility(t *testing.T) {
 		('a-tart','owner','Owner','Apple tart','[]','[]','["dessert"]','public','owner_only','now','now'),
 		('hidden','owner','Owner','Hidden dessert','[]','[]','["dessert"]','private','owner_only','now','now'),
 		('almost','owner','Owner','Dinner pie','[]','[]','["desserts"]','public','owner_only','now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES
-		('z-pie','published','off',0,'now'),('a-tart','published','off',0,'now'),('hidden','unpublished','off',0,'now'),('almost','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
+		('z-pie','published','now'),('a-tart','published','now'),('hidden','unpublished','now'),('almost','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) SELECT 'book',id,'owner','now' FROM recipes`)
 	if err != nil {
 		t.Fatal(err)

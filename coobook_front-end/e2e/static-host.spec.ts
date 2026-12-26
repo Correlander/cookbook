@@ -74,7 +74,7 @@ test('serves confirmation aliases without consuming the token or loading Home co
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname
     if (path === '/api/auth/consume' && request.method() === 'POST') consumes.push(path)
-    if (/^\/api\/(recipes|cookbooks|courses)(?:\/|$)/.test(path) || /^\/api\/public\/(recipes|cookbooks|remote-recipes|courses)(?:\/|$)/.test(path)) homeContentRequests.push(path)
+    if (/^\/api\/(recipes|cookbooks|courses)(?:\/|$)/.test(path) || /^\/api\/public\/(recipes|cookbooks|courses)(?:\/|$)/.test(path)) homeContentRequests.push(path)
   })
   page.on('response', (response) => {
     if (new URL(response.url()).pathname === '/api/auth/me') sessionStatuses.push(response.status())
@@ -154,7 +154,7 @@ test('real email confirmation can continue to Home while optional auth checks ar
   page.on('request', (browserRequest) => {
     const path = new URL(browserRequest.url()).pathname
     if (path === '/api/auth/consume' && browserRequest.method() === 'POST') consumePosts += 1
-    if (/^\/api\/(recipes|cookbooks|courses)(?:\/|$)/.test(path) || /^\/api\/public\/(recipes|cookbooks|remote-recipes|courses)(?:\/|$)/.test(path)) homeContentRequests.push(path)
+    if (/^\/api\/(recipes|cookbooks|courses)(?:\/|$)/.test(path) || /^\/api\/public\/(recipes|cookbooks|courses)(?:\/|$)/.test(path)) homeContentRequests.push(path)
   })
   page.on('response', (response) => {
     const browserRequest = response.request()
@@ -466,7 +466,7 @@ test('signed-in instance administrators can open settings directly and through t
     const privateCatalogRequests: string[] = []
     guest.on('request', (browserRequest) => {
       const pathname = new URL(browserRequest.url()).pathname
-      if (/^\/api\/(?:public\/)?(?:recipes|remote-recipes|cookbooks|courses)(?:\/|$)/.test(pathname))
+      if (/^\/api\/(?:public\/)?(?:recipes|cookbooks|courses)(?:\/|$)/.test(pathname))
         privateCatalogRequests.push(pathname)
     })
     await guest.goto('/')
@@ -483,7 +483,7 @@ test('signed-in instance administrators can open settings directly and through t
     const publicCatalogRequests: string[] = []
     guest.on('request', (browserRequest) => {
       const pathname = new URL(browserRequest.url()).pathname
-      if (/^\/api\/public\/(?:recipes|cookbooks|remote-recipes)(?:\/|$)/.test(pathname))
+      if (/^\/api\/public\/(?:recipes|cookbooks)(?:\/|$)/.test(pathname))
         publicCatalogRequests.push(pathname)
     })
     await guest.reload()

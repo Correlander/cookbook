@@ -21,11 +21,12 @@ export default function useKeepScreenOn() {
         // Refused, for example on low battery. Cooking still works.
       }
     }
+    const requestAgain = () => void request();
     void request();
-    document.addEventListener("visibilitychange", request);
+    document.addEventListener("visibilitychange", requestAgain);
     return () => {
       active = false;
-      document.removeEventListener("visibilitychange", request);
+      document.removeEventListener("visibilitychange", requestAgain);
       void lock?.release();
     };
   }, []);

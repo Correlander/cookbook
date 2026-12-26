@@ -33,45 +33,13 @@ type courseLesson struct {
 	UpdatedAt string `json:"updated_at"`
 }
 
-func (h apiHandler) courseRoutes(w http.ResponseWriter, r *http.Request, parts []string) {
-	if !coursesAreEnabled(h.db) {
-		writeError(w, http.StatusNotFound, "courses_disabled")
-		return
-	}
-	switch {
-	case len(parts) == 1:
-		h.courseCollection(w, r)
-	case len(parts) == 2:
-		h.courseItem(w, r, parts[1])
-	case len(parts) == 3 && parts[2] == "lessons":
-		h.courseLessons(w, r, parts[1])
-	case len(parts) == 4 && parts[2] == "lessons":
-		h.courseLessonItem(w, r, parts[1], parts[3])
-	default:
-		http.NotFound(w, r)
-	}
-}
-
-func (h apiHandler) publicCourseRoutes(w http.ResponseWriter, r *http.Request, parts []string) {
-	if !coursesAreEnabled(h.db) {
-		writeError(w, http.StatusNotFound, "courses_disabled")
-		return
-	}
-	if r.Method != http.MethodGet {
-		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
-		return
-	}
-	switch {
-	case len(parts) == 0:
-		h.listCourses(w, r, "")
-	case len(parts) == 1:
-		h.readCourse(w, r, parts[0])
-	case len(parts) == 2 && parts[1] == "lessons":
-		if _, ok := h.readCourseRecord(w, r, parts[0]); ok {
-			h.listCourseLessons(w, r, parts[0])
+func whenCoursesEnabled(db *sql.DB, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !coursesAreEnabled(db) {
+			writeError(w, http.StatusNotFound, "courses_disabled")
+			return
 		}
-	default:
-		http.NotFound(w, r)
+		next(w, r)
 	}
 }
 
@@ -219,7 +187,8 @@ func (h apiHandler) listCourses(w http.ResponseWriter, r *http.Request, uid stri
 	writeJSON(w, http.StatusOK, items)
 }
 
-func (h apiHandler) courseItem(w http.ResponseWriter, r *http.Request, id string) {
+func (h apiHandler) courseItem(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	switch r.Method {
 	case http.MethodGet:
 		h.readCourse(w, r, id)
@@ -306,6 +275,10 @@ func validCourseFields(title, description, visibility string) bool {
 	return title != "" && len(title) <= 200 && len(description) <= 5000 && (visibility == "private" || visibility == "public")
 }
 
+func (h apiHandler) publicCourses(w http.ResponseWriter, r *http.Request) {
+	h.listCourses(w, r, "")
+}
+
 func (h apiHandler) readCourse(w http.ResponseWriter, r *http.Request, id string) {
 	item, ok := h.readCourseRecord(w, r, id)
 	if ok {
@@ -340,7 +313,8 @@ func (h apiHandler) readCourseRecord(w http.ResponseWriter, r *http.Request, id 
 	return item, true
 }
 
-func (h apiHandler) courseLessons(w http.ResponseWriter, r *http.Request, courseID string) {
+func (h apiHandler) courseLessons(w http.ResponseWriter, r *http.Request) {
+	courseID := r.PathValue("id")
 	if r.Method == http.MethodGet {
 		if _, ok := h.readCourseRecord(w, r, courseID); ok {
 			h.listCourseLessons(w, r, courseID)
@@ -445,7 +419,8 @@ func (h apiHandler) listCourseLessons(w http.ResponseWriter, r *http.Request, co
 	writeJSON(w, http.StatusOK, items)
 }
 
-func (h apiHandler) courseLessonItem(w http.ResponseWriter, r *http.Request, courseID, lessonID string) {
+func (h apiHandler) courseLessonItem(w http.ResponseWriter, r *http.Request) {
+	courseID, lessonID := r.PathValue("id"), r.PathValue("lesson_id")
 	uid := authenticatedUser(r)
 	if !h.ownsCourse(courseID, uid) {
 		writeError(w, http.StatusNotFound, "not_found")

@@ -224,7 +224,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
       const to = from + (direction === "up" ? -1 : 1);
       if (from < 0 || to < 0 || to >= current.entries.length) throw new Error("The menu order changed. Reload the menu before moving this entry.");
       const entryIDs = current.entries.map((entry) => entry.id);
-      [entryIDs[from], entryIDs[to]] = [entryIDs[to]!, entryIDs[from]!];
+      [entryIDs[from], entryIDs[to]] = [entryIDs[to], entryIDs[from]];
       return reorderPrivateMenuEntries(current.id, { version: current.version, entry_ids: entryIDs });
     }, "Menu order saved.", () => { orderFocusRef.current = { entryID, direction: direction === "up" ? "down" : "up" }; });
   }

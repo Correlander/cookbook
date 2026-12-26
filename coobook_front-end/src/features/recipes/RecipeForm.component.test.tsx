@@ -172,8 +172,6 @@ it("allows a public but unpublished recipe draft without a creator profile", asy
   expect(payload?.visibility).toBe("public");
   expect(payload?.initial_publication).toMatchObject({
     publication_state: "unpublished",
-    federation_mode: "off",
-    index_eligible: false,
   });
   expect(
     fetchMock.mock.calls.filter(
@@ -219,8 +217,6 @@ it("retains a public published create after the exact publisher requirement unti
     creator_attribution: { kind: "unknown" },
     initial_publication: {
       publication_state: "published",
-      federation_mode: "off",
-      index_eligible: false,
     },
   });
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Soup");

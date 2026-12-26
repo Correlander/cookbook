@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +16,7 @@ func TestMaintenanceLockSharedBlocksExclusiveAndLeavesStableFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := acquireMaintenanceLock(database, maintenanceLockExclusive); err != ErrMaintenanceLockHeld {
+	if _, err := acquireMaintenanceLock(database, maintenanceLockExclusive); !errors.Is(err, ErrMaintenanceLockHeld) {
 		t.Fatalf("exclusive lock error=%v, want ErrMaintenanceLockHeld", err)
 	}
 	lockPath, err := maintenanceLockPath(database)
@@ -83,12 +84,12 @@ func TestMaintenanceLockSharedAndExclusiveRaceHasOneWinner(t *testing.T) {
 	second := <-results
 	if first.mode == maintenanceLockShared && first.err == nil {
 		defer first.lock.Close()
-		if second.mode != maintenanceLockExclusive || second.err != ErrMaintenanceLockHeld {
+		if second.mode != maintenanceLockExclusive || !errors.Is(second.err, ErrMaintenanceLockHeld) {
 			t.Fatalf("CLI lock while server lock held = %+v", second)
 		}
 		return
 	}
-	if first.mode == maintenanceLockExclusive && first.err == ErrMaintenanceLockHeld {
+	if first.mode == maintenanceLockExclusive && errors.Is(first.err, ErrMaintenanceLockHeld) {
 		if second.mode != maintenanceLockShared || second.err != nil {
 			t.Fatalf("server lock after CLI attempt = %+v", second)
 		}
@@ -142,14 +143,14 @@ func TestMaintenanceLockProcessDeathReleasesSharedLock(t *testing.T) {
 	if _, err := os.Stat(ready); err != nil {
 		t.Fatalf("lock-holder process did not become ready: %v", err)
 	}
-	if _, err := acquireMaintenanceLock(database, maintenanceLockExclusive); err != ErrMaintenanceLockHeld {
+	if _, err := acquireMaintenanceLock(database, maintenanceLockExclusive); !errors.Is(err, ErrMaintenanceLockHeld) {
 		t.Fatalf("exclusive lock while child holds shared lock: %v", err)
 	}
 	if err := command.Process.Kill(); err != nil {
 		t.Fatal(err)
 	}
 	if err := command.Wait(); err != nil {
-		if _, ok := err.(*exec.ExitError); !ok {
+		if exit := new(exec.ExitError); !errors.As(err, &exit) {
 			t.Fatalf("wait for killed lock-holder: %v", err)
 		}
 	}

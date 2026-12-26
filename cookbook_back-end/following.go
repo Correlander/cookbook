@@ -20,7 +20,7 @@ import (
 
 // Following is a one-way subscription to a public cookbook on another Cookbook
 // site. This site reads the other site's feed about once an hour and keeps a
-// read-only copy. It shares no accounts, keys or messages with federation.
+// read-only copy.
 const (
 	followCheckInterval  = time.Hour
 	followWorkerPoll     = 5 * time.Minute
@@ -54,7 +54,7 @@ type followedCookbook struct {
 	LastReadAt         string                  `json:"last_read_at"`
 	Recipes            []followedRecipeSummary `json:"recipes,omitempty"`
 
-	origin, cookbookID, etag string
+	origin, cookbookID string
 }
 
 type followedRecipeSummary struct {
@@ -76,10 +76,8 @@ type followFeed struct {
 	unchanged                          bool
 }
 
-// buildFollowClient reuses the federation transport, which only connects to
-// public addresses over verified HTTPS and does not follow redirects.
 func buildFollowClient() *http.Client {
-	client := buildFederationDeliveryClient(nil)
+	client := buildOutboundClient(nil)
 	client.Timeout = followRequestTimeout
 	if transport, ok := client.Transport.(*http.Transport); ok {
 		transport.MaxConnsPerHost = 4
@@ -101,7 +99,7 @@ func parseFollowAddress(raw string) (origin, cookbookID string, err error) {
 	if err != nil || parsed.User != nil || (parsed.Path != "/cookbook" && parsed.Path != "/cookbook.html") {
 		return "", "", errFollowAddress
 	}
-	origin, err = canonicalFederationOrigin(parsed.Scheme + "://" + parsed.Host)
+	origin, err = canonicalSiteOrigin(parsed.Scheme + "://" + parsed.Host)
 	if err != nil {
 		return "", "", errFollowAddress
 	}
@@ -363,50 +361,64 @@ func startFollowWorker(ctx context.Context, db *sql.DB, client *http.Client) <-c
 
 // following serves /api/following. Everyone signed in can read what the site
 // follows. Only the people who manage the site's settings choose what that is.
-func (h apiHandler) following(w http.ResponseWriter, r *http.Request, parts []string) {
+func (h apiHandler) followedCookbooks(w http.ResponseWriter, r *http.Request) {
 	canManage, err := canManageInstanceSettings(r.Context(), h.db, authenticatedUser(r))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	switch {
-	case len(parts) == 0 && r.Method == http.MethodGet:
-		h.listFollowedCookbooks(w, r, canManage)
-	case len(parts) == 1 && r.Method == http.MethodGet:
-		item, err := readFollowedCookbook(r.Context(), h.db, parts[0], time.Now())
-		writeFollowResult(w, http.StatusOK, item, err)
-	case len(parts) == 3 && parts[1] == "recipes" && r.Method == http.MethodGet:
-		item, _, err := readFollowedRecipe(r.Context(), h.db, parts[0], parts[2])
-		writeFollowResult(w, http.StatusOK, item, err)
-	case len(parts) == 4 && parts[1] == "recipes" && parts[3] == "image" && r.Method == http.MethodGet:
-		h.followedRecipeImage(w, r, parts[0], parts[2])
-	case len(parts) == 4 && parts[1] == "recipes" && parts[3] == "copy" && r.Method == http.MethodPost:
-		h.copyFollowedRecipe(w, r, parts[0], parts[2])
-	case !(len(parts) == 0 && r.Method == http.MethodPost) && !(len(parts) == 1 && r.Method == http.MethodDelete) && !(len(parts) == 2 && parts[1] == "check" && r.Method == http.MethodPost):
-		writeError(w, http.StatusNotFound, "not_found")
-	case !canManage:
-		writeError(w, http.StatusForbidden, "forbidden")
-	case len(parts) == 0:
-		h.followCookbook(w, r)
-	case len(parts) == 1:
-		result, err := h.db.ExecContext(r.Context(), `DELETE FROM followed_cookbooks WHERE id=?`, parts[0])
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "storage_error")
-			return
-		}
-		if removed, _ := result.RowsAffected(); removed == 0 {
-			writeError(w, http.StatusNotFound, "not_found")
-			return
-		}
-		w.WriteHeader(http.StatusNoContent)
-	default:
-		if err := checkFollowedCookbook(r.Context(), h.db, h.followClient, parts[0], time.Now()); err != nil {
-			writeFollowResult(w, 0, nil, err)
-			return
-		}
-		item, err := readFollowedCookbook(r.Context(), h.db, parts[0], time.Now())
-		writeFollowResult(w, http.StatusOK, item, err)
+	h.listFollowedCookbooks(w, r, canManage)
+}
+
+func (h apiHandler) followedCookbook(w http.ResponseWriter, r *http.Request) {
+	item, err := readFollowedCookbook(r.Context(), h.db, r.PathValue("id"), time.Now())
+	writeFollowResult(w, http.StatusOK, item, err)
+}
+
+func (h apiHandler) followedRecipe(w http.ResponseWriter, r *http.Request) {
+	item, _, err := readFollowedRecipe(r.Context(), h.db, r.PathValue("id"), r.PathValue("recipe_id"))
+	writeFollowResult(w, http.StatusOK, item, err)
+}
+
+func (h apiHandler) unfollowCookbook(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInstanceManager(w, r) {
+		return
 	}
+	result, err := h.db.ExecContext(r.Context(), `DELETE FROM followed_cookbooks WHERE id=?`, r.PathValue("id"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	if removed, _ := result.RowsAffected(); removed == 0 {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (h apiHandler) checkFollowedCookbookNow(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInstanceManager(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	if err := checkFollowedCookbook(r.Context(), h.db, h.followClient, id, time.Now()); err != nil {
+		writeFollowResult(w, 0, nil, err)
+		return
+	}
+	item, err := readFollowedCookbook(r.Context(), h.db, id, time.Now())
+	writeFollowResult(w, http.StatusOK, item, err)
+}
+
+func (h apiHandler) requireInstanceManager(w http.ResponseWriter, r *http.Request) bool {
+	canManage, err := canManageInstanceSettings(r.Context(), h.db, authenticatedUser(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return false
+	}
+	if !canManage {
+		writeError(w, http.StatusForbidden, "forbidden")
+	}
+	return canManage
 }
 
 func writeFollowResult(w http.ResponseWriter, status int, value any, err error) {
@@ -421,6 +433,9 @@ func writeFollowResult(w http.ResponseWriter, status int, value any, err error) 
 }
 
 func (h apiHandler) followCookbook(w http.ResponseWriter, r *http.Request) {
+	if !h.requireInstanceManager(w, r) {
+		return
+	}
 	var input struct {
 		Address string `json:"address"`
 	}
@@ -595,7 +610,8 @@ func readFollowedRecipe(ctx context.Context, db *sql.DB, followID, recipeID stri
 
 // copyFollowedRecipe gives the reader their own editable recipe. It keeps the
 // cook's name and a link to the original, and stays when the site unfollows.
-func (h apiHandler) copyFollowedRecipe(w http.ResponseWriter, r *http.Request, followID, recipeID string) {
+func (h apiHandler) copyFollowedRecipe(w http.ResponseWriter, r *http.Request) {
+	followID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
 	item, origin, err := readFollowedRecipe(r.Context(), h.db, followID, recipeID)
 	if err != nil {
 		writeFollowResult(w, 0, nil, err)
@@ -625,7 +641,8 @@ func (h apiHandler) copyFollowedRecipe(w http.ResponseWriter, r *http.Request, f
 	writeFollowResult(w, http.StatusCreated, created, err)
 }
 
-func (h apiHandler) followedRecipeImage(w http.ResponseWriter, r *http.Request, followID, recipeID string) {
+func (h apiHandler) followedRecipeImage(w http.ResponseWriter, r *http.Request) {
+	followID, recipeID := r.PathValue("id"), r.PathValue("recipe_id")
 	item, origin, err := readFollowedRecipe(r.Context(), h.db, followID, recipeID)
 	if err != nil {
 		writeFollowResult(w, 0, nil, err)

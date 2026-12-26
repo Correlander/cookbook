@@ -8,66 +8,6 @@ import (
 	"unicode/utf8"
 )
 
-const creatorAttributionsSchemaDDL = `
-CREATE TABLE content_attributions (
-  id TEXT NOT NULL PRIMARY KEY
-    CHECK (length(id)=32 AND id NOT GLOB '*[^0-9a-f]*'),
-  recipe_id TEXT REFERENCES recipes(id) ON DELETE CASCADE,
-  cookbook_id TEXT REFERENCES cookbooks(id) ON DELETE CASCADE,
-  subject_kind TEXT NOT NULL CHECK (subject_kind IN ('local','external_claim')),
-  creator_id TEXT REFERENCES creator_profiles(creator_id) ON DELETE RESTRICT,
-  claim_source_instance_id TEXT,
-  claim_creator_id TEXT,
-  claim_name TEXT,
-  role TEXT NOT NULL CHECK (role IN ('creator','contributor','adapter')),
-  provenance TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  CHECK ((recipe_id IS NOT NULL AND cookbook_id IS NULL)
-      OR (recipe_id IS NULL AND cookbook_id IS NOT NULL)),
-  CHECK (
-    (subject_kind='local'
-      AND creator_id IS NOT NULL
-      AND claim_source_instance_id IS NULL
-      AND claim_creator_id IS NULL
-      AND claim_name IS NULL
-      AND ((recipe_id IS NOT NULL AND role='creator' AND provenance='self_asserted_at_creation')
-        OR (cookbook_id IS NOT NULL AND role='creator' AND provenance='local_record_creation')
-        OR (recipe_id IS NOT NULL AND role='adapter' AND provenance='adapter_source')))
-    OR
-    (subject_kind='external_claim'
-      AND creator_id IS NULL
-      AND claim_source_instance_id IS NOT NULL
-      AND claim_creator_id IS NOT NULL
-      AND length(claim_source_instance_id)=32
-      AND claim_source_instance_id NOT GLOB '*[^0-9a-f]*'
-      AND length(claim_creator_id)=32
-      AND claim_creator_id NOT GLOB '*[^0-9a-f]*'
-      AND (claim_name IS NULL OR (length(CAST(claim_name AS BLOB)) BETWEEN 1 AND 320 AND length(claim_name)<=80 AND instr(claim_name,char(0))=0))
-      AND length(CAST(provenance AS BLOB)) BETWEEN 1 AND 128
-      AND instr(provenance,char(0))=0)
-  )
-);
-CREATE UNIQUE INDEX content_attributions_local_recipe_uq
-  ON content_attributions(recipe_id,creator_id,role)
-  WHERE recipe_id IS NOT NULL AND subject_kind='local';
-CREATE UNIQUE INDEX content_attributions_local_cookbook_uq
-  ON content_attributions(cookbook_id,creator_id,role)
-  WHERE cookbook_id IS NOT NULL AND subject_kind='local';
-CREATE UNIQUE INDEX content_attributions_claim_recipe_uq
-  ON content_attributions(recipe_id,claim_source_instance_id,claim_creator_id,role)
-  WHERE recipe_id IS NOT NULL AND subject_kind='external_claim';
-CREATE UNIQUE INDEX content_attributions_claim_cookbook_uq
-  ON content_attributions(cookbook_id,claim_source_instance_id,claim_creator_id,role)
-  WHERE cookbook_id IS NOT NULL AND subject_kind='external_claim';
-`
-
-const creatorProfileFoundationDDL = creatorProfilesSchemaDDL + creatorAttributionsSchemaDDL
-
-func ApplyCreatorProfileFoundationMigration(ctx context.Context, exec migrationExecutor) error {
-	_, err := exec.ExecContext(ctx, creatorProfileFoundationDDL)
-	return err
-}
-
 type creatorAttributionInput struct {
 	Kind string `json:"kind"`
 	Name string `json:"name,omitempty"`
@@ -88,11 +28,6 @@ type portableAttribution struct {
 	NameClaim        string `json:"name_claim,omitempty"`
 	Role             string `json:"role"`
 	Provenance       string `json:"provenance"`
-}
-
-type creatorAttribution struct {
-	Role       string `json:"role"`
-	Provenance string `json:"provenance"`
 }
 
 func validateCreatorAttributionInput(input *creatorAttributionInput) error {

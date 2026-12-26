@@ -1,6 +1,9 @@
+import { z } from "zod";
 import { useEffect, useRef, useState } from "react";
-import type { AdminUser } from "./apiModels";
+import { adminUserSchema } from "./apiModels.ts";
+import type { AdminUser } from "./apiModels.ts";
 import type { InstanceAuthorityState } from "./features/auth/useInstanceAuthority";
+import { readErrorCode, readReply } from "./shared/reply.ts";
 
 const PAGE_SIZE = 100;
 
@@ -61,7 +64,7 @@ export default function AdminUsers({
           return null;
         }
         if (!response.ok) throw new Error("Could not load instance accounts.");
-        return response.json() as Promise<AdminUser[]>;
+        return readReply(response, z.array(adminUserSchema), "Could not load instance accounts.");
       })
       .then((items) => {
         if (!active || listRequestID.current !== requestID || !items) return;
@@ -95,7 +98,7 @@ export default function AdminUsers({
         `/api/admin/users?limit=${PAGE_SIZE}&offset=${users.length}`,
       );
       if (!response.ok) throw new Error("Could not load more accounts.");
-      const items = (await response.json()) as AdminUser[];
+      const items = await readReply(response, z.array(adminUserSchema), "Could not load more accounts.");
       if (listRequestID.current !== requestID) return;
       setUsers((current) => [...current, ...items]);
       setHasMore(items.length === PAGE_SIZE);
@@ -130,17 +133,7 @@ export default function AdminUsers({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ is_admin: isAdmin }),
       });
-      let errorCode: string | null = null;
-      if (!response.ok) {
-        const failure: unknown = await response.json().catch(() => null);
-        if (
-          failure &&
-          typeof failure === "object" &&
-          "error" in failure &&
-          typeof failure.error === "string"
-        )
-          errorCode = failure.error;
-      }
+      const errorCode = response.ok ? undefined : await readErrorCode(response);
       if (response.status === 409) {
         if (errorCode === "last_administrator_required")
           throw new Error(

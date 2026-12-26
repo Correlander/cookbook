@@ -226,7 +226,7 @@ func TestCreatorProfileCoursesUseComposedMuxAuthenticationAndCanonicalPath(t *te
 		t.Fatal(err)
 	}
 	auth := testAuth(db)
-	handler := handlerWithAuthConfig(db, auth, config{mediaDir: t.TempDir(), federationKeyDir: t.TempDir()})
+	handler := handlerWithAuthConfig(db, auth, config{mediaDir: t.TempDir()})
 	token, _, err := issueSession(db, "creator")
 	if err != nil {
 		t.Fatal(err)

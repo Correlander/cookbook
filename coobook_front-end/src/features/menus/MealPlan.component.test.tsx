@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { MenuEntryView } from "../../apiModels";
+import type { MenuEntryView, Recipe } from "../../apiModels";
 import MealPlan from "./MealPlan.tsx";
+import { sampleRecipe } from "../../test/samples.ts";
 
-const recipes: Record<string, unknown> = {
+const recipes: Record<string, Partial<Recipe>> = {
   chicken: { id: "chicken", title: "Roast chicken", servings: 4, prep_time_minutes: 20, cook_time_minutes: 90, ingredients: [{ name: "chicken thighs", quantity: "8" }], steps: [{ text: "Season it." }, { text: "Roast it." }] },
   salad: { id: "salad", title: "Salad", servings: 0, prep_time_minutes: 15, cook_time_minutes: 0, ingredients: [{ name: "lettuce", quantity: "1" }], steps: [{ text: "Toss it." }] },
   greens: { id: "greens", title: "Greens", servings: 2, prep_time_minutes: 5, cook_time_minutes: 5, ingredients: [], steps: [{ text: "Trim.", minutes: 10 }, { text: "Fry.", minutes: 5 }] },
@@ -23,7 +24,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date(2026, 11, 25, 12, 0));
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL) => {
     const id = String(input).split("/").at(-1)!;
-    return Promise.resolve(failing.has(id) ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(recipes[id])));
+    return Promise.resolve(failing.has(id) ? new Response("{}", { status: 500 }) : new Response(JSON.stringify(sampleRecipe(recipes[id]))));
   }));
 });
 afterEach(() => { cleanup(); window.localStorage.clear(); vi.useRealTimers(); vi.unstubAllGlobals(); });

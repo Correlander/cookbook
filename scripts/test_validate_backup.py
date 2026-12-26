@@ -47,7 +47,7 @@ class BackupValidationTests(unittest.TestCase):
         self.assert_refused("not a readable archive")
 
     def test_refuses_entries_that_could_write_outside_the_data_or_were_never_backed_up(self):
-        link = tarfile.TarInfo("media/00000000000000000000000000000000.png")
+        link = tarfile.TarInfo("media/00000000000000000000000000000000.webp")
         link.type = tarfile.SYMTYPE
         link.linkname = "/etc/passwd"
         for entry in (file_entry("../escape", b"x"), file_entry("/etc/passwd", b"x"), (link, b""),

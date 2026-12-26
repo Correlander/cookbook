@@ -2,13 +2,13 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/base64"
 	"errors"
 	"fmt"
 	"html/template"
-	"image"
 	"net/http"
 	"net/url"
 	"os"
@@ -134,8 +134,7 @@ func aboutRecipe(item publicRecipeDetail) string {
 }
 
 // embedPhotoHandler serves a recipe's photo shrunk to a few dozen kilobytes.
-// Shrunk photos are kept in memory, and made one at a time, because opening a
-// large photo takes a lot of it.
+// Shrunk photos are kept in memory.
 type embedPhotoHandler struct {
 	db       *sql.DB
 	mediaDir string
@@ -158,18 +157,18 @@ func (h *embedPhotoHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	photo, err := h.shrunk(name)
+	photo, err := h.shrunk(r.Context(), name)
 	if err != nil {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
 	}
-	w.Header().Set("Content-Type", "image/jpeg")
+	w.Header().Set("Content-Type", "image/webp")
 	w.Header().Set("Cache-Control", embedCache)
 	keepPhotoOnThisSite(w)
 	_, _ = w.Write(photo)
 }
 
-func (h *embedPhotoHandler) shrunk(name string) ([]byte, error) {
+func (h *embedPhotoHandler) shrunk(ctx context.Context, name string) ([]byte, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if photo, ok := h.kept[name]; ok {
@@ -179,14 +178,7 @@ func (h *embedPhotoHandler) shrunk(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	config, _, err := image.DecodeConfig(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	if int64(config.Width)*int64(config.Height) > maxRecipeImagePixels {
-		return nil, errors.New("photo is too large to shrink")
-	}
-	photo, err := shrinkPhoto(data)
+	photo, err := convertPhoto(ctx, data, embedPhotoSide)
 	if err != nil {
 		return nil, err
 	}

@@ -28,6 +28,8 @@ jobs:
         with:
           go-version-file: cookbook_back-end/go.mod
           cache-dependency-path: cookbook_back-end/go.sum
+      - name: Install libvips, which opens photos
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libvips-tools libheif-plugin-libde265
       - run: go test -p=2 -timeout 120s ./...
       - run: go vet ./...
       - uses: golangci/golangci-lint-action@v9
@@ -95,6 +97,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/playwright-browsers
+      - name: Install libvips, which opens photos
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends libvips-tools libheif-plugin-libde265
       - run: npm run e2e
         env:
           E2E_SKIP_BUILD: "1"

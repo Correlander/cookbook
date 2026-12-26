@@ -28,12 +28,11 @@ import { readErrorCode, readReply } from "../../shared/reply.ts";
 /** One choice in the form; the API stores it as visibility plus publication state. */
 type Audience = Recipe["visibility"] | "public_unpublished";
 
-const maxPhotoBytes = 5 * 1024 * 1024;
+const maxPhotoBytes = 25 * 1024 * 1024;
 
 const photoProblems: Record<string, string> = {
-  invalid_image: "This photo is damaged or larger than 5 MiB.",
-  unsupported_image_type: "This photo isn’t a JPEG, PNG or WebP.",
-  animated_image: "This photo is animated. Choose a still one.",
+  invalid_image: "This photo is damaged or larger than 25 MiB.",
+  unsupported_image_type: "This photo isn’t a JPEG, PNG, WebP or HEIC.",
   invalid_image_dimensions: "This photo has too many pixels. Try a smaller copy.",
   media_unavailable: "This Cookbook can’t store photos right now.",
 };
@@ -463,7 +462,7 @@ function RecipeFormInstance({
               <input
                 id="recipe-image"
                 type="file"
-                accept="image/jpeg,image/png,image/webp"
+                accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif"
                 onChange={(event) => {
                   const file = event.target.files?.[0] ?? null;
                   const tooLarge = Boolean(file && file.size > maxPhotoBytes);
@@ -474,10 +473,10 @@ function RecipeFormInstance({
               />
               {photoTooLarge ? (
                 <p className="form-message" role="alert">
-                  That photo is larger than 5 MiB. Choose a smaller one.
+                  That photo is larger than 25 MiB. Choose a smaller one.
                 </p>
               ) : (
-                <p className="field-hint">JPEG, PNG or WebP, up to 5 MiB.</p>
+                <p className="field-hint">JPEG, PNG, WebP or HEIC, up to 25 MiB.</p>
               )}
             </>
           ) : (

@@ -152,7 +152,7 @@ func TestPortableBookmarkExportImportRoundTripsIdentityOnly(t *testing.T) {
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('shared-book','owner','Shared','private','now','now');
 		INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('shared-book','reader','viewer','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,tags_json,image_path,visibility,edit_policy,version,created_at,updated_at)
-		VALUES('shared-source','owner','Private source creator','PRIVATE_SOURCE_BODY','private description','[]','[]','[]','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png','private','owner_only',1,'now','now');
+		VALUES('shared-source','owner','Private source creator','PRIVATE_SOURCE_BODY','private description','[]','[]','[]','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp','private','owner_only',1,'now','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('shared-book','shared-source','owner','now');`); err != nil {
 		t.Fatal(err)
 	}
@@ -194,7 +194,7 @@ func TestPortableBookmarkExportImportRoundTripsIdentityOnly(t *testing.T) {
 			}
 		}
 	}
-	for _, privateValue := range []string{"PRIVATE_SOURCE_BODY", "private description", "Private source creator", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"} {
+	for _, privateValue := range []string{"PRIVATE_SOURCE_BODY", "private description", "Private source creator", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.webp"} {
 		if bytes.Contains(manifest, []byte(privateValue)) {
 			t.Errorf("portable manifest leaked bookmarked source data %q", privateValue)
 		}
@@ -360,7 +360,7 @@ func TestPortableBookmarkImportRollbackRemovesMediaAndRecipeRows(t *testing.T) {
 	if err := png.Encode(&imageBytes, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	mediaName := strings.Repeat("a", 32) + ".png"
+	mediaName := strings.Repeat("a", 32) + ".webp"
 	bundle := completePortableBundle(portableBundle{
 		Recipes:   []portableRecipe{{ID: "will-rollback", CreatorName: "Reader", Title: "Must roll back", Ingredients: []ingredient{}, Steps: []recipeStep{}, Tags: []string{}, Visibility: "private", CookbookIDs: []string{}, ImageFile: mediaName}},
 		Bookmarks: []portableBookmark{{TargetKind: "local", LocalInstanceID: strings.Repeat("c", 32), LocalRecipeID: "source", CreatedAt: "2026-11-03T12:00:00Z"}},

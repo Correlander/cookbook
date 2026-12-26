@@ -54,7 +54,7 @@ Most confusion about this app comes from these.
 
 A photo is uploaded separately, after the recipe is saved. That is why a new recipe with a photo starts at version 2, and why a photo can fail while the recipe is safe. When that happens the form stays open and says so, and trying again adds the photo to the same recipe.
 
-Phones and computers hide details in photo files, such as where and when a photo was taken, a small preview from before it was cropped, or the serial number of a screen. The program removes them before it stores a photo, also when importing an export. The picture itself isn't compressed again, and keeps its colors, except that a photo prepared for a printer may look slightly different. Anything visible in the picture stays, such as a street sign. Animated WebP files are refused, and an animated PNG keeps only its still picture.
+The program doesn't store the photo file itself. It draws the picture again as a WebP: upright, in standard colors, and at most 2400 pixels wide and high. A photo straight from a phone is fine, including an iPhone's HEIC, up to 25 MiB. Drawing it again also leaves behind what phones hide in the file, such as where and when it was taken. Anything visible in the picture stays, such as a street sign. Photos in an import go through the same step, unless the file holds nothing but the picture already.
 
 ## Cooking a whole meal
 

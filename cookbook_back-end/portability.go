@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"image"
 	"io"
 	"math"
 	"net/http"
@@ -747,16 +746,14 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	for original, entry := range media {
-		ext := filepath.Ext(original)
-		name := newID() + ext
+		name := newID() + ".webp"
 		path := filepath.Join(h.mediaDir, name)
 		createdFiles = append(createdFiles, path)
-		content, err := readPortableEntry(entry, maxRecipeImageBytes)
+		content, err := readPortableEntry(entry, maxStoredPhotoBytes)
 		if err == nil {
-			// The archive's reader checked that the extension matches the format.
-			content, err = withoutHiddenDetails(content, map[string]string{".jpg": "jpeg", ".png": "png", ".webp": "webp"}[ext])
+			content, err = importedPhoto(r.Context(), content)
 		}
-		if errors.Is(err, errPhotoStructure) || errors.Is(err, errPhotoMoves) {
+		if errors.Is(err, errPhotoType) || errors.Is(err, errPhotoTooLarge) || errors.Is(err, errPhotoDamaged) {
 			writeError(w, http.StatusBadRequest, "invalid_import")
 			return
 		}
@@ -1530,7 +1527,7 @@ func decodePortableArchive(source portableSource) (portableBundle, map[string]*z
 		*total = nextTotal
 	}
 	for _, entry := range archive.File {
-		limit := uint64(maxRecipeImageBytes)
+		limit := uint64(maxStoredPhotoBytes)
 		if entry.Name == "manifest.json" {
 			limit = maxImportManifestBytes
 		} else if strings.HasPrefix(entry.Name, "media/") {
@@ -1553,14 +1550,6 @@ func decodePortableArchive(source portableSource) (portableBundle, map[string]*z
 			continue
 		}
 		name := strings.TrimPrefix(entry.Name, "media/")
-		config, format, err := image.DecodeConfig(bytes.NewReader(content))
-		if err != nil || config.Width < 1 || config.Height < 1 || int64(config.Width)*int64(config.Height) > maxRecipeImagePixels {
-			return portableBundle{}, nil, errors.New("invalid media image")
-		}
-		expected := map[string]string{".jpg": "jpeg", ".png": "png", ".webp": "webp"}[filepath.Ext(name)]
-		if format != expected {
-			return portableBundle{}, nil, errors.New("media extension does not match image type")
-		}
 		media[name] = entry
 	}
 	if manifest == nil {

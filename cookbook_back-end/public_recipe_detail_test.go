@@ -17,7 +17,7 @@ import (
 func TestPublicRecipeDetailUsesAnonymousProjectionRegardlessOfCookies(t *testing.T) {
 	db := publicRecipeDetailTestDB(t)
 	mediaDir := t.TempDir()
-	imageName := strings.Repeat("a", 32) + ".png"
+	imageName := strings.Repeat("a", 32) + ".webp"
 	var pngBytes bytes.Buffer
 	if err := png.Encode(&pngBytes, image.NewRGBA(image.Rect(0, 0, 1, 1))); err != nil {
 		t.Fatal(err)

@@ -8,7 +8,7 @@ import tempfile
 from contextlib import closing
 from pathlib import Path
 
-PHOTO = "media/abcdef0123456789abcdef0123456789.png"
+PHOTO = "media/abcdef0123456789abcdef0123456789.webp"
 
 
 def database_bytes() -> bytes:

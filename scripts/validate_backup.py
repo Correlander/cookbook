@@ -13,7 +13,7 @@ from pathlib import Path
 
 CHECKSUMS = "backup-manifest.sha256"
 _DATABASE_FILES = ("cookbook.db", "cookbook.db-wal", "cookbook.db-journal")
-_PHOTO = re.compile(r"media/[0-9a-fA-F]{32}\.(?:jpg|png|webp)")
+_PHOTO = re.compile(r"media/[0-9a-fA-F]{32}\.webp")
 _CHECKSUM_LINE = re.compile(r"([0-9a-f]{64})  (\S+)")
 
 

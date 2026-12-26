@@ -3,12 +3,14 @@ import { afterEach, expect, it, vi } from "vitest";
 import type { AuthenticatedUser } from "../apiModels";
 import type { PublicAuthConfigState } from "../features/auth/usePublicAuthConfig.ts";
 import AppNavigation from "./AppNavigation.tsx";
+import { samplePublicConfig } from "../test/samples.ts";
 
 const ownerAuthority = {
   is_instance_owner: true,
   is_admin: false,
   owner_claimed: true,
   can_manage_instance_roles: true,
+  can_manage_instance_settings: true,
 };
 
 const ordinaryAuthority = {
@@ -16,6 +18,7 @@ const ordinaryAuthority = {
   is_admin: false,
   owner_claimed: true,
   can_manage_instance_roles: false,
+  can_manage_instance_settings: false,
 };
 
 const ordinaryUser: AuthenticatedUser = {
@@ -34,6 +37,7 @@ function renderNavigation({
   pathname = "/library",
   sessionStatus,
   publicConfigState = { status: "ready", config: {
+    ...samplePublicConfig(),
     auth_methods: { email_link: true, passkey: false }, registration_policy: "invite_only" as const,
     public_instance: false, courses_enabled: false, anonymous_home_preset: "library_first" as const,
     branding: { site_name: "Cookbook", palette: "garden" as const },
@@ -187,6 +191,7 @@ it("renders a supplied instance name as escaped text without a second config req
   renderNavigation({ publicConfigState: {
     status: "ready",
     config: {
+      ...samplePublicConfig(),
       auth_methods: { email_link: true, passkey: false },
       registration_policy: "invite_only",
       public_instance: false,
@@ -206,6 +211,7 @@ it("sets the document palette from shared public config and restores garden on u
   const view = renderNavigation({ user: null, publicConfigState: {
     status: "ready",
     config: {
+      ...samplePublicConfig(),
       auth_methods: { email_link: true, passkey: false },
       registration_policy: "invite_only",
       public_instance: false,
@@ -230,9 +236,10 @@ it.each([
 it("uses its existing config hook once when no route owner supplies state", async () => {
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     if (String(input) === "/api/public/config") return Promise.resolve(response({
+      ...samplePublicConfig(),
       auth_methods: { email_link: true, passkey: false },
       registration_policy: "invite_only", public_instance: false, courses_enabled: false,
-      branding: { site_name: "My Kitchen" },
+      branding: { site_name: "My Kitchen", palette: "garden" },
     }));
     if (String(input) === "/api/instance/authority") return Promise.resolve(response(ordinaryAuthority));
     return Promise.resolve(response({ transfers: [] }));

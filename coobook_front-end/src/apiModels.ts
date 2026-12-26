@@ -27,7 +27,7 @@ export const instanceAuthoritySchema = z.object({
   is_admin: z.boolean(),
   owner_claimed: z.boolean(),
   can_manage_instance_roles: z.boolean(),
-  can_manage_instance_settings: z.boolean().optional(),
+  can_manage_instance_settings: z.boolean(),
 });
 export type InstanceAuthority = z.infer<typeof instanceAuthoritySchema>;
 
@@ -62,13 +62,25 @@ export type BrowserSession = z.infer<typeof browserSessionSchema>;
 
 const registrationPolicySchema = z.enum(["invite_only", "open", "disabled"]);
 export type RegistrationPolicy = z.infer<typeof registrationPolicySchema>;
-export type AnonymousHomePreset = "library_first" | "discovery_first";
+const anonymousHomePresetSchema = z.enum(["library_first", "discovery_first"]);
+export type AnonymousHomePreset = z.infer<typeof anonymousHomePresetSchema>;
+const instancePaletteSchema = z.enum(["garden", "plum"]);
+export type InstancePalette = z.infer<typeof instancePaletteSchema>;
+
+export const publicAuthConfigSchema = z.object({
+  auth_methods: z.object({ email_link: z.boolean(), passkey: z.boolean() }),
+  registration_policy: registrationPolicySchema,
+  public_instance: z.boolean(),
+  courses_enabled: z.boolean(),
+  anonymous_home_preset: anonymousHomePresetSchema,
+  branding: z.object({ site_name: z.string(), palette: instancePaletteSchema }),
+});
+export type PublicAuthConfig = z.infer<typeof publicAuthConfigSchema>;
 
 export const adminSettingsSchema = z.object({
-  // The settings page switches these three off when it doesn't recognise them.
-  anonymous_home_preset: z.string().optional().catch(undefined),
-  site_name: z.string().optional().catch(undefined),
-  palette: z.string().optional().catch(undefined),
+  anonymous_home_preset: anonymousHomePresetSchema,
+  site_name: z.string(),
+  palette: instancePaletteSchema,
   public_instance: z.boolean(),
   courses_enabled: z.boolean(),
   registration_policy: registrationPolicySchema,
@@ -567,29 +579,6 @@ export type CreatorCourseProfileList = z.infer<typeof creatorCourseListSchema>;
 
 export interface OwnerTransferCreatePayload {
   target_user_id: string;
-}
-
-export type InstancePalette = "garden" | "plum";
-
-interface AuthMethods {
-  email_link: boolean;
-  passkey: boolean;
-}
-
-export interface PublicAuthConfig {
-  auth_methods: AuthMethods;
-  registration_policy: RegistrationPolicy;
-  public_instance: boolean;
-  courses_enabled: boolean;
-  anonymous_home_preset: AnonymousHomePreset;
-  course_creator_attribution?: boolean;
-  menu_api?: boolean;
-  branding?: { site_name?: string; palette?: string };
-}
-
-export interface PublicBranding {
-  site_name: string;
-  palette: InstancePalette;
 }
 
 export type CourseCreatorAttribution =

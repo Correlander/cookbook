@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import useModalFocus from "../../useModalFocus.ts";
 import { errorMessage } from "../../apiModels.ts";
 import type { Course, CourseCreatorAttribution } from "../../apiModels.ts";
-import usePublicAuthConfig from "../auth/usePublicAuthConfig.ts";
 import CreatorAttributionFields from "../creator/CreatorAttributionFields.tsx";
 import PublisherProfileSetupGuidance from "../creator/PublisherProfileSetupGuidance.tsx";
 import { readErrorCode } from "../../shared/reply.ts";
@@ -24,16 +23,13 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
   const [error, setError] = useState("");
   const [publisherProfileRequired, setPublisherProfileRequired] = useState(false);
   const [saving, setSaving] = useState(false);
-  const { state: configState } = usePublicAuthConfig();
-  const attributionEnabled = !course && configState.status === "ready" && configState.config.course_creator_attribution === true;
-  const configChecking = !course && configState.status === "loading";
   const [creatorChoice, setCreatorChoice] = useState<CourseCreatorAttribution["kind"]>("local_profile");
   const [creatorName, setCreatorName] = useState("");
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const trimmedCreatorName = creatorName.trim();
-    if (attributionEnabled && creatorChoice === "name_claim" &&
+    if (!course && creatorChoice === "name_claim" &&
         (Array.from(trimmedCreatorName).length < 1 || Array.from(trimmedCreatorName).length > 80 || new TextEncoder().encode(trimmedCreatorName).length > 320)) {
       setError("Enter their name, up to 80 characters.");
       return;
@@ -51,7 +47,7 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
             title,
             description,
             visibility,
-            ...(!course && attributionEnabled
+            ...(!course
               ? { creator_attribution: creatorChoice === "name_claim" ? { kind: "name_claim", name: trimmedCreatorName } : { kind: creatorChoice } }
               : {}),
           }),
@@ -132,7 +128,7 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
             Public courses can be read anonymously only when public browsing is
             enabled for this instance.
           </p>
-          {attributionEnabled && (
+          {!course && (
             <CreatorAttributionFields
               resourceKind="course"
               choice={creatorChoice}
@@ -141,11 +137,10 @@ export default function CourseForm({ course, onClose, onSaved }: CourseFormProps
               onNameChange={setCreatorName}
             />
           )}
-          {configChecking && <p role="status">Checking this Cookbook’s settings…</p>}
           <button
             className="button button--green"
             type="submit"
-            disabled={saving || configChecking}
+            disabled={saving}
           >
             {saving ? "Saving…" : "Save course"}
           </button>

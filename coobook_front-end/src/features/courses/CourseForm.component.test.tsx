@@ -4,32 +4,17 @@ import CourseForm from "./CourseForm.tsx";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-function configResponse(capability?: unknown, includeCapability = true): Response {
-  const body: Record<string, unknown> = {
-    auth_methods: { email_link: true, passkey: false },
-    registration_policy: "invite_only",
-    public_instance: false,
-    courses_enabled: true,
-  };
-  if (includeCapability) body.course_creator_attribution = capability;
-  return new Response(JSON.stringify(body), { status: 200 });
-}
-
-function installFetch(capability: unknown, includeCapability = true) {
+function installFetch() {
   const calls: Array<{ url: string; init?: RequestInit }> = [];
-  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = String(input);
-    calls.push({ url, init });
-    return Promise.resolve(url === "/api/public/config"
-      ? configResponse(capability, includeCapability)
-      : new Response("{}", { status: 201 }));
-  });
-  vi.stubGlobal("fetch", fetchMock);
+  vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), init });
+    return Promise.resolve(new Response("{}", { status: 201 }));
+  }));
   return calls;
 }
 
-it("offers and sends an explicit creator choice only when the capability is literal true", async () => {
-  const calls = installFetch(true);
+it("offers and sends the name of whoever the course belongs to", async () => {
+  const calls = installFetch();
   const saved = vi.fn(async () => {});
   render(<CourseForm course={null} onClose={vi.fn()} onSaved={saved} />);
   const choice = await screen.findByRole("combobox", { name: "Whose course is it?" });
@@ -47,7 +32,7 @@ it.each([
   ["local_profile", { kind: "local_profile" }],
   ["unknown", { kind: "unknown" }],
 ])("sends the explicit %s choice without inventing a name claim", async (choice, expected) => {
-  const calls = installFetch(true);
+  const calls = installFetch();
   const saved = vi.fn(async () => {});
   render(<CourseForm course={null} onClose={vi.fn()} onSaved={saved} />);
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Kitchen basics" } });
@@ -58,28 +43,10 @@ it.each([
   expect(JSON.parse(String(post?.init?.body))).toMatchObject({ creator_attribution: expected });
 });
 
-it.each([
-  ["absent", undefined, false],
-  ["false", false, true],
-  ["malformed", "true", true],
-])("keeps the legacy no-claim request when capability is %s", async (_label, capability, includeCapability) => {
-  const calls = installFetch(capability, includeCapability);
-  const saved = vi.fn(async () => {});
-  render(<CourseForm course={null} onClose={vi.fn()} onSaved={saved} />);
-  fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Kitchen basics" } });
-  await waitFor(() => expect(screen.getByRole("button", { name: "Save course" }).hasAttribute("disabled")).toBe(false));
-  fireEvent.click(screen.getByRole("button", { name: "Save course" }));
-  await waitFor(() => expect(saved).toHaveBeenCalledOnce());
-  const post = calls.find((call) => call.url === "/api/courses" && call.init?.method === "POST");
-  expect(JSON.parse(String(post?.init?.body))).not.toHaveProperty("creator_attribution");
-  expect(screen.queryByRole("combobox", { name: "Whose course is it?" })).toBeNull();
-});
-
-it("does not show creator controls or rewrite credits while editing even when supported", async () => {
-  const calls = installFetch(true);
+it("does not show creator controls or rewrite credits while editing", async () => {
+  const calls = installFetch();
   const saved = vi.fn(async () => {});
   render(<CourseForm course={{ id: "c1", owner_id: "owner", owner_name: "Custodian", title: "Kitchen", description: "", visibility: "private", lesson_count: 0, created_at: "then", updated_at: "then", creator_name: "Original claim" }} onClose={vi.fn()} onSaved={saved} />);
-  await waitFor(() => expect(calls.some((call) => call.url === "/api/public/config")).toBe(true));
   expect(screen.queryByRole("combobox", { name: "Whose course is it?" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Save course" }));
   await waitFor(() => expect(saved).toHaveBeenCalledOnce());
@@ -94,7 +61,6 @@ it.each([
   let writes = 0;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
-    if (url === "/api/public/config") return Promise.resolve(configResponse(false));
     if ((url === "/api/courses" || url === "/api/courses/course-1") && init?.method) {
       writes += 1;
       return Promise.resolve(new Response(JSON.stringify({ error: "publisher_profile_required" }), { status: 409 }));

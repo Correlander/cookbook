@@ -1,4 +1,4 @@
-import type { Cookbook, FollowedSite, Recipe } from "../apiModels.ts";
+import type { Cookbook, FollowedSite, PublicAuthConfig, Recipe } from "../apiModels.ts";
 
 /** A complete recipe as the server sends it; a test names only what it cares about. */
 export function sampleRecipe(fields: Partial<Recipe> = {}): Recipe {
@@ -31,6 +31,19 @@ export function sampleCookbook(fields: Partial<Cookbook> = {}): Cookbook {
     description: "",
     visibility: "private",
     owner_id: "owner-1",
+    ...fields,
+  };
+}
+
+/** A Cookbook's public settings as the server sends them. */
+export function samplePublicConfig(fields: Partial<PublicAuthConfig> = {}): PublicAuthConfig {
+  return {
+    auth_methods: { email_link: true, passkey: false },
+    registration_policy: "invite_only",
+    public_instance: false,
+    courses_enabled: false,
+    anonymous_home_preset: "library_first",
+    branding: { site_name: "Cookbook", palette: "garden" },
     ...fields,
   };
 }

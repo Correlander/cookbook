@@ -35,15 +35,7 @@ it("recognizes only the frozen self-profile envelope and requests it privately",
   });
 });
 
-it("preserves unsupported status for an explicit legacy-create choice", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn().mockResolvedValue(new Response("{}", { status: 404 })),
-  );
-  await expect(getSelfCreatorProfile()).rejects.toMatchObject({ status: 404 });
-});
-
-it("does not treat a malformed 200 body as typed-profile support", async () => {
+it("refuses a malformed profile", async () => {
   vi.stubGlobal(
     "fetch",
     vi

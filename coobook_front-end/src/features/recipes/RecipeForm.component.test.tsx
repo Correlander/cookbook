@@ -9,6 +9,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import RecipeForm from "./RecipeForm.tsx";
 import type { Recipe } from "../../apiModels";
+import { samplePublicConfig } from "../../test/samples.ts";
 
 afterEach(() => {
   cleanup();
@@ -43,6 +44,7 @@ const recipe: Recipe = {
   visibility: "private",
   can_edit: true,
   can_delete: false,
+  can_manage_sharing: true,
   version: 1,
   cookbook_ids: [],
   created_at: "",
@@ -264,14 +266,14 @@ it("does not show setup guidance for a different 409 recipe conflict", async () 
   expect(screen.queryByRole("link", { name: /creator profile/i })).toBeNull();
 });
 
-it("retries transient support checks without losing recipe input", async () => {
-  let supportChecks = 0;
+it("loads the creator profile again without losing recipe input", async () => {
+  let profileLoads = 0;
   let payload: Record<string, unknown> | undefined;
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url) === "/api/account/creator-profile") {
-      supportChecks += 1;
+      profileLoads += 1;
       return Promise.resolve(
-        supportChecks === 1 ? response({}, 503) : response({ profile: null }),
+        profileLoads === 1 ? response({}, 503) : response({ profile: null }),
       );
     }
     if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
@@ -282,9 +284,9 @@ it("retries transient support checks without losing recipe input", async () => {
     return Promise.resolve(response({}, 404));
   });
   mount(fetchMock);
-  await screen.findByRole("button", { name: "Retry support check" });
+  await screen.findByRole("button", { name: "Load it again" });
   await completeRequiredFields();
-  fireEvent.click(screen.getByRole("button", { name: "Retry support check" }));
+  fireEvent.click(screen.getByRole("button", { name: "Load it again" }));
   const creatorChoice = await screen.findByRole("combobox", {
     name: "Whose recipe is it?",
   });
@@ -294,41 +296,7 @@ it("retries transient support checks without losing recipe input", async () => {
   await waitFor(() => expect(payload).toBeDefined());
   expect(payload?.title).toBe("Soup");
   expect(payload?.creator_attribution).toEqual({ kind: "unknown" });
-  expect(supportChecks).toBe(2);
-});
-
-it("offers a deliberate legacy save on old servers without sending an attribution field", async () => {
-  let payload: Record<string, unknown> | undefined;
-  const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
-    if (String(url) === "/api/account/creator-profile")
-      return Promise.resolve(response({ error: "not_found" }, 404));
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
-    if (String(url) === "/api/recipes" && init?.method === "POST") {
-      payload = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return Promise.resolve(response(recipe, 201));
-    }
-    return Promise.resolve(response({}, 404));
-  });
-  mount(fetchMock);
-  expect(
-    await screen.findByText(
-      /older servers may use your account display name as an unverified recipe byline; that byline follows this recipe’s visibility/i,
-    ),
-  ).toBeTruthy();
-  await completeRequiredFields();
-  fireEvent.click(
-    screen.getByLabelText(
-      /I understand the legacy byline disclosure and want to continue/,
-    ),
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Save recipe" }));
-  await waitFor(() => expect(payload).toBeDefined());
-  expect(payload).not.toHaveProperty("creator_attribution");
-  expect(
-    fetchMock.mock.calls.filter(
-      ([url]) => String(url) === "/api/account/creator-profile",
-    ),
-  ).toHaveLength(1);
+  expect(profileLoads).toBe(2);
 });
 
 it("clears creator choice, name claim, and recipe input when the actor changes", async () => {
@@ -366,49 +334,16 @@ it("clears creator choice, name claim, and recipe input when the actor changes",
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
 });
 
-it("clears legacy byline consent when the actor changes", async () => {
-  const fetchMock = vi.fn((url: RequestInfo | URL) =>
-    String(url) === "/api/account/creator-profile"
-      ? Promise.resolve(response({ error: "not_found" }, 404))
-      : String(url) === "/api/cookbooks"
-        ? Promise.resolve(response([]))
-        : Promise.resolve(response({}, 404)),
-  );
-  const { rerender } = mount(fetchMock);
-  const consent = await screen.findByLabelText(
-    /I understand the legacy byline disclosure and want to continue/,
-  );
-  await completeRequiredFields();
-  fireEvent.click(consent);
-  expect((consent as HTMLInputElement).checked).toBe(true);
-
-  rerender(
-    <RecipeForm
-      user={{ ...user, id: "u2", display_name: "Other cook" }}
-      recipe={null}
-      onClose={vi.fn()}
-      onCreated={vi.fn()}
-      onUpdated={vi.fn()}
-    />,
-  );
-
-  const newConsent = await screen.findByLabelText(
-    /I understand the legacy byline disclosure and want to continue/,
-  );
-  expect((newConsent as HTMLInputElement).checked).toBe(false);
-  expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("");
-});
-
-it("ignores creator support from a previous actor", async () => {
+it("ignores the creator profile of a previous account", async () => {
   let resolveActorA!: (value: Response) => void;
   const actorAResponse = new Promise<Response>((resolve) => {
     resolveActorA = resolve;
   });
-  let supportCalls = 0;
+  let profileCalls = 0;
   const fetchMock = vi.fn((url: RequestInfo | URL) => {
     if (String(url) === "/api/account/creator-profile") {
-      supportCalls += 1;
-      return supportCalls === 1
+      profileCalls += 1;
+      return profileCalls === 1
         ? actorAResponse
         : Promise.resolve(response({ error: "temporarily_unavailable" }, 503));
     }
@@ -416,7 +351,7 @@ it("ignores creator support from a previous actor", async () => {
     return Promise.resolve(response({}, 404));
   });
   const { rerender } = mount(fetchMock);
-  await waitFor(() => expect(supportCalls).toBe(1));
+  await waitFor(() => expect(profileCalls).toBe(1));
 
   rerender(
     <RecipeForm
@@ -427,13 +362,13 @@ it("ignores creator support from a previous actor", async () => {
       onUpdated={vi.fn()}
     />,
   );
-  expect(await screen.findByRole("button", { name: "Retry support check" })).toBeTruthy();
+  expect(await screen.findByRole("button", { name: "Load it again" })).toBeTruthy();
   await act(async () => {
     resolveActorA(response({ profile: null }));
     await actorAResponse;
   });
   expect(screen.queryByRole("combobox", { name: "Whose recipe is it?" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Retry support check" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Load it again" })).toBeTruthy();
 });
 
 it("omits create-only creator controls and payload on edit", async () => {
@@ -545,6 +480,7 @@ function createServer(profileValue: unknown, publicInstance = true) {
     if (String(url) === "/api/public/config")
       return Promise.resolve(
         response({
+          ...samplePublicConfig(),
           auth_methods: { email_link: true, passkey: true },
           registration_policy: "invite_only",
           public_instance: publicInstance,

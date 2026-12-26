@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import LibraryRoot from "./LibraryRoot.tsx";
+import { samplePublicConfig } from "../test/samples.ts";
 
 const user = { id: "reader-1", email: "reader@example.test", display_name: "Reader", is_admin: false };
 const recipe = {
@@ -14,7 +15,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 }
 function publicConfig(overrides: Record<string, unknown> = {}) {
-  return { auth_methods: { email_link: true, passkey: false }, registration_policy: "invite_only", public_instance: false, courses_enabled: false, ...overrides };
+  return { ...samplePublicConfig(), auth_methods: { email_link: true, passkey: false }, registration_policy: "invite_only", public_instance: false, courses_enabled: false, ...overrides };
 }
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/library"); });
 
@@ -84,7 +85,7 @@ it("loads and links only the signed-in owner's private menu page when the protoc
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input); calls.push(url);
     if (url === "/api/auth/me") return Promise.resolve(jsonResponse(user));
-    if (url === "/api/public/config") return Promise.resolve(jsonResponse(publicConfig({ menu_api: true })));
+    if (url === "/api/public/config") return Promise.resolve(jsonResponse(publicConfig()));
     if (url === "/api/library/menus?limit=24&offset=0") return Promise.resolve(jsonResponse({ menus: [menu], total: 1, limit: 24, offset: 0 }));
     if (url === "/api/library/courses?limit=1&offset=0") return Promise.resolve(jsonResponse({ items: [], total: 0, limit: 1, offset: 0 }));
     return Promise.resolve(jsonResponse({}, 404));
@@ -96,24 +97,6 @@ it("loads and links only the signed-in owner's private menu page when the protoc
   expect(calls).toContain("/api/library/menus?limit=24&offset=0");
   expect(calls.some((url) => url.startsWith("/api/menus/"))).toBe(false);
   expect(calls.some((url) => url.includes("?q="))).toBe(false);
-});
-
-it("does not query private menus when menu protocol support is absent", async () => {
-  window.history.replaceState(null, "", "/library?type=menus");
-  const calls: string[] = [];
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    const url = String(input); calls.push(url);
-    if (url === "/api/auth/me") return Promise.resolve(jsonResponse(user));
-    if (url === "/api/public/config") return Promise.resolve(jsonResponse(publicConfig({ courses_enabled: true })));
-    if (url.startsWith("/api/library/courses?limit=1")) return Promise.resolve(jsonResponse({ items: [], total: 0, limit: 1, offset: 0 }));
-    if (url === "/api/library/recipes?limit=24&offset=0") return Promise.resolve(jsonResponse({ items: [], total: 0, limit: 24, offset: 0 }));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  render(<LibraryRoot />);
-  await screen.findByRole("button", { name: "Recipes" });
-  expect(screen.queryByRole("button", { name: "Menus" })).toBeNull();
-  expect(calls.some((url) => url.startsWith("/api/library/menus"))).toBe(false);
 });
 
 it("restores a multiword URL query and ignores a stale query response", async () => {

@@ -42,26 +42,14 @@ function AdminSettingsPage() {
           </button>
         </section>
       ) : authority.state.status === "ready" &&
-        typeof authority.state.authority.can_manage_instance_settings !== "boolean" ? (
-        <section className="cookbook-dashboard" aria-labelledby="settings-authority-unavailable">
-          <h2 id="settings-authority-unavailable">Instance settings access unavailable</h2>
-          <p>
-            This server did not report the instance settings capability. Settings are unavailable
-            until the server provides it and permissions can be checked again.
-          </p>
-          <button className="button button--green" type="button" onClick={authority.retry}>
-            Retry permissions
-          </button>
-        </section>
-      ) : authority.state.status === "ready" &&
-        authority.state.authority.can_manage_instance_settings !== true ? (
+        !authority.state.authority.can_manage_instance_settings ? (
         <section className="cookbook-dashboard" aria-labelledby="settings-authority-denied">
           <h2 id="settings-authority-denied">Instance settings access required</h2>
           <p>Instance settings are available to the instance owner and administrators.</p>
           <a className="text-link" href="/admin">Return to instance access</a>
         </section>
       ) : authority.state.status === "ready" &&
-        authority.state.authority.can_manage_instance_settings === true ? (
+        authority.state.authority.can_manage_instance_settings ? (
         <FeatureIsland name="Instance settings" loading="instance settings">
           <AdminSettings />
         </FeatureIsland>

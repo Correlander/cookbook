@@ -58,8 +58,7 @@ function LibraryPageView() {
   const [mutationError, setMutationError] = useState("");
   const [busyBookmarkID, setBusyBookmarkID] = useState("");
   const coursesEnabled = publicConfigState.status === "ready" && publicConfigState.config.courses_enabled;
-  const menuApiEnabled = publicConfigState.status === "ready" && publicConfigState.config.menu_api === true;
-  const menuApiChecked = publicConfigState.status !== "loading";
+  const configChecked = publicConfigState.status !== "loading";
   const [hasSavedCourses, setHasSavedCourses] = useState(false);
   const generation = useRef(0);
   const loadingMoreRef = useRef(false);
@@ -132,20 +131,12 @@ function LibraryPageView() {
       setError("");
       return;
     }
-    if (type === "menus" && !menuApiEnabled) {
-      generation.current += 1;
-      setPage(null);
-      setNextOffset(0);
-      setLoading(false);
-      setError("");
-      return;
-    }
     void loadFirstPage(type, authenticatedActorID, type === "recipes" ? query.trim() : "");
     return () => { generation.current += 1; };
-  }, [authenticatedActorID, loadFirstPage, menuApiEnabled, state.status, type, query]);
+  }, [authenticatedActorID, loadFirstPage, state.status, type, query]);
 
   useEffect(() => {
-    if (state.status !== "authenticated" || !menuApiChecked) {
+    if (state.status !== "authenticated" || !configChecked) {
       setHasSavedCourses(false);
       return;
     }
@@ -159,22 +150,9 @@ function LibraryPageView() {
       .then((probe) => { if (active && actorRef.current === actorID) setHasSavedCourses(probe.total > 0); })
       .catch(() => { if (active && actorRef.current === actorID) setHasSavedCourses(false); });
     return () => { active = false; };
-  }, [authenticatedActorID, coursesEnabled, menuApiChecked, state.status]);
-
-  useEffect(() => {
-    if (!menuApiChecked || menuApiEnabled || type !== "menus") return;
-    typeRef.current = "recipes";
-    queryRef.current = "";
-    setType("recipes");
-    setQuery("");
-    const params = new URLSearchParams(window.location.search);
-    params.set("type", "recipes");
-    params.delete("q");
-    window.history.replaceState(null, "", `${window.location.pathname}?${params}`);
-  }, [menuApiChecked, menuApiEnabled, type]);
+  }, [authenticatedActorID, coursesEnabled, configChecked, state.status]);
 
   function selectType(nextType: LibraryType): void {
-    if (nextType === "menus" && !menuApiEnabled) return;
     if (typeRef.current === nextType) return;
     typeRef.current = nextType;
     const params = new URLSearchParams(window.location.search);
@@ -276,7 +254,7 @@ function LibraryPageView() {
             state.status === "anonymous" ? <SignInRequired /> :
               <>
                 <div className="library-type-controls">
-                  <ViewSwitcher label="Library type" value={type === "menus" && !menuApiEnabled ? "recipes" : type} options={libraryTypeOptions.filter((option) => option.value !== "courses" || showCourses).filter((option) => option.value !== "menus" || menuApiEnabled)} onChange={selectType} />
+                  <ViewSwitcher label="Library type" value={type} options={libraryTypeOptions.filter((option) => option.value !== "courses" || showCourses)} onChange={selectType} />
                   {type !== "courses" && <a className="text-link" href={`/create?type=${type}`}>Create {type === "recipes" ? "recipe" : type === "menus" ? "menu" : "cookbook"}</a>}
                 </div>
                 {type === "recipes" && <div className="library-search"><label htmlFor="library-recipe-search">Search your recipes</label><input id="library-recipe-search" type="search" value={query} onChange={(event) => updateQuery(event.currentTarget.value)} placeholder="Recipe name, ingredient or tag" autoComplete="off" /></div>}

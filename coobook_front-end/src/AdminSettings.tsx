@@ -1,28 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { adminSettingsSchema } from "./apiModels.ts";
-import type { AdminSettingsModel, InstancePalette, RegistrationPolicy } from "./apiModels.ts";
+import type { AdminSettingsModel, AnonymousHomePreset, InstancePalette, RegistrationPolicy } from "./apiModels.ts";
 import { readErrorCode, readReply } from "./shared/reply.ts";
 
-function isAnonymousHomePreset(
-  value: unknown,
-): value is "library_first" | "discovery_first" {
-  return value === "library_first" || value === "discovery_first";
-}
-
-function isInstancePalette(value: unknown): value is InstancePalette {
-  return value === "garden" || value === "plum";
-}
-
-function validSiteName(value: unknown): value is string {
-  if (typeof value !== "string") return false;
+function validSiteName(value: string): boolean {
   const trimmed = value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
   return trimmed.length > 0 && Array.from(trimmed).length <= 48 && !/\p{Cc}/u.test(trimmed);
-}
-
-function displaySiteName(value: unknown): string {
-  return validSiteName(value)
-    ? value.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "")
-    : "Cookbook";
 }
 
 type SettingsAccessFailure = "session" | "recent-authentication" | "permission";
@@ -39,12 +22,9 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
     useState<RegistrationPolicy>("invite_only");
   const [revisionRetention, setRevisionRetention] = useState(365);
   const [auditRetention, setAuditRetention] = useState(365);
-  const [anonymousHomePreset, setAnonymousHomePreset] = useState<"library_first" | "discovery_first">("library_first");
-  const [supportsAnonymousHomePreset, setSupportsAnonymousHomePreset] = useState(false);
+  const [anonymousHomePreset, setAnonymousHomePreset] = useState<AnonymousHomePreset>("library_first");
   const [siteName, setSiteName] = useState("Cookbook");
-  const [supportsSiteName, setSupportsSiteName] = useState(false);
   const [palette, setPalette] = useState<InstancePalette>("garden");
-  const [supportsPalette, setSupportsPalette] = useState(false);
   const [confirmPublication, setConfirmPublication] = useState(false);
   const [loadingSettings, setLoadingSettings] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -62,14 +42,23 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
     setRevisionRetention(365);
     setAuditRetention(365);
     setAnonymousHomePreset("library_first");
-    setSupportsAnonymousHomePreset(false);
     setSiteName("Cookbook");
-    setSupportsSiteName(false);
     setPalette("garden");
-    setSupportsPalette(false);
     setConfirmPublication(false);
     setError("");
     setNotice("");
+  }, []);
+
+  const showSettings = useCallback((next: AdminSettingsModel) => {
+    setSettings(next);
+    setSiteName(next.site_name);
+    setPalette(next.palette);
+    setPublicInstance(next.public_instance);
+    setCoursesEnabled(next.courses_enabled);
+    setRegistrationPolicy(next.registration_policy);
+    setRevisionRetention(next.revision_retention_days);
+    setAuditRetention(next.audit_retention_days);
+    setAnonymousHomePreset(next.anonymous_home_preset);
   }, []);
 
   const loadSettings = useCallback(async () => {
@@ -89,21 +78,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
       if (!response.ok) throw new Error("Could not load instance settings.");
       const data = await readReply(response, adminSettingsSchema, "Could not load instance settings.");
       if (!isCurrent()) return;
-      const anonymousHomePreset = isAnonymousHomePreset(data.anonymous_home_preset)
-        ? data.anonymous_home_preset
-        : undefined;
-      setSettings({ ...data, anonymous_home_preset: anonymousHomePreset });
-      setSiteName(displaySiteName(data.site_name));
-      setSupportsSiteName(typeof data.site_name === "string");
-      setPalette(isInstancePalette(data.palette) ? data.palette : "garden");
-      setSupportsPalette(isInstancePalette(data.palette));
-      setPublicInstance(data.public_instance);
-      setCoursesEnabled(data.courses_enabled);
-      setRegistrationPolicy(data.registration_policy);
-      setRevisionRetention(data.revision_retention_days);
-      setAuditRetention(data.audit_retention_days);
-      setAnonymousHomePreset(anonymousHomePreset ?? "library_first");
-      setSupportsAnonymousHomePreset(anonymousHomePreset !== undefined);
+      showSettings(data);
     } catch (loadError) {
       if (isCurrent())
         setLoadError(
@@ -114,7 +89,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
     } finally {
       if (isCurrent()) setLoadingSettings(false);
     }
-  }, [clearSettings]);
+  }, [clearSettings, showSettings]);
 
   useEffect(() => {
     void loadSettings();
@@ -131,14 +106,14 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
     setNotice("");
     try {
       const payload: Record<string, unknown> = {};
-      if (supportsSiteName && siteName !== settings.site_name) {
+      if (siteName !== settings.site_name) {
         if (!validSiteName(siteName))
           throw new Error("Use a name with 1 to 48 characters and no control characters.");
         payload.site_name = siteName.replace(/^\p{White_Space}+|\p{White_Space}+$/gu, "");
       }
-      if (supportsPalette && palette !== settings.palette)
+      if (palette !== settings.palette)
         payload.palette = palette;
-      if (supportsAnonymousHomePreset && anonymousHomePreset !== settings.anonymous_home_preset)
+      if (anonymousHomePreset !== settings.anonymous_home_preset)
         payload.anonymous_home_preset = anonymousHomePreset;
       if (publicInstance !== settings.public_instance)
         payload.public_instance = publicInstance;
@@ -186,21 +161,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
         );
       }
       const updated = await readReply(response, adminSettingsSchema, "Could not save instance settings.");
-      const updatedPreset = isAnonymousHomePreset(updated.anonymous_home_preset)
-        ? updated.anonymous_home_preset
-        : undefined;
-      setSettings({ ...updated, anonymous_home_preset: updatedPreset });
-      setSiteName(displaySiteName(updated.site_name));
-      setSupportsSiteName(typeof updated.site_name === "string");
-      setPalette(isInstancePalette(updated.palette) ? updated.palette : "garden");
-      setSupportsPalette(isInstancePalette(updated.palette));
-      setPublicInstance(updated.public_instance);
-      setCoursesEnabled(updated.courses_enabled);
-      setRegistrationPolicy(updated.registration_policy);
-      setRevisionRetention(updated.revision_retention_days);
-      setAuditRetention(updated.audit_retention_days);
-      setAnonymousHomePreset(updatedPreset ?? "library_first");
-      setSupportsAnonymousHomePreset(updatedPreset !== undefined);
+      showSettings(updated);
       setConfirmPublication(false);
       setNotice("Instance settings saved.");
       onSaved?.(updated);
@@ -304,41 +265,32 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
                 id="instance-site-name"
                 type="text"
                 value={siteName}
-                disabled={!supportsSiteName || saving}
+                disabled={saving}
                 maxLength={96}
                 onChange={(event) => setSiteName(event.currentTarget.value)}
                 autoComplete="off"
               />
               <p className="admin-settings-note">This name appears in the shared application navigation. The Cookbook product footer remains unchanged.</p>
-              <button type="button" className="text-link" disabled={!supportsSiteName || saving || siteName === "Cookbook"} onClick={() => setSiteName("Cookbook")}>Reset site name</button>
-              {!supportsSiteName && <p className="admin-settings-note">This server does not support changing the instance name.</p>}
+              <button type="button" className="text-link" disabled={saving || siteName === "Cookbook"} onClick={() => setSiteName("Cookbook")}>Reset site name</button>
             </div>
-            {supportsAnonymousHomePreset ? (
-              <>
-                <label htmlFor="anonymous-home-preset">Homepage presentation for signed-out visitors</label>
-                <select
-                  id="anonymous-home-preset"
-                  value={anonymousHomePreset}
-                  onChange={(event) => setAnonymousHomePreset(event.target.value as "library_first" | "discovery_first")}
-                >
-                  <option value="library_first">Personal kitchen first</option>
-                  <option value="discovery_first">Browse this instance first</option>
-                </select>
-                <p className="admin-settings-note">
-                  This changes the signed-out Home presentation only. Public browsing and each recipe, cookbook, or course’s visibility remain controlled by their existing settings.
-                </p>
-              </>
-            ) : (
-              <p className="admin-settings-note">
-                This server does not support choosing an anonymous homepage presentation.
-              </p>
-            )}
+            <label htmlFor="anonymous-home-preset">Homepage presentation for signed-out visitors</label>
+            <select
+              id="anonymous-home-preset"
+              value={anonymousHomePreset}
+              onChange={(event) => setAnonymousHomePreset(event.target.value as AnonymousHomePreset)}
+            >
+              <option value="library_first">Personal kitchen first</option>
+              <option value="discovery_first">Browse this instance first</option>
+            </select>
+            <p className="admin-settings-note">
+              This changes the signed-out Home presentation only. Public browsing and each recipe, cookbook, or course’s visibility remain controlled by their existing settings.
+            </p>
             <div className="admin-settings-field">
               <label htmlFor="instance-palette">Appearance</label>
               <select
                 id="instance-palette"
                 value={palette}
-                disabled={!supportsPalette || saving}
+                disabled={saving}
                 onChange={(event) => setPalette(event.currentTarget.value as InstancePalette)}
               >
                 <option value="garden">Garden</option>
@@ -347,12 +299,11 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
               <button
                 type="button"
                 className="text-link"
-                disabled={!supportsPalette || saving || palette === "garden"}
+                disabled={saving || palette === "garden"}
                 onClick={() => setPalette("garden")}
               >
                 Reset appearance
               </button>
-              {!supportsPalette && <p className="admin-settings-note">This server does not support changing the appearance.</p>}
               <p className="admin-settings-note">Changes the instance accent colors. Status, security, and product colors stay fixed.</p>
             </div>
           </section>

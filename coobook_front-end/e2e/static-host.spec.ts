@@ -299,7 +299,7 @@ test('serves Browse aliases with private headers and route-backed type filters',
   const policy = policies.find((item) => item.route === '/discover')?.policy
   expect(policy).toBeTruthy()
   await page.route('**/api/auth/me', (route) => route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthorized"}' }))
-  await page.route('**/api/public/config', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"auth_methods":{"email_link":true,"passkey":false},"registration_policy":"invite_only","public_instance":true,"courses_enabled":true,"anonymous_home_preset":"library_first"}' }))
+  await page.route('**/api/public/config', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"auth_methods":{"email_link":true,"passkey":false},"registration_policy":"invite_only","public_instance":true,"courses_enabled":true,"anonymous_home_preset":"library_first","branding":{"site_name":"Cookbook","palette":"garden"}}' }))
 
   for (const path of ['/discover', '/discover.html']) {
     const response = await page.goto(`${path}?type=cookbooks&keep=query`)
@@ -343,7 +343,7 @@ test('serves Create aliases with private headers and gates creation on sign-in',
 
 test('shows course creation only when the public configuration enables the feature', async ({ page, request }) => {
   await signInWithSyntheticEmail(page, request, 'course-feature@example.test', 'Course Feature')
-  await page.route('**/api/public/config', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"auth_methods":{"email_link":true,"passkey":false},"registration_policy":"invite_only","public_instance":false,"courses_enabled":true,"anonymous_home_preset":"library_first"}' }))
+  await page.route('**/api/public/config', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{"auth_methods":{"email_link":true,"passkey":false},"registration_policy":"invite_only","public_instance":false,"courses_enabled":true,"anonymous_home_preset":"library_first","branding":{"site_name":"Cookbook","palette":"garden"}}' }))
   await page.goto('/create')
   const courseButton = page.getByRole('button', { name: 'Course', exact: true })
   await expect(courseButton).toBeVisible()

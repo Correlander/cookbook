@@ -29,8 +29,6 @@ export class CreatorProfileApiError extends Error {
   }
 }
 
-export { CreatorProfileApiError as CreatorProfileRequestError };
-
 async function requestJSON<Schema extends z.ZodType>(
   url: string,
   schema: Schema,

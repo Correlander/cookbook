@@ -1,11 +1,12 @@
 import { cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import CourseDetailRoot from "./CourseDetailRoot.tsx";
+import { samplePublicConfig } from "../test/samples.ts";
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.history.replaceState(null, "", "/course?id=course-1"); });
 function json(body: unknown, status = 200) { return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }); }
 function publicConfig(courses_enabled: boolean) {
-  return { auth_methods: { email_link: true, passkey: false }, registration_policy: "invite_only", public_instance: false, courses_enabled };
+  return { ...samplePublicConfig(), auth_methods: { email_link: true, passkey: false }, registration_policy: "invite_only", public_instance: false, courses_enabled };
 }
 
 it("keeps disabled course content behind the feature gate and links to reference management", async () => {

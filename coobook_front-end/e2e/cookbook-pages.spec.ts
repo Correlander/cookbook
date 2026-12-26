@@ -116,6 +116,7 @@ test("signed-in legacy cookbook hashes land on the access collection without pub
         is_admin: false,
         owner_claimed: false,
         can_manage_instance_roles: false,
+        can_manage_instance_settings: false,
       } });
     if (url.pathname === "/api/cookbooks")
       return route.fulfill({ status: 200, contentType: "application/json", json: [{

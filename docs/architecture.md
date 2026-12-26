@@ -42,6 +42,10 @@ The tables are defined once, in `schema.sql`. An empty database is filled from i
 - Accounts, administrators, the instance owner, recipe owners and credited creators are five separate ideas. None implies another.
 - Bookmarks and menu entries are pointers. They are re-checked on every read, and become "unavailable" without saying what they pointed to.
 
+### Photos
+
+`convertPhoto` in `photo.go` runs every new photo through [libvips](https://www.libvips.org/), using its command line tools. They come from the system's packages, so the Go program still builds without C code, and a hostile or huge photo is opened in a separate process. Only the picture is written to the new file, so there is no list of hidden details to keep up to date.
+
 ### Saving a recipe
 
 `commitRecipeMutation` writes the recipe, its revision and its cookbook links in one transaction, after checking the version number. If any part fails, nothing is saved.

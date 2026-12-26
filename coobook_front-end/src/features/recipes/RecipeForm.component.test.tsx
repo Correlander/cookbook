@@ -615,7 +615,7 @@ it("keeps a new recipe open when its photo fails, then retries on the same recip
 
   const alert = await screen.findByRole("alert");
   expect(alert.textContent).toContain("Your recipe is saved, but the photo couldn’t be added.");
-  expect(alert.textContent).toContain("isn’t a JPEG, PNG or WebP");
+  expect(alert.textContent).toContain("isn’t a JPEG, PNG, WebP or HEIC");
   expect(onCreated).not.toHaveBeenCalled();
 
   fireEvent.click(await screen.findByRole("button", { name: "Save changes" }));
@@ -667,11 +667,11 @@ it("keeps the saved edit when the photo can't be sent and the form is closed", a
 it("says straight away that a photo is too large", async () => {
   mount(vi.fn(() => Promise.resolve(response([]))), recipe);
   const file = new File(["x"], "huge.jpg", { type: "image/jpeg" });
-  Object.defineProperty(file, "size", { value: 5 * 1024 * 1024 + 1 });
+  Object.defineProperty(file, "size", { value: 25 * 1024 * 1024 + 1 });
   fireEvent.change(await screen.findByLabelText(/^Photo/), {
     target: { files: [file] },
   });
-  expect(screen.getByRole("alert").textContent).toContain("larger than 5 MiB");
+  expect(screen.getByRole("alert").textContent).toContain("larger than 25 MiB");
 });
 
 it("keeps step times when editing and saves changed ones", async () => {

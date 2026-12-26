@@ -33,6 +33,27 @@ function answerConfirmation(page: Page, accept: boolean): Promise<string> {
   });
 }
 
+// A flat picture, 64 by 48, in the format that iPhones use.
+const iphonePhoto = Buffer.from(
+  "AAAAHGZ0eXBoZWljAAAAAG1pZjFoZWljbWlhZgAAA35tZXRhAAAAAAAAACFoZGxyAAAAAAAAAABwaWN0AAAAAAAAAAAAAAAAAAAAAA5waXRtAAAAAAABAAAAImlsb2MAAAAAREAAAQABAAAAAAOiAAEAAAAAAAAAHgAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGh2YzEAAAAC/mlwcnAAAALeaXBjbwAAAHZodmNDAQNwAAAAAAAAAAAAHvAA/P34+AAADwMgAAEAGEABDAH//wNwAAADAJAAAAMAAAMAHroCQCEAAQAqQgEBA3AAAAMAkAAAAwAAAwAeoCCBBZbq5Ka5uAhoMCAAAAMAIAAAAwAhIgABAAZEAcFzwIkAAAAUaXNwZQAAAAAAAABAAAAAQAAAAChjbGFwAAAAQAAAAAEAAAAwAAAAAQAAAAAAAAAC////8AAAAAIAAAIUY29scnByb2YAAAIIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAAGRyWFlaAAABVAAAABRnWFlaAAABaAAAABRiWFlaAAABfAAAABR3dHB0AAABkAAAABRyVFJDAAABpAAAAChnVFJDAAABpAAAAChiVFJDAAABpAAAAChjcHJ0AAABzAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAEYAAAAcAEQAaQBzAHAAbABhAHkAIABQADMAIABHAGEAbQB1AHQAIAB3AGkAdABoACAAcwBSAEcAQgAgAFQAcgBhAG4AcwBmAGUAcgAAWFlaIAAAAAAAAIPeAAA9vv///7tYWVogAAAAAAAASr4AALE2AAAKuVhZWiAAAAAAAAAoOwAAEQwAAMjNWFlaIAAAAAAAAPbWAAEAAAAA0y1wYXJhAAAAAAAEAAAAAmZmAADypwAADVkAABPQAAAKWwAAAAAAAAAAbWx1YwAAAAAAAAABAAAADGVuVVMAAAAgAAAAHABHAG8AbwBnAGwAZQAgAEkAbgBjAC4AIAAyADAAMQA2AAAAEHBpeGkAAAAAAwgICAAAABhpcG1hAAAAAAAAAAEAAQWBAoMEBQAAACZtZGF0AAAAGigBrwngOSMkv//f4///kW7kPy6RK1Y6nc/A",
+  "base64",
+);
+
+test("a photo straight from an iPhone shows on the recipe", async ({ page }) => {
+  await signInWithSyntheticEmail(page, page.request, "photo-cook@example.test", "Photo Cook");
+  await page.getByRole("button", { name: "Add a recipe" }).last().click();
+  const form = page.getByRole("dialog", { name: "Add a recipe" });
+  await form.getByLabel("Title", { exact: true }).fill("Photographed stew");
+  await form.getByLabel("Ingredient 1", { exact: true }).fill("beans");
+  await form.getByLabel("Step 1", { exact: true }).fill("Simmer.");
+  await form.getByLabel(/^Photo/).setInputFiles({ name: "IMG_0001.HEIC", mimeType: "image/heic", buffer: iphonePhoto });
+  await form.getByRole("button", { name: "Save recipe" }).click();
+  await expect(form).toBeHidden();
+  await page.getByRole("button", { name: "Open Photographed stew" }).first().click();
+  const photo = page.getByRole("dialog", { name: "Photographed stew" }).locator('img[src*="/image"]').first();
+  await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(64);
+});
+
 test("a cook saves, finds, edits, restores, bins and recovers a recipe", async ({ page }) => {
   await signInWithSyntheticEmail(page, page.request, "everyday-cook@example.test", "Everyday Cook");
 

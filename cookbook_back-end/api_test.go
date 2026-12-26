@@ -52,7 +52,7 @@ func TestPortableExportAndImportKeepOwnershipAndPrivacySafe(t *testing.T) {
 	if err := png.Encode(&imageData, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
 		t.Fatal(err)
 	}
-	imageName := newID() + ".png"
+	imageName := newID() + ".webp"
 	if err := os.WriteFile(filepath.Join(mediaDir, imageName), imageData.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -800,7 +800,7 @@ func TestRecipeImageUploadAccessAndRevisionRestore(t *testing.T) {
 	upload := func(cookie *http.Cookie, data []byte) *httptest.ResponseRecorder {
 		var body bytes.Buffer
 		writer := multipart.NewWriter(&body)
-		part, err := writer.CreateFormFile("image", "food.png")
+		part, err := writer.CreateFormFile("image", "food.webp")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -843,7 +843,7 @@ func TestRecipeImageUploadAccessAndRevisionRestore(t *testing.T) {
 	ownerFetch.AddCookie(&http.Cookie{Name: sessionCookie, Value: ownerToken})
 	privateFetch = httptest.NewRecorder()
 	h.ServeHTTP(privateFetch, ownerFetch)
-	if privateFetch.Code != http.StatusOK || privateFetch.Header().Get("Content-Type") != "image/png" || privateFetch.Header().Get("Cache-Control") != "private, no-store" {
+	if privateFetch.Code != http.StatusOK || privateFetch.Header().Get("Content-Type") != "image/webp" || privateFetch.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("owner image response = %d content-type=%q cache-control=%q", privateFetch.Code, privateFetch.Header().Get("Content-Type"), privateFetch.Header().Get("Cache-Control"))
 	}
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1; UPDATE recipes SET visibility='public' WHERE id='private-recipe'; UPDATE recipe_publication_policy SET publication_state='published' WHERE recipe_id='private-recipe'`); err != nil {
@@ -858,7 +858,7 @@ func TestRecipeImageUploadAccessAndRevisionRestore(t *testing.T) {
 	if invalid.Code != http.StatusBadRequest {
 		t.Fatalf("spoofed upload status = %d, want 400", invalid.Code)
 	}
-	tooLarge := upload(&http.Cookie{Name: sessionCookie, Value: ownerToken}, make([]byte, maxRecipeImageBytes+1))
+	tooLarge := upload(&http.Cookie{Name: sessionCookie, Value: ownerToken}, make([]byte, maxPhotoUploadBytes+1))
 	if tooLarge.Code != http.StatusBadRequest {
 		t.Fatalf("oversized upload status = %d, want 400", tooLarge.Code)
 	}

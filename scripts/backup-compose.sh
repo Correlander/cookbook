@@ -103,7 +103,7 @@ compose run -T --rm --no-deps --user 0:0 \
 	for file in media/*; do
 		[ -e "$file" ] || continue
 		name=${file#media/}
-		printf "%s\n" "$name" | grep -Eq "^[a-fA-F0-9]{32}\\.(jpg|png|webp)$" || { echo "unexpected media file: $name" >&2; exit 1; }
+		printf "%s\n" "$name" | grep -Eq "^[a-fA-F0-9]{32}\\.webp$" || { echo "unexpected media file: $name" >&2; exit 1; }
 		[ -f "$file" ] && [ ! -L "$file" ] || { echo "media entries must be regular files" >&2; exit 1; }
 	done
 	set -- cookbook.db

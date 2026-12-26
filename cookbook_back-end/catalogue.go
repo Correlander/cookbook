@@ -20,6 +20,11 @@ import (
 //
 // It holds only what a signed-out visitor can already read here. Nothing is
 // ever sent out: the other site asks.
+//
+// A long list comes in pages, each naming the next. Someone who reads them all
+// has every public recipe, so a recipe that is in none of them isn't public. The
+// pages follow the order in which recipes were made, which never changes, so
+// that editing a recipe can't move it past someone who is halfway through.
 const (
 	catalogueAddress    = "/api/public/catalogue"
 	catalogueVersion    = "https://jsonfeed.org/version/1.1"
@@ -32,6 +37,7 @@ type catalogue struct {
 	Title       string            `json:"title"`
 	HomePageURL string            `json:"home_page_url"`
 	FeedURL     string            `json:"feed_url"`
+	NextURL     string            `json:"next_url,omitempty"`
 	Cookbook    catalogueSite     `json:"_cookbook"`
 	Items       []json.RawMessage `json:"items"`
 }
@@ -39,9 +45,6 @@ type catalogue struct {
 // JSON Feed asks that additions of our own start with an underscore.
 type catalogueSite struct {
 	Cookbooks []catalogueBook `json:"cookbooks"`
-	// RecipeCount is larger than the list when a site is too big for it. The
-	// list then holds the most recently updated recipes.
-	RecipeCount int `json:"recipe_count"`
 }
 
 type catalogueBook struct {
@@ -78,11 +81,12 @@ const catalogueBooksQuery = `SELECT c.id,c.title,c.description FROM cookbooks c 
 	WHERE s.public_instance=1 AND c.visibility='public' ORDER BY lower(c.title),c.id`
 
 // A recipe can also be in cookbooks that aren't public. Those are left out.
-const catalogueRecipesQuery = `SELECT COUNT(*) OVER (),r.id,r.creator_name,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.version,r.created_at,r.updated_at,r.image_path,
+const catalogueRecipesQuery = `SELECT r.id,r.creator_name,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.version,r.created_at,r.updated_at,r.image_path,
 	(SELECT json_group_array(c.id) FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id WHERE cr.recipe_id=r.id AND c.visibility='public')
 	FROM recipes r JOIN recipe_publication_policy p ON p.recipe_id=r.id JOIN instance_settings s ON s.id=1
 	WHERE s.public_instance=1 AND r.deleted_at IS NULL AND r.visibility='public' AND p.publication_state='published'
-	ORDER BY r.updated_at DESC,r.id LIMIT ?`
+	AND (?='' OR (r.created_at,r.id)<(?,?))
+	ORDER BY r.created_at DESC,r.id DESC LIMIT ?`
 
 type catalogueHandler struct {
 	db     *sql.DB
@@ -90,7 +94,7 @@ type catalogueHandler struct {
 }
 
 func (h catalogueHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	list, err := readCatalogue(r.Context(), h.db, h.origin)
+	list, err := readCatalogue(r.Context(), h.db, h.origin, r.URL.Query().Get("after"))
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
@@ -117,8 +121,9 @@ func (h catalogueHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(body)
 }
 
-// readCatalogue returns sql.ErrNoRows when the site isn't public.
-func readCatalogue(ctx context.Context, db *sql.DB, origin string) (catalogue, error) {
+// readCatalogue reads one page: the first, or the one after the place that the
+// page before it named. It returns sql.ErrNoRows when the site isn't public.
+func readCatalogue(ctx context.Context, db *sql.DB, origin, after string) (catalogue, error) {
 	list := catalogue{
 		Version: catalogueVersion, HomePageURL: origin, FeedURL: origin + catalogueAddress,
 		Cookbook: catalogueSite{Cookbooks: []catalogueBook{}}, Items: []json.RawMessage{},
@@ -134,7 +139,7 @@ func readCatalogue(ctx context.Context, db *sql.DB, origin string) (catalogue, e
 	if err := addCatalogueBooks(ctx, tx, &list); err != nil {
 		return list, err
 	}
-	if err := addCatalogueRecipes(ctx, tx, &list, origin); err != nil {
+	if err := addCatalogueRecipes(ctx, tx, &list, origin, after); err != nil {
 		return list, err
 	}
 	return list, tx.Commit()
@@ -156,17 +161,18 @@ func addCatalogueBooks(ctx context.Context, tx *sql.Tx, list *catalogue) error {
 	return rows.Err()
 }
 
-func addCatalogueRecipes(ctx context.Context, tx *sql.Tx, list *catalogue, origin string) error {
-	rows, err := tx.QueryContext(ctx, catalogueRecipesQuery, catalogueMaxRecipes)
+func addCatalogueRecipes(ctx context.Context, tx *sql.Tx, list *catalogue, origin, after string) error {
+	afterID, afterCreated, _ := strings.Cut(after, " ")
+	rows, err := tx.QueryContext(ctx, catalogueRecipesQuery, afterID, afterCreated, afterID, catalogueMaxRecipes+1)
 	if err != nil {
 		return err
 	}
 	defer rows.Close()
-	size := 0
+	size, last := 0, ""
 	for rows.Next() {
 		var item publicRecipeDetail
 		var ingredients, steps, tags, imagePath, books string
-		if err := rows.Scan(&list.Cookbook.RecipeCount, &item.ID, &item.CreatorName, &item.Title, &item.Description, &ingredients, &steps, &item.Servings, &item.PrepTime, &item.CookTime, &tags, &item.Version, &item.CreatedAt, &item.UpdatedAt, &imagePath, &books); err != nil {
+		if err := rows.Scan(&item.ID, &item.CreatorName, &item.Title, &item.Description, &ingredients, &steps, &item.Servings, &item.PrepTime, &item.CookTime, &tags, &item.Version, &item.CreatedAt, &item.UpdatedAt, &imagePath, &books); err != nil {
 			return err
 		}
 		var bookIDs []string
@@ -180,10 +186,13 @@ func addCatalogueRecipes(ctx context.Context, tx *sql.Tx, list *catalogue, origi
 		if err != nil {
 			return err
 		}
-		if size += len(encoded); size > catalogueMaxBytes {
+		size += len(encoded)
+		if len(list.Items) == catalogueMaxRecipes || (size > catalogueMaxBytes && len(list.Items) > 0) {
+			list.NextURL = origin + catalogueAddress + "?after=" + url.QueryEscape(last)
 			break
 		}
 		list.Items = append(list.Items, encoded)
+		last = item.ID + " " + item.CreatedAt
 	}
 	return rows.Err()
 }

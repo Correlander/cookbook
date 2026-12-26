@@ -11,7 +11,6 @@ function recipe(id: string, title: string, ...cookbookIDs: string[]) {
 const offer: SiteOffer = {
   site_name: "Chef Ana",
   site_host: "chef.example.com",
-  recipe_count: 4,
   follow_id: "",
   choices: { everything: false, cookbook_ids: [], recipe_ids: [] },
   cookbooks: [{ id: "pasta", title: "Weeknight pasta", description: "" }, { id: "bread", title: "Bread at home", description: "" }],

@@ -41,23 +41,6 @@ VALUES('book-a','owner-b','viewer','membership-created');`)
 	}
 }
 
-func applyOwnerTestDDL(t *testing.T, db *sql.DB) {
-	t.Helper()
-	for i := 0; i < 2; i++ { // The actual migration body is replay-safe.
-		tx, err := db.BeginTx(context.Background(), nil)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := ApplyInstanceOwnerDDL(context.Background(), tx); err != nil {
-			_ = tx.Rollback()
-			t.Fatal(err)
-		}
-		if err := tx.Commit(); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
 func assertOwnerUserAndContentPreserved(t *testing.T, db *sql.DB) {
 	t.Helper()
 	rows, err := db.Query(`SELECT id,is_admin FROM users ORDER BY id`)
@@ -98,9 +81,8 @@ func assertOwnerUserAndContentPreserved(t *testing.T, db *sql.DB) {
 	}
 }
 
-func TestApplyInstanceOwnerDDLIsIdempotentAndSeedsUnclaimedAuthority(t *testing.T) {
+func TestNewDatabaseHasUnclaimedAuthority(t *testing.T) {
 	db := ownerTestDB(t, ":memory:")
-	applyOwnerTestDDL(t, db)
 	var owner sql.NullString
 	var generation int64
 	if err := db.QueryRow(`SELECT owner_user_id,generation FROM instance_authority WHERE singleton_id=1`).Scan(&owner, &generation); err != nil {
@@ -109,7 +91,7 @@ func TestApplyInstanceOwnerDDLIsIdempotentAndSeedsUnclaimedAuthority(t *testing.
 	if owner.Valid || generation != 0 {
 		t.Fatalf("authority owner=%v generation=%d, want unclaimed generation 0", owner, generation)
 	}
-	if !migrationObjectExists(t, db, "index", "one_pending_owner_transfer") {
+	if !databaseObjectExists(t, db, "index", "one_pending_owner_transfer") {
 		t.Fatal("partial unique index for pending transfers was not installed")
 	}
 	assertOwnerUserAndContentPreserved(t, db)

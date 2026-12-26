@@ -24,7 +24,7 @@ function MenuDetailPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const ids = params.getAll("id");
-    setMenuID(params.size === 1 && ids.length === 1 && MENU_ID_PATTERN.test(ids[0] ?? "") ? ids[0]! : "");
+    setMenuID(params.size === 1 && ids.length === 1 && MENU_ID_PATTERN.test(ids[0] ?? "") ? ids[0] : "");
   }, []);
 
   const ready = config.status === "ready";

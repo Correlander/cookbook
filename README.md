@@ -10,7 +10,7 @@ You run Cookbook on your own server. Everything starts private. The people you i
 - **Cookbooks** you share with people as viewers or editors.
 - **Meals:** put recipes in a menu, pick a serving time, and get start times, one cooking screen and one shopping list.
 - **Following:** read a public cookbook from someone else's Cookbook site, kept up to date.
-- **Optional:** public browsing, courses, and signed recipe exchange between servers. All three are off by default.
+- **Optional:** public browsing and courses. Both are off by default.
 - **Your data stays yours:** personal export and import, and full-server backup.
 
 ## Try it
@@ -37,7 +37,7 @@ Cookbook is then at <http://localhost:8080>. To sign in the first time, either s
 | [Architecture](docs/architecture.md) | How the code is arranged, and why |
 | [Working on Cookbook](AGENTS.md) | Commands, rules and recipes for changing the code, for people and AI tools |
 
-Reference, for changing one particular feature: [publishing](docs/recipe-publication.md), [credits and profiles](docs/creator-profiles.md), [export files](docs/export-format.md), [federation](docs/federation.md).
+Reference, for changing one particular feature: [publishing](docs/recipe-publication.md), [credits and profiles](docs/creator-profiles.md), [export files](docs/export-format.md).
 
 These documents describe what the app does now. Ideas and planned features are in [issues](https://github.com/Correlander/cookbook/issues).
 

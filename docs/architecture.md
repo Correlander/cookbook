@@ -20,20 +20,20 @@ How the code is arranged and why. Read [How Cookbook works](how-it-works.md) fir
 
 ## Go API
 
-Nearly everything is one `package main`, with a file per feature. Three parts are separate packages under `internal/`: `menus` (menu storage) and the two federation message formats.
+Nearly everything is one `package main`, with a file per feature. Menu storage is a separate package, `internal/menus`.
 
 A request passes through these layers:
 
 1. `securityHeaders` and a guard that rejects ambiguous `/api` paths.
-2. A route table. `routes.go` holds public routes and those with special wrappers. Everything else goes to the `switch` in `apiHandler.ServeHTTP` in `api.go`.
-3. Wrappers: `csrfProtection` (the request came from this site), `requireSession`, `auditChanges`, and `requireRecentAuthentication` for sensitive actions.
+2. The route list, `apiRoutes` in `routes.go`. Each line names the address, the handler, and who may use it: `anyone`, `signedIn` or `recentlySignedIn`.
+3. `requireAccess` applies that level. It also checks that a change came from this site's own pages, and records changes by signed-in people in the audit log.
 4. The feature's handler, which checks access, validates, and writes in one transaction.
 
 ### Data
 
 SQLite runs with write-ahead logging, foreign keys on, and **one connection**. One connection makes write ordering simple, but code that asks for a second one while holding the first will hang.
 
-Database changes are numbered entries in `migrations.go`. Each is recorded with a checksum when applied, and the server refuses to start if an applied one has been edited.
+The tables are defined once, in `schema.sql`. An empty database is filled from it, and the server refuses to start with a database whose tables differ.
 
 ### Access
 
@@ -44,20 +44,20 @@ Database changes are numbered entries in `migrations.go`. Each is recorded with 
 
 ### Saving a recipe
 
-`commitRecipeMutation` writes the recipe, its revision, its cookbook links and any federation message in one transaction, after checking the version number. If any part fails, nothing is saved.
+`commitRecipeMutation` writes the recipe, its revision and its cookbook links in one transaction, after checking the version number. If any part fails, nothing is saved.
 
 ### Background work
 
-Started in `main.go`: sign-in cleanup (hourly), trash and history cleanup (daily), checking followed cookbooks (hourly), sending federation messages (every five seconds), and filling in search data for saved remote recipes at startup.
+Started in `main.go`: sign-in cleanup (hourly), trash and history cleanup (daily), and checking followed cookbooks (hourly).
 
 ### Requests to other sites
 
-Following and federation share one HTTP client. It only connects over verified HTTPS to public internet addresses, checks the address at connection time, ignores proxy settings, and doesn't follow redirects. Use it for anything that contacts an address a person typed in.
+Following uses the HTTP client from `buildOutboundClient`. It only connects over verified HTTPS to public internet addresses, checks the address at connection time, ignores proxy settings, and doesn't follow redirects. Use it for anything that contacts an address a person typed in.
 
 ## Pages
 
 - `src/pages/` has one file per URL. Each mounts a root from `src/app/`, and roots don't depend on each other. `scripts/static-routes.mjs` lists every page, and a test fails if one is missing.
-- `src/features/` has the UI and API calls by feature. `src/apiModels.ts` has shared types.
+- `src/features/` has the UI and API calls by feature. `src/apiModels.ts` has a schema for each server reply, and the types come from it.
 - Item pages take the ID in the query, such as `/recipe?id=…`, because the pages are built before any recipe exists.
 - `GET /api/public/config` tells the pages which sign-in methods and optional features are on. It is for display. The API enforces the rules regardless.
 

@@ -1,4 +1,4 @@
-export type AnonymousHomePreset = "library_first" | "discovery_first";
+type AnonymousHomePreset = "library_first" | "discovery_first";
 
 interface AnonymousHomeProps {
   preset: AnonymousHomePreset;

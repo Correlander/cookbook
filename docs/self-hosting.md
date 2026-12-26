@@ -14,7 +14,7 @@ How to install Cookbook on a server and look after it. The examples use `docker 
 
 Compose runs two containers. `frontend` is Caddy: it serves the built pages and passes `/api` requests on. `cookbook` is the Go program. Only Caddy is reachable, and only from the same machine, which is why you need a reverse proxy.
 
-Everything worth keeping is in the `cookbook-data` volume: the database, `media/` and `secrets/`. `docker compose down` keeps it. [Back it up](backup-and-recovery.md) before updating.
+Everything worth keeping is in the `cookbook-data` volume: the database and `media/`. `docker compose down` keeps it. [Back it up](backup-and-recovery.md) before updating.
 
 ## Settings
 
@@ -30,15 +30,13 @@ These go in `cookbook_back-end/.env` and take effect on restart.
 | `COOKBOOK_EMAIL_COMMAND` | none | A program that sends the mail, instead of SMTP |
 | `COOKBOOK_TRASH_RETENTION_DAYS` | `30` | Days before trashed recipes are deleted for good. `0` keeps them |
 | `COOKBOOK_TRUSTED_PROXIES` | none | Address ranges (CIDR) of proxies whose `X-Forwarded-For` header is believed. Only list proxies you control |
-| `COOKBOOK_FEDERATION_ORIGIN` | none | This server's permanent identity for [federation](federation.md). Can't change once federation has been on |
 | `COOKBOOK_RP_ID` | host of the public URL | Passkey domain. Rarely needed |
 | `COOKBOOK_RP_ORIGIN` | the public URL | Passkey origin. Must match the public URL |
 | `COOKBOOK_ADDR` | `127.0.0.1:8000` | Where the Go program listens. Compose sets this |
 | `COOKBOOK_DATABASE` | `cookbook.db` | Database file. Its folder must exist. Compose sets this |
 | `COOKBOOK_MEDIA_DIR` | `media` beside the database | Photos. Compose sets this |
-| `COOKBOOK_FEDERATION_KEY_DIR` | `secrets` beside the database | Server signing key. Leave it alone with Compose, or backups won't find the key |
 
-Everything else is changed in the app under instance settings: public browsing, registration, courses, federation, site name, colors, the signed-out home page, and how long version history and the audit log are kept (365 days by default). Public browsing is off by default. Turning it on while public recipes or cookbooks already exist asks for a second confirmation.
+Everything else is changed in the app under instance settings: public browsing, registration, courses, site name, colors, the signed-out home page, and how long version history and the audit log are kept (365 days by default). Public browsing is off by default. Turning it on while public recipes or cookbooks already exist asks for a second confirmation.
 
 ### Sending email with your own program
 
@@ -89,7 +87,7 @@ For the first administrator, or for adding a family member on a server without e
 
 ### Instance ownership
 
-An **administrator** manages people and settings. The **instance owner** also decides who is an administrator, and controls the server's federation key. Neither can read other people's private recipes.
+An **administrator** manages people and settings. The **instance owner** also decides who is an administrator. Neither can read other people's private recipes.
 
 A new server has no owner until you run `owner claim`. Until then, administrators have those powers. An owner can hand over to someone else in the app. `owner recover` is for when that isn't possible; it is recorded in the audit log and doesn't sign you in as anyone.
 

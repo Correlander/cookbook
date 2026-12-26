@@ -50,29 +50,6 @@ type passkeySummary struct {
 	LastUsed  string `json:"last_used_at,omitempty"`
 }
 
-func (h passkeyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch {
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/passkey/enrollment/begin":
-		h.enrollmentBegin(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/passkey/enrollment/finish":
-		h.enrollmentFinish(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/passkey/register/begin":
-		h.beginRegistration(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/passkey/register/finish":
-		h.finishRegistration(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/passkey/login/begin":
-		h.beginLogin(w, r)
-	case r.Method == http.MethodPost && r.URL.Path == "/api/auth/passkey/login/finish":
-		h.finishLogin(w, r)
-	case r.Method == http.MethodGet && r.URL.Path == "/api/auth/passkeys":
-		h.list(w, r)
-	case r.Method == http.MethodDelete && strings.HasPrefix(r.URL.Path, "/api/auth/passkeys/"):
-		h.remove(w, r, strings.TrimPrefix(r.URL.Path, "/api/auth/passkeys/"))
-	default:
-		writeError(w, http.StatusNotFound, "not_found")
-	}
-}
-
 func (h passkeyHandler) beginRegistration(w http.ResponseWriter, r *http.Request) {
 	allowed, err := allowAuthRequestContext(r.Context(), h.db, r, "passkey-registration", 30, time.Hour, h.trustedProxies)
 	if writeAuthRateLimitError(w, err) {
@@ -224,7 +201,8 @@ func (h passkeyHandler) list(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
-func (h passkeyHandler) remove(w http.ResponseWriter, r *http.Request, id string) {
+func (h passkeyHandler) remove(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	credentialID, err := hex.DecodeString(id)
 	if err != nil || len(credentialID) == 0 {
 		writeError(w, http.StatusNotFound, "not_found")

@@ -41,9 +41,6 @@ func purgeExpiredAuthStateContext(ctx context.Context, db *sql.DB, now time.Time
 		}
 	}
 	return withImmediateSQLiteWriteTx(ctx, db, func(tx sqliteExecutor) error {
-		if err := purgeExpiredFederationNonceBatch(ctx, tx, now); err != nil {
-			return err
-		}
 		return purgeStaleAuthRateLimitBatch(ctx, tx, now)
 	})
 }

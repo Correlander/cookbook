@@ -11,7 +11,6 @@ Reference for the file a person downloads from account security, and how it is i
 - **Links between items survive only inside the file.** If a lesson or menu points to a recipe that isn't exported, the entry stays but its link is dropped and counted in the result.
 - **Credits become unverified claims.** They are never attached to a profile on the new server. Someone else's private profile is left out.
 - **Bookmarks stay bookmarks.** They give no access, and don't attach themselves to imported copies.
-- **Saved snapshots** of recipes from other servers are imported as plain bookmarks unless the person ticks the option to keep the content, which sends `X-Cookbook-Preserve-Personal-Snapshots: true`. Kept content is marked as unverified. A snapshot an administrator has restricted or removed stops the export.
 
 ## Limits
 

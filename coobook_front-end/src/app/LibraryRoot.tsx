@@ -298,8 +298,7 @@ function libraryIdentity(item: LibraryItem): string {
   if ("menu" in item) return `menu:${item.menu.id}`;
   if (item.availability === "unavailable") return `bookmark:${item.bookmark_id ?? ""}`;
   if ("course" in item) return `course:${item.course.id}`;
-  if ("target_kind" in item && item.target_kind === "remote") return `remote:${item.remote_recipe?.object_uri ?? ""}`;
-  if ("target_kind" in item) return `local:${item.recipe?.id ?? ""}`;
+  if ("recipe" in item) return `recipe:${item.recipe.id}`;
   return `cookbook:${item.cookbook?.id ?? ""}`;
 }
 

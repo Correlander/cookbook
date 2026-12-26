@@ -61,7 +61,8 @@ func (h apiHandler) adminUsers(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
-func (h apiHandler) adminUserByID(w http.ResponseWriter, r *http.Request, id string) {
+func (h apiHandler) adminUserByID(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	if r.Method != http.MethodPatch {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return

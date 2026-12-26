@@ -52,7 +52,7 @@ function nextAction(dishes: MealDish[], waiting: MealDish[], due: MealDish[], ne
   if (due.length > 0) return `Start now: ${due.map((dish) => dish.name).join(", ")}`;
   if (next?.startAt) return `Next: start ${next.name} at ${formatClock(next.startAt, now)}`;
   if (waiting.length > 0) return "Start each dish when you’re ready.";
-  return dishes.every((dish) => steps[dish.id]! >= dish.steps.length) ? "Everything is ready. Time to eat." : "Every dish is started.";
+  return dishes.every((dish) => steps[dish.id] >= dish.steps.length) ? "Everything is ready. Time to eat." : "Every dish is started.";
 }
 
 function DishCard({ dish, now, step, onStep }: { dish: MealDish; now: number; step: number | undefined; onStep: (step: number | null) => void }) {
@@ -68,8 +68,8 @@ function DishCard({ dish, now, step, onStep }: { dish: MealDish; now: number; st
       </span>
       <h3 id={headingID}>{dish.name}</h3>
       {dish.note && <p>{dish.note}</p>}
-      {step !== undefined && !ready && <p className="meal-dish__step">{dish.steps[step]!.text}</p>}
-      {step !== undefined && !ready && stepTiming(dish.steps[step]!) && <p>{stepTiming(dish.steps[step]!)}</p>}
+      {step !== undefined && !ready && <p className="meal-dish__step">{dish.steps[step].text}</p>}
+      {step !== undefined && !ready && stepTiming(dish.steps[step]) && <p>{stepTiming(dish.steps[step])}</p>}
       {ready && dish.servingNote && <p>{dish.servingNote}</p>}
       {dish.ingredients.length > 0 && !ready && (
         <details>

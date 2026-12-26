@@ -22,17 +22,6 @@ type sessionSummary struct {
 	Current   bool   `json:"current"`
 }
 
-func (h sessionHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	switch {
-	case r.Method == http.MethodGet && r.URL.Path == "/api/auth/sessions":
-		h.list(w, r)
-	case r.Method == http.MethodDelete && r.PathValue("id") != "":
-		h.revoke(w, r, r.PathValue("id"))
-	default:
-		http.NotFound(w, r)
-	}
-}
-
 func (h sessionHandler) list(w http.ResponseWriter, r *http.Request) {
 	uid := authenticatedUser(r)
 	cookie, err := r.Cookie(sessionCookie)
@@ -65,7 +54,8 @@ func (h sessionHandler) list(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, items)
 }
 
-func (h sessionHandler) revoke(w http.ResponseWriter, r *http.Request, id string) {
+func (h sessionHandler) revoke(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
 	if len(id) > 64 {
 		writeError(w, http.StatusNotFound, "session_not_found")
 		return

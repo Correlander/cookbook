@@ -11,30 +11,6 @@ import (
 	"unicode"
 )
 
-const instanceOwnerSchemaDDL = `CREATE TABLE IF NOT EXISTS instance_authority (
-  singleton_id INTEGER PRIMARY KEY CHECK (singleton_id = 1),
-  owner_user_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
-  owner_claimed_at TEXT,
-  generation INTEGER NOT NULL DEFAULT 0 CHECK (generation >= 0),
-  CHECK (
-    (owner_user_id IS NULL AND owner_claimed_at IS NULL AND generation = 0)
-    OR (owner_user_id IS NOT NULL AND owner_claimed_at IS NOT NULL AND generation >= 1)
-  )
-);
-INSERT OR IGNORE INTO instance_authority(singleton_id) VALUES (1);
-CREATE TABLE IF NOT EXISTS instance_owner_transfers (
-  id TEXT PRIMARY KEY,
-  from_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  to_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  state TEXT NOT NULL CHECK (state IN ('pending','accepted','cancelled','expired')),
-  created_at TEXT NOT NULL,
-  expires_at TEXT NOT NULL,
-  completed_at TEXT,
-  CHECK (from_user_id <> to_user_id)
-);
-CREATE UNIQUE INDEX IF NOT EXISTS one_pending_owner_transfer
-  ON instance_owner_transfers(state) WHERE state = 'pending';`
-
 const instanceOwnerTransferLifetime = 7 * 24 * time.Hour
 
 var (
@@ -89,16 +65,6 @@ type InstanceOwnerTransfer struct {
 	CreatedAt   time.Time
 	ExpiresAt   time.Time
 	CompletedAt *time.Time
-}
-
-// ApplyInstanceOwnerDDL is the reusable version-2 migration body. The caller
-// must run it inside the migration transaction so the schema and ledger commit
-// atomically.
-func ApplyInstanceOwnerDDL(ctx context.Context, exec sqliteExecutor) error {
-	if _, err := exec.ExecContext(ctx, instanceOwnerSchemaDDL); err != nil {
-		return fmt.Errorf("apply instance owner schema: %w", err)
-	}
-	return nil
 }
 
 // InstanceOwnerCapabilitiesFor returns fixed role/capability facts for an

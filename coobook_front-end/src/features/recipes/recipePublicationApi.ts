@@ -1,7 +1,6 @@
-import type {
-  RecipePublicationInput,
-  RecipePublicationView,
-} from "../../apiModels";
+import { recipePublicationSchema } from "../../apiModels.ts";
+import type { RecipePublicationInput, RecipePublicationView } from "../../apiModels.ts";
+import { readErrorCode, readReply } from "../../shared/reply.ts";
 
 export interface RecipePublicationSnapshot {
   view: RecipePublicationView;
@@ -33,30 +32,13 @@ function publicationEndpoint(recipeId: string): string {
   return `/api/recipes/${encodeURIComponent(recipeId)}/publication`;
 }
 
-async function readErrorCode(response: Response): Promise<string> {
-  try {
-    const body: unknown = await response.json();
-    if (
-      typeof body === "object" &&
-      body !== null &&
-      "error" in body &&
-      typeof body.error === "string"
-    ) {
-      return body.error;
-    }
-  } catch {
-    // Use the HTTP status when the response body is missing or malformed.
-  }
-  return "request_failed";
-}
-
 async function readSnapshot(
   response: Response,
 ): Promise<RecipePublicationSnapshot> {
   if (!response.ok) {
     throw new RecipePublicationApiError(
       response.status,
-      await readErrorCode(response),
+      await readErrorCode(response) ?? "request_failed",
     );
   }
 
@@ -65,8 +47,7 @@ async function readSnapshot(
     throw new RecipePublicationApiError(response.status, "invalid_etag");
   }
 
-  const view: unknown = await response.json();
-  return { view: view as RecipePublicationView, etag };
+  return { view: await readReply(response, recipePublicationSchema, "Could not load publication settings."), etag };
 }
 
 export async function fetchRecipePublication(
@@ -103,8 +84,6 @@ export async function updateRecipePublication(
     },
     body: JSON.stringify({
       publication_state: input.publication_state,
-      federation_mode: input.federation_mode,
-      index_eligible: false,
     }),
   });
   return readSnapshot(response);

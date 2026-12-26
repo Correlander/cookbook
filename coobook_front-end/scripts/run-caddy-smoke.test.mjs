@@ -22,7 +22,7 @@ const workerTemplatePath = fileURLToPath(new URL('../../deploy/cloudflare/worker
 const workerTemplate = await readFile(workerTemplatePath, 'utf8')
 const workerModule = await import(`data:text/javascript;base64,${Buffer.from(workerTemplate).toString('base64')}`)
 const backendDockerfile = await readFile(new URL('../../Dockerfile', import.meta.url), 'utf8')
-const backendRuntimeStage = backendDockerfile.split(/^FROM alpine:3\.22\s*$/m)[1]
+const backendRuntimeStage = backendDockerfile.split(/^FROM alpine:\S+\s*$/m)[1]
 assert.ok(backendRuntimeStage, 'backend runtime image stage is missing')
 assert.match(backendRuntimeStage, /USER cookbook/)
 assert.match(backendRuntimeStage, /ENV COOKBOOK_ADDR=0\.0\.0\.0:8000 COOKBOOK_DATABASE=\/data\/cookbook\.db/)

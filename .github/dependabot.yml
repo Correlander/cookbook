@@ -1,0 +1,60 @@
+version: 2
+
+# One small-updates pull request a month per area. Major versions come one at a
+# time, because they can need code changes. Security fixes don't wait for the month.
+updates:
+  - package-ecosystem: npm
+    directory: /coobook_front-end
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      page-libraries:
+        update-types: [minor, patch]
+      page-security:
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      # Must match the Node version in .nvmrc and deploy/Dockerfile.frontend.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: gomod
+    directory: /cookbook_back-end
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 3
+    groups:
+      server-libraries:
+        update-types: [minor, patch]
+      server-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directories: [/, /deploy]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      containers:
+        update-types: [minor, patch]
+    ignore:
+      # Change Node's major version by hand, together with .nvmrc.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]

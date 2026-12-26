@@ -2,7 +2,6 @@ package main
 
 import (
 	"archive/zip"
-	"bytes"
 	"errors"
 	"io"
 	"os"
@@ -10,41 +9,46 @@ import (
 	"sort"
 )
 
-type boundedArchiveBuffer struct {
-	buffer bytes.Buffer
-	limit  int64
+// boundedArchiveWriter refuses a write that would take the archive over limit.
+type boundedArchiveWriter struct {
+	output  io.Writer
+	written int64
+	limit   int64
 }
 
-func (b *boundedArchiveBuffer) Write(data []byte) (int, error) {
-	if int64(b.buffer.Len())+int64(len(data)) > b.limit {
+func (b *boundedArchiveWriter) Write(data []byte) (int, error) {
+	if b.written+int64(len(data)) > b.limit {
 		return 0, errPortableExportTooLarge
 	}
-	return b.buffer.Write(data)
+	n, err := b.output.Write(data)
+	b.written += int64(n)
+	return n, err
 }
 
-func buildPortableExportArchive(manifest []byte, mediaDir string, mediaNames []string) ([]byte, error) {
-	return buildPortableExportArchiveWithLimits(manifest, mediaDir, mediaNames, maxImportBytes, maxImportManifestBytes, maxImportBytes)
+func writePortableExportArchive(output io.Writer, manifest []byte, mediaDir string, mediaNames []string) error {
+	return writePortableExportArchiveWithLimits(output, manifest, mediaDir, mediaNames, maxPortableArchiveBytes, maxImportManifestBytes, maxImportBytes)
 }
 
-func buildPortableExportArchiveWithLimits(manifest []byte, mediaDir string, mediaNames []string, archiveLimit, manifestLimit, decodedLimit int64) ([]byte, error) {
+// writePortableExportArchiveWithLimits applies decodedLimit to everything except
+// photos, which have their own limit.
+func writePortableExportArchiveWithLimits(output io.Writer, manifest []byte, mediaDir string, mediaNames []string, archiveLimit, manifestLimit, decodedLimit int64) error {
 	if len(manifest) == 0 || int64(len(manifest)) > manifestLimit || archiveLimit < 1 || decodedLimit < 1 {
-		return nil, errPortableExportTooLarge
+		return errPortableExportTooLarge
 	}
-	var decodedSize int64 = int64(len(manifest))
+	decodedSize, mediaSize := int64(len(manifest)), int64(0)
 	mediaSizes := make(map[string]int64, len(mediaNames))
 	for _, name := range mediaNames {
 		info, err := os.Stat(filepath.Join(mediaDir, name))
 		if err != nil || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > maxRecipeImageBytes {
-			return nil, errors.New("portable export media is unavailable")
+			return errors.New("portable export media is unavailable")
 		}
 		mediaSizes[name] = info.Size()
-		decodedSize += info.Size()
+		mediaSize += info.Size()
 	}
-	if decodedSize > decodedLimit {
-		return nil, errPortableExportTooLarge
+	if decodedSize > decodedLimit || mediaSize > maxPortableMediaBytes {
+		return errPortableExportTooLarge
 	}
-	output := &boundedArchiveBuffer{limit: archiveLimit}
-	archive := zip.NewWriter(output)
+	archive := zip.NewWriter(&boundedArchiveWriter{output: output, limit: archiveLimit})
 	manifestFile, err := archive.Create("manifest.json")
 	if err == nil {
 		_, err = manifestFile.Write(manifest)
@@ -53,7 +57,8 @@ func buildPortableExportArchiveWithLimits(manifest []byte, mediaDir string, medi
 		sort.Strings(mediaNames)
 		for _, name := range mediaNames {
 			var entry io.Writer
-			entry, err = archive.Create("media/" + name)
+			// Photos are already compressed.
+			entry, err = archive.CreateHeader(&zip.FileHeader{Name: "media/" + name, Method: zip.Store})
 			if err != nil {
 				break
 			}
@@ -80,13 +85,7 @@ func buildPortableExportArchiveWithLimits(manifest []byte, mediaDir string, medi
 	if err == nil {
 		err = closeErr
 	}
-	if err != nil {
-		return nil, err
-	}
-	if int64(output.buffer.Len()) > archiveLimit {
-		return nil, errPortableExportTooLarge
-	}
-	return output.buffer.Bytes(), nil
+	return err
 }
 
 func accumulatePortableArchiveSize(total, size, limit uint64) (uint64, bool) {

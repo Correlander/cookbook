@@ -44,6 +44,12 @@ async function apiFailure(
     return new Error("Sign in again before transferring recipe ownership.");
   return new Error(fallback);
 }
+const restoreProblems: Record<string, string> = {
+  version_conflict: "This recipe changed elsewhere. Reload it before restoring.",
+  visibility_owner_only: "Only the recipe’s owner can restore this version, because it changes who can see the recipe.",
+  instance_private: "This version was visible to visitors, and this site no longer allows public browsing.",
+  publisher_profile_required: "Add a public name to your creator profile before making this recipe public.",
+};
 interface RecipeHistoryProps {
   recipe: Recipe;
   onRestored: (recipe: Recipe) => void;
@@ -92,8 +98,13 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
       setComparing(false);
     }
   }
-  async function restore(version: number) {
-    if (!window.confirm(`Restore version ${version} as a new revision?`))
+  async function restore({ version, visibility }: RecipeRevision) {
+    const audienceChange = visibility === recipe.visibility
+      ? ""
+      : visibility === "public"
+        ? " That version was public, so this makes the recipe public again and anyone may be able to read it."
+        : ` That version was ${visibility}, so this makes the recipe ${visibility} again.`;
+    if (!window.confirm(`Restore version ${version} as a new revision?${audienceChange}`))
       return;
     setError("");
     setRestoring(true);
@@ -103,14 +114,17 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ expected_version: recipe.version }),
+          body: JSON.stringify({
+            expected_version: recipe.version,
+            // The question above said that it becomes public.
+            ...(visibility === "public" && audienceChange ? { confirm_public_access: true } : {}),
+          }),
         },
       );
-      if (response.status === 409)
-        throw new Error(
-          "This recipe changed elsewhere. Reload it before restoring.",
-        );
-      if (!response.ok) throw new Error("Could not restore this revision.");
+      if (!response.ok) {
+        const code = (await readErrorCode(response)) ?? "";
+        throw new Error(restoreProblems[code] ?? "Could not restore this revision.");
+      }
       onRestored(await readReply(response, recipeSchema, "Could not restore this revision."));
     } catch (err: unknown) {
       setError(errorMessage(err, "Could not restore this revision."));
@@ -147,7 +161,7 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
                   className="text-link"
                   type="button"
                   disabled={restoring}
-                  onClick={() => restore(item.version)}
+                  onClick={() => restore(item)}
                 >
                   Restore
                 </button>

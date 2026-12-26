@@ -356,8 +356,23 @@ func TestCookbookInvitationWorksOnceAndStopsWhenCancelledOrExpired(t *testing.T)
 			if status := home.openLink(earlierLink); status != http.StatusBadRequest {
 				t.Errorf("a link sent before the invitation ended still works: status=%d", status)
 			}
-			if home.requestLink("guest@example.test", invitation.Token) != "" {
-				t.Error("an ended invitation still sends sign-in links")
+			var hasAccount bool
+			if err := home.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM users WHERE email='guest@example.test')`).Scan(&hasAccount); err != nil {
+				t.Fatal(err)
+			}
+			later := home.requestLink("guest@example.test", invitation.Token)
+			if (later != "") != hasAccount {
+				t.Errorf("an ended invitation sent a sign-in link: %v, for someone with an account: %v", later != "", hasAccount)
+			}
+			if later != "" {
+				// It is an ordinary sign-in, so it must not let them back in here.
+				if _, err := home.db.Exec(`DELETE FROM cookbook_memberships WHERE cookbook_id='book'`); err != nil {
+					t.Fatal(err)
+				}
+				before = 0
+				if status := home.openLink(later); status != http.StatusOK {
+					t.Errorf("someone with an account couldn't sign in from an ended invitation: status=%d", status)
+				}
 			}
 			if members() != before {
 				t.Error("an ended invitation added a member")

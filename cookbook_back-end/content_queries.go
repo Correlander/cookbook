@@ -75,8 +75,8 @@ const recipeActorReadPredicate = `((r.owner_id=? OR EXISTS(SELECT 1 FROM cookboo
 // trimmed search text twice. json_quote turns the text into a JSON string, and
 // replacing its spaces splits that into a JSON array of words.
 const recipeSearchPredicate = `(?='' OR NOT EXISTS(
-		SELECT 1 FROM json_each('['||replace(json_quote(lower(?)),' ','","')||']') word
-		WHERE instr(lower(r.title||' '||r.description||' '||r.tags_json||' '||COALESCE((SELECT group_concat(json_extract(item.value,'$.name'),' ') FROM json_each(r.ingredients_json) item),'')),word.value)=0))`
+		SELECT 1 FROM json_each('['||replace(json_quote(fold(?)),' ','","')||']') word
+		WHERE instr(fold(r.title||' '||r.description||' '||r.tags_json||' '||COALESCE((SELECT group_concat(json_extract(item.value,'$.name'),' ') FROM json_each(r.ingredients_json) item),'')),word.value)=0))`
 
 const cookbookActorReadPredicate = `(c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?) OR (s.public_instance=1 AND c.visibility='public'))`
 

@@ -1157,7 +1157,7 @@ func validatePortableBundle(bundle portableBundle) error {
 		book := &bundle.Cookbooks[i]
 		book.Title = strings.TrimSpace(book.Title)
 		book.Description = strings.TrimSpace(book.Description)
-		if book.ID == "" || len(book.ID) > 80 || books[book.ID] || book.Title == "" || len(book.Title) > 200 || len(book.Description) > 5000 || !validVisibility(visibility(book.Visibility)) {
+		if book.ID == "" || len(book.ID) > 80 || books[book.ID] || !validCookbookText(book.Title, book.Description) || !validVisibility(visibility(book.Visibility)) {
 			return errors.New("invalid cookbook")
 		}
 		books[book.ID] = true
@@ -1172,7 +1172,7 @@ func validatePortableBundle(bundle portableBundle) error {
 			}
 			imageRefs[r.ImageFile] = true
 		}
-		if r.ID == "" || len(r.ID) > 80 || recipes[r.ID] || len(r.CreatorName) > 200 || len(r.SourceRecipeID) > maxSourceRecipeBytes {
+		if r.ID == "" || len(r.ID) > 80 || recipes[r.ID] || len(r.CreatorName) > maxCreatorNameBytes || len(r.SourceRecipeID) > maxSourceRecipeBytes {
 			return errors.New("invalid recipe")
 		}
 		input := recipeInput{

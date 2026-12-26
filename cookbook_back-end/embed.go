@@ -119,7 +119,10 @@ func readEmbeddableRecipe(r *http.Request, db *sql.DB, recipeID string) (publicR
 }
 
 func aboutRecipe(item publicRecipeDetail) string {
-	parts := []string{"By " + item.CreatorName}
+	var parts []string
+	if item.CreatorName != "" {
+		parts = append(parts, "By "+item.CreatorName)
+	}
 	if minutes := item.PrepTime + item.CookTime; minutes >= 60 && minutes%60 != 0 {
 		parts = append(parts, fmt.Sprintf("%d hr %d min", minutes/60, minutes%60))
 	} else if minutes >= 60 {

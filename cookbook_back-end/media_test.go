@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestCleanupOrphanedMediaPreservesRevisionImages(t *testing.T) {
@@ -20,6 +21,16 @@ func TestCleanupOrphanedMediaPreservesRevisionImages(t *testing.T) {
 	if err := os.WriteFile(orphan, []byte("unreferenced"), 0600); err != nil {
 		t.Fatal(err)
 	}
+	uploading := filepath.Join(dir, "33333333333333333333333333333333.jpg")
+	if err := os.WriteFile(uploading, []byte("recipe not saved yet"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old := time.Now().Add(-unusedPhotoGrace - time.Minute)
+	for _, path := range []string{retained, orphan} {
+		if err := os.Chtimes(path, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err := cleanupOrphanedMedia(db, dir); err != nil {
 		t.Fatal(err)
 	}
@@ -28,5 +39,8 @@ func TestCleanupOrphanedMediaPreservesRevisionImages(t *testing.T) {
 	}
 	if _, err := os.Stat(orphan); !os.IsNotExist(err) {
 		t.Fatalf("orphan image still exists, err=%v", err)
+	}
+	if _, err := os.Stat(uploading); err != nil {
+		t.Fatalf("photo of a recipe still being saved was removed: %v", err)
 	}
 }

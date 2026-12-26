@@ -278,10 +278,10 @@ function safeErrorClass(candidate) {
 
 const safeFailureSources = new Map([
   ['e2e/recipe-publication.spec.ts', 'publication-spec'],
-  ['e2e/creator-profile.spec.ts', 'creator-profile-spec'],
-  ['e2e/static-host.spec.ts', 'static-host-spec'],
   ['e2e/auth.ts', 'auth-helper'],
 ])
+// Every other browser test file is named after itself, so a new one needs no entry above.
+const browserTestFile = /^e2e\/([a-z][a-z-]{0,60})\.spec\.ts$/
 const maxFailureLocation = 100_000
 const maxPlaywrightReportBytes = 1024 * 1024
 
@@ -290,7 +290,7 @@ function safeFailureLocation(location, sourceRoot) {
   const resolvedFile = file ? resolve(sourceRoot, file) : ''
   const relativeFile = resolvedFile ? relative(sourceRoot, resolvedFile).replaceAll('\\', '/') : ''
   const source = relativeFile && relativeFile !== '..' && !relativeFile.startsWith('../') && !isAbsolute(relativeFile)
-    ? safeFailureSources.get(relativeFile)
+    ? safeFailureSources.get(relativeFile) ?? relativeFile.match(browserTestFile)?.[1].concat('-spec')
     : undefined
   const line = location?.line
   const column = location?.column

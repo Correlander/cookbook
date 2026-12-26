@@ -24,6 +24,7 @@ const { title, description, robots } = Astro.props
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <title>{title}</title>
+    <slot name="head" />
   </head>
   <body>
     <a class="skip-link" href="#home">Skip to main content</a>

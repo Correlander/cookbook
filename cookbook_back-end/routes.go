@@ -116,6 +116,7 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"GET /api/public/config", anyone, publicConfigFor(db, auth).ServeHTTP},
 		{"GET /api/public/recipes", anyone, publicRecipeHandler{db: db}.ServeHTTP},
 		{"GET /api/public/recipes/{id}", anyone, publicRecipeDetailHandler{db: db}.ServeHTTP},
+		{"GET /api/public/recipe-page-data", anyone, recipePageDataHandler{db: db, origin: auth.origin}.ServeHTTP},
 		{"GET /api/public/cookbooks", anyone, publicCookbooksHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks/{id}", anyone, publicCookbookByIDHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks/{id}/feed", anyone, cookbookFeedHandler{db: db}.ServeHTTP},

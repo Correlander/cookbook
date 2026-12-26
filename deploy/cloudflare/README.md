@@ -14,3 +14,5 @@ html_handling = "none"
 ```
 
 Keep the page list in the template in step with `coobook_front-end/scripts/static-routes.mjs`.
+
+The template doesn't put recipe data in public recipe pages, as Caddy does. Recipe links still open, but other recipe apps can't import from them.

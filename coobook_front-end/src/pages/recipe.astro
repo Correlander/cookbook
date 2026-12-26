@@ -4,8 +4,13 @@ import RecipeDetailRoot from '../app/RecipeDetailRoot.tsx'
 
 const title = 'Recipe — Cookbook'
 const description = 'View a recipe available on this Cookbook instance.'
+
+// The web server replaces this comment with the recipe's schema.org data, so
+// other apps can read a public recipe from its link (see deploy/Caddyfile).
+const recipeData = '<!--{ httpInclude (print "/api/public/recipe-page-data?id=" (urlquery (.OriginalReq.URL.Query.Get "id"))) }-->'
 ---
 
 <BaseLayout title={title} description={description} robots="noindex,nofollow">
+  <Fragment slot="head" set:html={recipeData} />
   <RecipeDetailRoot client:load />
 </BaseLayout>

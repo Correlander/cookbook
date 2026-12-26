@@ -20,6 +20,7 @@ import useModalFocus from "../../useModalFocus.ts";
 import BookmarkAction from "../library/BookmarkAction.tsx";
 import CreatorCredits from "../creator/CreatorCredits.tsx";
 import Icon from "./RecipeIcon.tsx";
+import ShareRecipe from "./ShareRecipe.tsx";
 import { readErrorCode, readReply } from "../../shared/reply.ts";
 
 type RecipeDetailPresentation = Recipe | PublicRecipeDetail;
@@ -481,6 +482,7 @@ function RecipeDialog({
                 onBookmarkChange?.(nextBookmark, created, removed);
               }}
             />}
+            {!followedFrom && <ShareRecipe key={recipe.id} recipeID={recipe.id} />}
             {presentation === "dialog" && (
               <a
                 className="text-link"

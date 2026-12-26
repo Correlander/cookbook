@@ -56,7 +56,13 @@ const server = createServer(async (request, response) => {
       response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('not found')
       return
     }
-    const data = await readFile(filename)
+    let data = await readFile(filename)
+    if (page?.route === '/recipe') {
+      // Do what deploy/Caddyfile does with the marker in this page.
+      const recipe = await fetch(new URL(`/api/public/recipe-page-data?id=${encodeURIComponent(url.searchParams.get('id') ?? '')}`, apiOrigin))
+      const recipeData = await recipe.text()
+      data = data.toString().replace(/<!--\{.*?\}-->/, () => recipeData)
+    }
     const type = mime[extname(filename)] ?? 'application/octet-stream'
     response.setHeader('Content-Type', type)
     if (extname(filename) === '.html') response.setHeader('Cache-Control', 'no-store')

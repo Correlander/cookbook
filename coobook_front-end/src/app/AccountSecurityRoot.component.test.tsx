@@ -61,6 +61,7 @@ it("keeps session errors retryable and loads account security after retry", asyn
         is_admin: false,
         owner_claimed: true,
         can_manage_instance_roles: false,
+        can_manage_instance_settings: false,
       }));
     if (url === "/api/instance/owner-transfers")
       return Promise.resolve(jsonResponse({ transfers: [] }));

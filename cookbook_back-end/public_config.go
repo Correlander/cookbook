@@ -22,14 +22,12 @@ type publicBranding struct {
 }
 
 type publicConfigResponse struct {
-	AuthMethods              publicAuthMethods `json:"auth_methods"`
-	RegistrationPolicy       string            `json:"registration_policy"`
-	PublicInstance           bool              `json:"public_instance"`
-	CoursesEnabled           bool              `json:"courses_enabled"`
-	CourseCreatorAttribution bool              `json:"course_creator_attribution,omitempty"`
-	MenuAPI                  bool              `json:"menu_api"`
-	AnonymousHomePreset      string            `json:"anonymous_home_preset"`
-	Branding                 publicBranding    `json:"branding"`
+	AuthMethods         publicAuthMethods `json:"auth_methods"`
+	RegistrationPolicy  string            `json:"registration_policy"`
+	PublicInstance      bool              `json:"public_instance"`
+	CoursesEnabled      bool              `json:"courses_enabled"`
+	AnonymousHomePreset string            `json:"anonymous_home_preset"`
+	Branding            publicBranding    `json:"branding"`
 }
 
 func publicConfigFor(db *sql.DB, auth authHandler) http.Handler {
@@ -59,7 +57,5 @@ func (h publicConfigHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	response.PublicInstance = public == 1
 	response.CoursesEnabled = courses == 1
-	response.CourseCreatorAttribution = true
-	response.MenuAPI = true
 	writeJSON(w, http.StatusOK, response)
 }

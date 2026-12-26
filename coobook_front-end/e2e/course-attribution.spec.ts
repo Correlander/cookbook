@@ -60,11 +60,6 @@ test("course attribution capability controls create claims and keeps edits immut
         browserMutationHeaders.push(browserRequest.allHeaders());
     });
     const request = actorContext.request;
-    const configResponse = await request.get("/api/public/config");
-    expect(configResponse.status()).toBe(200);
-    const config: unknown = await configResponse.json();
-    expect(config).toMatchObject({ course_creator_attribution: true });
-
     async function createCourse(title: string, creatorAttribution: unknown): Promise<CourseResponse> {
       const response = await request.post("/api/courses", {
         headers: { Origin: origin },

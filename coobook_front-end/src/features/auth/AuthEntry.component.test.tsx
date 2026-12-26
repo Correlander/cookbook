@@ -11,6 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import AuthConfirmRoot from "../../app/AuthConfirmRoot.tsx";
 import { AppSessionProvider, useAppSession } from "../../app/AppSession.tsx";
 import AuthEntry from "./AuthEntry.tsx";
+import { samplePublicConfig } from "../../test/samples.ts";
 
 function response(value: unknown, status = 200): Response {
   return new Response(JSON.stringify(value), { status });
@@ -26,6 +27,7 @@ function deferred<T>() {
 
 function config(passkey: boolean) {
   return {
+    ...samplePublicConfig(),
     auth_methods: { email_link: true, passkey },
     registration_policy: "invite_only" as const,
     public_instance: false,

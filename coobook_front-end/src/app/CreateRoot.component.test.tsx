@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import CreateRoot from "./CreateRoot.tsx";
+import { samplePublicConfig } from "../test/samples.ts";
 
 function response(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
@@ -8,6 +9,7 @@ function response(value: unknown, status = 200) {
 
 function publicConfig(overrides: Record<string, unknown> = {}) {
   return {
+    ...samplePublicConfig(),
     auth_methods: { email_link: true, passkey: false }, registration_policy: "invite_only",
     public_instance: false, courses_enabled: false, ...overrides,
   };
@@ -48,7 +50,7 @@ it("offers courses only when the server configuration enables them", async () =>
     if (url === "/api/auth/me") return Promise.resolve(response({ id: "u1", email: "u@example.test", display_name: "User", is_admin: false }));
     if (url === "/api/public/config") return configResponse;
     if (url === "/api/cookbooks") return Promise.resolve(response([]));
-    if (url === "/api/instance/authority") return Promise.resolve(response({ is_admin: false, is_instance_owner: false, owner_claimed: true, can_manage_instance_roles: false }));
+    if (url === "/api/instance/authority") return Promise.resolve(response({ is_admin: false, is_instance_owner: false, owner_claimed: true, can_manage_instance_roles: false, can_manage_instance_settings: false }));
     if (url === "/api/instance/owner-transfers") return Promise.resolve(response({ transfers: [] }));
     return Promise.resolve(response({}));
   });
@@ -56,25 +58,25 @@ it("offers courses only when the server configuration enables them", async () =>
   render(<CreateRoot />);
   expect(await screen.findByRole("button", { name: "Recipe" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "Cookbook" })).toBeTruthy();
-  expect(screen.getByText("Checking enabled features…")).toBeTruthy();
+  expect(screen.getByText("Checking whether courses are turned on…")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Course" })).toBeNull();
   await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/public/config", { cache: "no-store" }));
   expect(screen.queryByRole("button", { name: "Course" })).toBeNull();
   resolveConfig(response(publicConfig()));
-  await waitFor(() => expect(screen.queryByText("Checking enabled features…")).toBeNull());
+  await waitFor(() => expect(screen.queryByText("Checking whether courses are turned on…")).toBeNull());
   expect(screen.queryByRole("button", { name: "Course" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Recipe" }));
   expect(await screen.findByRole("heading", { name: "Add a recipe" })).toBeTruthy();
 });
 
-it("offers private menus only for the literal menu protocol capability and opens the existing creator form", async () => {
+it("opens the menu form from a link and goes to the new menu", async () => {
   window.history.replaceState(null, "", "/create?type=menus");
   const created = { id: "a".repeat(32), title: "Dinner", note: "Friday", version: 1, created_at: "2026-11-04T20:00:00Z", updated_at: "2026-11-04T20:00:00Z", entries: [] };
   const calls: string[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input); calls.push(url);
     if (url === "/api/auth/me") return Promise.resolve(response({ id: "u1", email: "u@example.test", display_name: "User", is_admin: false }));
-    if (url === "/api/public/config") return Promise.resolve(response(publicConfig({ menu_api: true })));
+    if (url === "/api/public/config") return Promise.resolve(response(publicConfig()));
     if (url === "/api/menus" && init?.method === "POST") return Promise.resolve(response(created, 201));
     return Promise.resolve(response({}));
   });
@@ -91,25 +93,13 @@ it("offers private menus only for the literal menu protocol capability and opens
   expect(calls.some((url) => url.startsWith("/api/library/menus"))).toBe(false);
 });
 
-it.each([undefined, false, "true", { enabled: true }])("keeps menu creation unavailable for capability %j", async (menuApi) => {
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    if (String(input) === "/api/auth/me") return Promise.resolve(response({ id: "u1", email: "u@example.test", display_name: "User", is_admin: false }));
-    return Promise.resolve(response(publicConfig({ courses_enabled: true, ...(menuApi === undefined ? {} : { menu_api: menuApi }) })));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  render(<CreateRoot />);
-  expect(await screen.findByRole("button", { name: "Course" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Menu" })).toBeNull();
-  expect(screen.queryByRole("heading", { name: "Create a private menu" })).toBeNull();
-});
-
 it("returns a newly created private-instance course to the owner's Home surface", async () => {
   const navigate = vi.fn();
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
     if (url === "/api/auth/me") return Promise.resolve(response({ id: "u1", email: "u@example.test", display_name: "User", is_admin: false }));
     if (url === "/api/public/config") return Promise.resolve(response(publicConfig({ courses_enabled: true, public_instance: false })));
-    if (url === "/api/instance/authority") return Promise.resolve(response({ is_admin: false, is_instance_owner: false, owner_claimed: true, can_manage_instance_roles: false }));
+    if (url === "/api/instance/authority") return Promise.resolve(response({ is_admin: false, is_instance_owner: false, owner_claimed: true, can_manage_instance_roles: false, can_manage_instance_settings: false }));
     if (url === "/api/instance/owner-transfers") return Promise.resolve(response({ transfers: [] }));
     if (url === "/api/courses") return Promise.resolve(response({ id: "course-1" }, 201));
     return Promise.resolve(response({}));

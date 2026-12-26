@@ -8,7 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import CreatorProfileView from "./CreatorProfileView.tsx";
-import { sampleRecipe } from "../../test/samples.ts";
+import { sampleRecipe, samplePublicConfig } from "../../test/samples.ts";
 
 afterEach(() => {
   cleanup();
@@ -30,6 +30,7 @@ const courseItem = {
   provenance: "self_asserted_at_creation",
 };
 const publicConfig = (courses_enabled: boolean) => ({
+  ...samplePublicConfig(),
   auth_methods: { email_link: false, passkey: true },
   registration_policy: "disabled",
   public_instance: true,
@@ -781,7 +782,7 @@ it.each([
   },
 );
 
-it("keeps the profile and its other lists available when an older course endpoint returns 404", async () => {
+it("keeps the profile and its other lists available when the course list returns 404", async () => {
   const fetchMock = vi.fn((url: RequestInfo | URL) => {
     const path = String(url);
     if (path === "/api/public/config")

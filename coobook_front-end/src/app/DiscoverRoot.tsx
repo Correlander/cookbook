@@ -73,7 +73,7 @@ function DiscoverPage() {
                 <CookbookCollection mode={state.status === "authenticated" ? "accessible" : "public"} user={currentUser} surface="page" readOnly />
                 {state.status === "authenticated" && <FollowedSites />}
               </> :
-                coursesEnabled === null ? <p role="status">Checking enabled features…</p> :
+                coursesEnabled === null ? <p role="status">Checking whether courses are turned on…</p> :
                   coursesEnabled ? <PublicCourses /> : <p className="cookbook-empty">Public courses are unavailable on this Cookbook.</p>}
       </main>
     </div>

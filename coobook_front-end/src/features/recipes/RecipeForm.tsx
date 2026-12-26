@@ -15,7 +15,6 @@ import { createStep, recipeSteps } from "../../steps.ts";
 import useModalFocus from "../../useModalFocus.ts";
 import Icon from "./RecipeIcon.tsx";
 import {
-  CreatorProfileRequestError,
   getSelfCreatorProfile,
   saveSelfCreatorProfile,
 } from "../creator/creatorProfileApi.ts";
@@ -154,12 +153,11 @@ function RecipeFormInstance({
     [error, setError] = useState(""),
     [publisherProfileRequired, setPublisherProfileRequired] = useState(false),
     [saving, setSaving] = useState(false);
-  const [creatorSupport, setCreatorSupport] = useState<"checking" | "ready" | "unsupported" | "error">(recipe ? "ready" : "checking");
+  const [profileLoad, setProfileLoad] = useState<"loading" | "ready" | "error">(recipe ? "ready" : "loading");
   const [creatorChoice, setCreatorChoice] = useState<RecipeCreatorAttribution["kind"]>("local_profile");
   const [creatorProfile, setCreatorProfile] = useState<CreatorProfile | null>(null);
   const [ownName, setOwnName] = useState(user?.display_name ?? "");
   const [creatorName, setCreatorName] = useState("");
-  const [legacyCreationConfirmed, setLegacyCreationConfirmed] = useState(false);
   const { state: publicConfigState } = usePublicAuthConfig();
   const instanceIsPrivate =
     publicConfigState.status === "ready" &&
@@ -167,15 +165,8 @@ function RecipeFormInstance({
   const visibility: Recipe["visibility"] =
     audience === "public_unpublished" ? "public" : audience;
   const operationGeneration = useRef(0);
-  const supportCheckGeneration = useRef(0);
-  const sharingCapabilityKnown =
-    !recipe || "can_manage_sharing" in recipe;
-  const canManageCookbookSharing =
-    !recipe ||
-    recipe.can_manage_sharing === true ||
-    (!sharingCapabilityKnown && recipe.owner_id === user?.id);
-  const legacySharingSafetyBlocked =
-    Boolean(recipe && !sharingCapabilityKnown && !canManageCookbookSharing);
+  const profileLoadGeneration = useRef(0);
+  const canManageCookbookSharing = !recipe || recipe.can_manage_sharing === true;
   // A recipe already in a cookbook stays listed there, so its owner can always
   // take it out again.
   const availableCookbooks = cookbooks.filter(
@@ -185,7 +176,7 @@ function RecipeFormInstance({
   useEffect(
     () => () => {
       operationGeneration.current += 1;
-      supportCheckGeneration.current += 1;
+      profileLoadGeneration.current += 1;
     },
     [],
   );
@@ -199,57 +190,46 @@ function RecipeFormInstance({
   useEffect(() => {
     if (recipe) return;
     let active = true;
-    const generation = ++supportCheckGeneration.current;
-    setCreatorSupport("checking");
+    const generation = ++profileLoadGeneration.current;
+    setProfileLoad("loading");
     void getSelfCreatorProfile().then(({ profile }) => {
-      if (!active || generation !== supportCheckGeneration.current) return;
+      if (!active || generation !== profileLoadGeneration.current) return;
       setCreatorProfile(profile);
-      setCreatorSupport("ready");
-    }).catch((cause: unknown) => {
-      if (!active || generation !== supportCheckGeneration.current) return;
-      if (cause instanceof CreatorProfileRequestError && cause.status === 404) setCreatorSupport("unsupported");
-      else setCreatorSupport("error");
+      setProfileLoad("ready");
+    }).catch(() => {
+      if (!active || generation !== profileLoadGeneration.current) return;
+      setProfileLoad("error");
     });
     return () => {
       active = false;
-      if (generation === supportCheckGeneration.current)
-        supportCheckGeneration.current += 1;
+      if (generation === profileLoadGeneration.current)
+        profileLoadGeneration.current += 1;
     };
   }, [recipe, user?.id]);
 
-  async function retryCreatorSupport() {
-    const generation = ++supportCheckGeneration.current;
-    setCreatorSupport("checking");
+  async function reloadCreatorProfile() {
+    const generation = ++profileLoadGeneration.current;
+    setProfileLoad("loading");
     try {
       const { profile } = await getSelfCreatorProfile();
-      if (generation !== supportCheckGeneration.current) return;
+      if (generation !== profileLoadGeneration.current) return;
       setCreatorProfile(profile);
-      setCreatorSupport("ready");
-    } catch (cause) {
-      if (generation !== supportCheckGeneration.current) return;
-      setCreatorSupport(cause instanceof CreatorProfileRequestError && cause.status === 404 ? "unsupported" : "error");
+      setProfileLoad("ready");
+    } catch {
+      if (generation !== profileLoadGeneration.current) return;
+      setProfileLoad("error");
     }
   }
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setPublisherProfileRequired(false);
-    if (legacySharingSafetyBlocked) {
-      setError(
-        "This server does not confirm safe cookbook sharing permissions. Update it before editing this recipe.",
-      );
+    if (!recipe && profileLoad === "loading") {
+      setError("Your creator profile is still loading. Try again in a moment.");
       return;
     }
-    if (!recipe && creatorSupport === "checking") {
-      setError("Checking whether this server supports typed recipe credit. Please wait or retry.");
-      return;
-    }
-    if (!recipe && creatorSupport === "error") {
-      setError("Could not check creator-profile support. Retry the check before saving.");
-      return;
-    }
-    if (!recipe && creatorSupport === "unsupported" && !legacyCreationConfirmed) {
-      setError("Confirm that you understand the legacy byline disclosure before saving.");
+    if (!recipe && profileLoad === "error") {
+      setError("Could not load your creator profile. Load it again before saving.");
       return;
     }
     const trimmedCreatorName = creatorName.trim();
@@ -277,7 +257,6 @@ function RecipeFormInstance({
       const nameToShare = ownName.trim();
       if (
         !recipe &&
-        creatorSupport === "ready" &&
         creatorChoice === "local_profile" &&
         !creatorProfile?.public_name &&
         nameToShare
@@ -320,9 +299,7 @@ function RecipeFormInstance({
           initial_publication: {
             publication_state: audience === "public" ? "published" : "unpublished",
           },
-          ...(creatorSupport === "ready"
-            ? { creator_attribution: creatorChoice === "name_claim" ? { kind: "name_claim", name: trimmedCreatorName } : { kind: creatorChoice } }
-            : {}),
+          creator_attribution: creatorChoice === "name_claim" ? { kind: "name_claim", name: trimmedCreatorName } : { kind: creatorChoice },
         };
       }
       const response = await fetch(
@@ -523,14 +500,9 @@ function RecipeFormInstance({
           />
           {!recipe && (
             <fieldset className="form-choice-group">
-              {creatorSupport === "checking" && <p role="status">Checking creator-credit support…</p>}
-              {creatorSupport === "error" && <div role="alert"><p>Could not check creator-credit support. No recipe has been sent.</p><button type="button" onClick={() => void retryCreatorSupport()}>Retry support check</button></div>}
-              {creatorSupport === "unsupported" && <>
-                <legend>Creator credit unavailable</legend>
-                <p>This server does not support typed creator credit. Older servers may use your account display name as an unverified recipe byline; that byline follows this recipe’s visibility.</p>
-                <label><input type="checkbox" checked={legacyCreationConfirmed} onChange={(event) => setLegacyCreationConfirmed(event.target.checked)} /> I understand the legacy byline disclosure and want to continue</label>
-              </>}
-              {creatorSupport === "ready" && <RecipeBylineFields
+              {profileLoad === "loading" && <p role="status">Loading your creator profile…</p>}
+              {profileLoad === "error" && <div role="alert"><p>Could not load your creator profile. This recipe hasn’t been saved.</p><button type="button" onClick={() => void reloadCreatorProfile()}>Load it again</button></div>}
+              {profileLoad === "ready" && <RecipeBylineFields
                 profile={creatorProfile}
                 choice={creatorChoice}
                 ownName={ownName}
@@ -623,17 +595,10 @@ function RecipeFormInstance({
               )}
             </>
           )}
-          {legacySharingSafetyBlocked && (
-            <p className="dialog-note" role="status">
-              This server does not confirm safe cookbook sharing permissions.
-              Update it before editing this recipe so existing cookbook links
-              stay intact.
-            </p>
-          )}
           <button
             className="button button--green"
             type="submit"
-            disabled={saving || legacySharingSafetyBlocked}
+            disabled={saving}
           >
             {saving
               ? "Saving…"

@@ -14,8 +14,6 @@ test("static course page checks access before lessons and saves an explicit refe
       public_instance: true,
       courses_enabled: true,
       anonymous_home_preset: "library_first",
-      course_creator_attribution: true,
-      menu_api: true,
       branding: { site_name: "Cookbook", palette: "garden" },
     } });
     if (url.pathname === "/api/courses/course-e2e" && request.method() === "GET") return route.fulfill({ json: course });

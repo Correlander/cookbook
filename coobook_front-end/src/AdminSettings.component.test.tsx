@@ -4,6 +4,9 @@ import type { AdminSettingsModel } from "./apiModels";
 import AdminSettings from "./AdminSettings.tsx";
 
 const settings: AdminSettingsModel = {
+  anonymous_home_preset: "library_first",
+  site_name: "Cookbook",
+  palette: "garden",
   public_instance: false,
   courses_enabled: false,
   embeds_enabled: false,
@@ -188,15 +191,14 @@ it("keeps audience settings and confirmation after a generic publisher-profile d
 });
 
 it("saves a presentation-only change without sending access settings", async () => {
-  const presetSettings = { ...settings, anonymous_home_preset: "library_first" as const };
   let patchBody: Record<string, unknown> | undefined;
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) === "/api/admin/settings" && init?.method === "PATCH") {
       patchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return Promise.resolve(jsonResponse({ ...presetSettings, ...patchBody }));
+      return Promise.resolve(jsonResponse({ ...settings, ...patchBody }));
     }
     if (String(input) === "/api/admin/settings")
-      return Promise.resolve(jsonResponse(presetSettings));
+      return Promise.resolve(jsonResponse(settings));
     return Promise.resolve(jsonResponse({}, 404));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -211,27 +213,7 @@ it("saves a presentation-only change without sending access settings", async () 
   expect(screen.getByRole("combobox", { name: /homepage presentation/i })).toHaveProperty("value", "discovery_first");
 });
 
-it("does not send an unsupported homepage preset to an older settings API", async () => {
-  let patchBody: Record<string, unknown> | undefined;
-  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input) === "/api/admin/settings" && init?.method === "PATCH") {
-      patchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return Promise.resolve(jsonResponse(settings));
-    }
-    if (String(input) === "/api/admin/settings")
-      return Promise.resolve(jsonResponse(settings));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  render(<AdminSettings />);
-  expect(await screen.findByText(/does not support choosing an anonymous homepage/i)).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Save instance settings" }));
-  await screen.findByRole("status");
-  expect(patchBody).toEqual({});
-});
-
-it("saves only a supported changed site name and resets it explicitly to Cookbook", async () => {
+it("saves only a changed site name and resets it explicitly to Cookbook", async () => {
   const brandedSettings = { ...settings, site_name: "My Kitchen" };
   const patchBodies: Record<string, unknown>[] = [];
   let current = brandedSettings;
@@ -261,49 +243,7 @@ it("saves only a supported changed site name and resets it explicitly to Cookboo
   expect(screen.getByRole("textbox", { name: "Instance name in navigation" })).toHaveProperty("value", "Cookbook");
 });
 
-it("omits the site name field and reset control when an older settings API omits support", async () => {
-  let patchBody: Record<string, unknown> | undefined;
-  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input) === "/api/admin/settings" && init?.method === "PATCH") {
-      patchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return Promise.resolve(jsonResponse(settings));
-    }
-    if (String(input) === "/api/admin/settings") return Promise.resolve(jsonResponse(settings));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  render(<AdminSettings />);
-  expect(await screen.findByRole("textbox", { name: "Instance name in navigation" })).toHaveProperty("disabled", true);
-  expect(screen.getByRole("button", { name: "Reset site name" })).toHaveProperty("disabled", true);
-  fireEvent.click(screen.getByRole("button", { name: "Save instance settings" }));
-  await screen.findByRole("status");
-  expect(patchBody).toEqual({});
-});
-
-it.each([undefined, "autumn", { value: "plum" }])("omits unsupported palette settings (%s)", async (palette) => {
-  const oldSettings = { ...settings, ...(palette === undefined ? {} : { palette }) };
-  let patchBody: Record<string, unknown> | undefined;
-  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input) === "/api/admin/settings" && init?.method === "PATCH") {
-      patchBody = JSON.parse(String(init.body)) as Record<string, unknown>;
-      return Promise.resolve(jsonResponse(oldSettings));
-    }
-    if (String(input) === "/api/admin/settings") return Promise.resolve(jsonResponse(oldSettings));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  render(<AdminSettings />);
-  const appearance = await screen.findByRole("combobox", { name: "Appearance" });
-  expect(appearance).toHaveProperty("disabled", true);
-  expect(screen.getByRole("button", { name: "Reset appearance" })).toHaveProperty("disabled", true);
-  fireEvent.click(screen.getByRole("button", { name: "Save instance settings" }));
-  await screen.findByRole("status");
-  expect(patchBody).toEqual({});
-});
-
-it("saves only a changed supported palette and explicitly resets it to garden", async () => {
+it("saves only a changed palette and explicitly resets it to garden", async () => {
   let current = { ...settings, site_name: "My Kitchen", palette: "garden" };
   const patchBodies: Record<string, unknown>[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
@@ -386,4 +326,10 @@ it("lets other websites show public recipes only once that is saved", async () =
   fireEvent.click(screen.getByRole("button", { name: "Save instance settings" }));
   await vi.waitFor(() => expect(sent).toEqual([{ embeds_enabled: true }]));
   expect(embeds).toHaveProperty("checked", true);
+});
+
+it("shows that other websites may already show public recipes", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse({ ...settings, embeds_enabled: true }))));
+  render(<AdminSettings />);
+  expect(await screen.findByRole("checkbox", { name: /Let other websites show our public recipes/ })).toHaveProperty("checked", true);
 });

@@ -76,6 +76,7 @@ it("shows role controls for a non-admin owner when the server grants the capabil
         is_admin: false,
         owner_claimed: true,
         can_manage_instance_roles: true,
+        can_manage_instance_settings: true,
       },
     },
     { onRoleChanged },
@@ -118,6 +119,7 @@ it.each([
       is_admin: false,
       owner_claimed: true,
       can_manage_instance_roles: true,
+      can_manage_instance_settings: true,
     },
   });
 
@@ -141,6 +143,7 @@ it("hides controls for an administrator without owner role-management permission
       is_admin: true,
       owner_claimed: true,
       can_manage_instance_roles: false,
+      can_manage_instance_settings: true,
     },
   });
 
@@ -173,6 +176,7 @@ it("offers owner transfer targets from the paginated account list and disables s
         is_admin: false,
         owner_claimed: true,
         can_manage_instance_roles: true,
+        can_manage_instance_settings: true,
       },
     },
     { onTransferTarget },
@@ -205,6 +209,7 @@ it("does not offer owner-transfer targets to a non-owner administrator", async (
         is_admin: true,
         owner_claimed: true,
         can_manage_instance_roles: false,
+        can_manage_instance_settings: true,
       },
     },
     { onTransferTarget: vi.fn() },
@@ -227,6 +232,7 @@ it("does not use a ready capability state belonging to a different account", asy
       is_admin: false,
       owner_claimed: true,
       can_manage_instance_roles: true,
+      can_manage_instance_settings: true,
     },
   }, { currentUserID: "owner-1" });
 
@@ -250,6 +256,7 @@ it("clears the previous account list before loading a new user's authorization",
       is_admin: false,
       owner_claimed: true,
       can_manage_instance_roles: true,
+      can_manage_instance_settings: true,
     },
   });
 
@@ -265,6 +272,7 @@ it("clears the previous account list before loading a new user's authorization",
           is_admin: false,
           owner_claimed: true,
           can_manage_instance_roles: false,
+          can_manage_instance_settings: false,
         },
       }}
       onRetryAuthority={vi.fn()}
@@ -299,6 +307,7 @@ it("never renders prior-account rows during a user switch when the old list has 
       is_admin: false,
       owner_claimed: true,
       can_manage_instance_roles: true,
+      can_manage_instance_settings: true,
     },
   });
 
@@ -319,6 +328,7 @@ it("never renders prior-account rows during a user switch when the old list has 
           is_admin: false,
           owner_claimed: true,
           can_manage_instance_roles: false,
+          can_manage_instance_settings: false,
         },
       }}
       onRetryAuthority={vi.fn()}
@@ -385,6 +395,7 @@ it("keeps controls hidden when the admin-user listing denies access", async () =
       is_admin: false,
       owner_claimed: true,
       can_manage_instance_roles: false,
+      can_manage_instance_settings: false,
     },
   });
   await waitFor(() =>

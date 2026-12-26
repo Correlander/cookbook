@@ -103,39 +103,6 @@ it("shows the Workbench settings link only after server capability is confirmed"
   expect((await screen.findByRole("link", { name: "Settings" })).getAttribute("href")).toBe("/admin/settings#visibility");
 });
 
-it("shows a retryable unsupported state when the server omits settings capability", async () => {
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url === "/api/auth/me")
-      return Promise.resolve(response({
-        id: "owner-1",
-        email: "owner@example.test",
-        display_name: "Owner",
-        is_admin: false,
-      }));
-    if (url === "/api/instance/authority")
-      return Promise.resolve(response({
-        is_instance_owner: true,
-        is_admin: false,
-        owner_claimed: true,
-        can_manage_instance_roles: false,
-      }));
-    if (url === "/api/instance/owner-transfers")
-      return Promise.resolve(response({ transfers: [] }));
-    if (url === "/api/admin/users?limit=100&offset=0")
-      return Promise.resolve(response([]));
-    return Promise.resolve(response([], 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  render(<InstanceWorkbenchRoot />);
-
-  expect(await screen.findByRole("heading", { name: "Instance settings access unavailable" })).toBeTruthy();
-  expect(screen.getByRole("alert").textContent).toContain("This server did not report");
-  expect(screen.getByRole("button", { name: "Retry permissions" })).toBeTruthy();
-  expect(screen.queryByRole("link", { name: "Settings" })).toBeNull();
-});
-
 it("loads administrator panels only after current authority confirms an administrator", async () => {
   const calls: string[] = [];
   const adminAuthority = {

@@ -15,7 +15,6 @@ function CreatePage({ navigate }: { navigate: (path: string) => void }) {
   const { state, currentUser, refreshSession } = useAppSession();
   const { state: publicConfigState } = usePublicAuthConfig();
   const courseEnabled = state.status === "authenticated" && publicConfigState.status === "ready" ? publicConfigState.config.courses_enabled : null;
-  const menuEnabled = state.status === "authenticated" && publicConfigState.status === "ready" && publicConfigState.config.menu_api === true;
   const configError = state.status === "authenticated" && publicConfigState.status === "error";
   const [selected, setSelected] = useState<CreateType | null>(null);
   const [cookbookID, setCookbookID] = useState("");
@@ -24,9 +23,8 @@ function CreatePage({ navigate }: { navigate: (path: string) => void }) {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("type");
     setCookbookID(params.get("cookbook") ?? "");
-    if (requested === "recipes" || requested === "cookbooks") setSelected(requested);
-    if (requested === "menus" && menuEnabled) setSelected("menus");
-  }, [menuEnabled]);
+    if (requested === "recipes" || requested === "cookbooks" || requested === "menus") setSelected(requested);
+  }, []);
 
   const leave = navigate;
 
@@ -39,21 +37,21 @@ function CreatePage({ navigate }: { navigate: (path: string) => void }) {
           state.status === "error" ? <SessionCheckError message={state.message} onRetry={() => void refreshSession()} /> :
             state.status === "anonymous" ? <section className="cookbook-dashboard"><h2>Sign in to create</h2><p>Creating content is available to signed-in account holders.</p><a className="button button--green" href="/?signin=1">Sign in</a></section> :
               <>
-                {configError && <p className="form-message" role="alert">Could not check enabled features. Course and menu creation are unavailable until server support can be confirmed.</p>}
+                {configError && <p className="form-message" role="alert">Could not check whether courses are turned on, so you can’t create one right now.</p>}
                 {!selected ? <section className="cookbook-dashboard" aria-label="Create content type">
                   <div className="section-heading"><h2>New content</h2></div>
                   <div className="section-heading">
                     <button className="button button--green" onClick={() => setSelected("recipes")}>Recipe</button>
                     <button className="button button--green" onClick={() => setSelected("cookbooks")}>Cookbook</button>
                     {courseEnabled && <button className="button button--green" onClick={() => setSelected("courses")}>Course</button>}
-                    {menuEnabled && <button className="button button--green" onClick={() => setSelected("menus")}>Menu</button>}
+                    <button className="button button--green" onClick={() => setSelected("menus")}>Menu</button>
                   </div>
-                  {courseEnabled === null && !configError && <p role="status">Checking enabled features…</p>}
+                  {courseEnabled === null && !configError && <p role="status">Checking whether courses are turned on…</p>}
                 </section> : <section className="cookbook-dashboard"><button className="text-link" onClick={() => setSelected(null)}>Choose another type</button><h2>{selected === "courses" ? "Course details" : selected === "menus" ? "Create a private menu" : `Create ${selected === "recipes" ? "a recipe" : "a cookbook"}`}</h2></section>}
                 {selected === "recipes" && currentUser && <RecipeForm key={cookbookID} user={currentUser} recipe={null} initialCookbookID={cookbookID} onClose={() => leave(cookbookID ? `/cookbook?id=${encodeURIComponent(cookbookID)}` : "/library?type=recipes")} onUpdated={() => {}} onCreated={(recipe: Recipe) => leave(`/recipe?id=${encodeURIComponent(recipe.id)}`)} />}
                 {selected === "cookbooks" && <CookbookForm onClose={() => leave("/library?type=cookbooks")} onSaved={(book) => leave(`/cookbook?id=${encodeURIComponent(book.id)}`)} />}
                 {selected === "courses" && courseEnabled && <CourseForm course={null} onClose={() => setSelected(null)} onSaved={() => leave("/")} />}
-                {selected === "menus" && menuEnabled && <MenuForm menu={null} onClose={() => setSelected(null)} onSaved={(menu: PrivateMenu) => leave(`/menu?id=${encodeURIComponent(menu.id)}`)} />}
+                {selected === "menus" && <MenuForm menu={null} onClose={() => setSelected(null)} onSaved={(menu: PrivateMenu) => leave(`/menu?id=${encodeURIComponent(menu.id)}`)} />}
               </>}
       </main>
     </div>

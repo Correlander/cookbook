@@ -320,7 +320,7 @@ func TestRecipeImagePublicGateAndCachePolicy(t *testing.T) {
 	db := testDatabase(t)
 	insertPublicationReadFixture(t, db)
 	mediaDir := t.TempDir()
-	filename := "11111111111111111111111111111111.png"
+	filename := "11111111111111111111111111111111.webp"
 	var imageData bytes.Buffer
 	pixels := image.NewRGBA(image.Rect(0, 0, 2, 2))
 	pixels.Set(0, 0, color.RGBA{R: 20, G: 80, B: 120, A: 255})

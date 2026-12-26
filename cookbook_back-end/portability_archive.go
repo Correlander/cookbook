@@ -39,7 +39,7 @@ func writePortableExportArchiveWithLimits(output io.Writer, manifest []byte, med
 	mediaSizes := make(map[string]int64, len(mediaNames))
 	for _, name := range mediaNames {
 		info, err := os.Stat(filepath.Join(mediaDir, name))
-		if err != nil || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > maxRecipeImageBytes {
+		if err != nil || !info.Mode().IsRegular() || info.Size() < 0 || info.Size() > maxStoredPhotoBytes {
 			return errors.New("portable export media is unavailable")
 		}
 		mediaSizes[name] = info.Size()

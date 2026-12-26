@@ -17,7 +17,7 @@ import (
 	"testing"
 )
 
-const policyCreationImageName = "0123456789abcdef0123456789abcdef.png"
+const policyCreationImageName = "0123456789abcdef0123456789abcdef.webp"
 
 func TestRecipeCreationWritesDefaultPolicyEvenWhenLocallyPublic(t *testing.T) {
 	db := testDatabase(t)

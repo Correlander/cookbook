@@ -4,7 +4,6 @@ go 1.27.5
 
 require (
 	github.com/go-webauthn/webauthn v0.18.2
-	golang.org/x/image v0.49.0
 	modernc.org/sqlite v1.64.0
 )
 

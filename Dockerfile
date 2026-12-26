@@ -1,11 +1,11 @@
-FROM golang:1.25-alpine AS build
+FROM golang:1.27-alpine AS build
 WORKDIR /src/cookbook-back-end
 COPY cookbook_back-end/go.mod cookbook_back-end/go.sum ./
 RUN go mod download
 COPY cookbook_back-end/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/cookbook .
 
-FROM alpine:3.22
+FROM alpine:3.24
 RUN apk add --no-cache ca-certificates tzdata wget && addgroup -S cookbook && adduser -S -G cookbook cookbook && mkdir -p /data && chown cookbook:cookbook /data
 COPY --from=build /out/cookbook /usr/local/bin/cookbook
 USER cookbook

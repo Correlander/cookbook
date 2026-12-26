@@ -17,7 +17,7 @@ const embedTestPhoto = "0123456789abcdef0123456789abcdef.jpg"
 
 // phonePhoto is red on the left and blue on the right as stored, with the note
 // that a phone adds to say how to turn it.
-func phonePhoto(t *testing.T, width, height, orientation int) []byte {
+func phonePhoto(t testing.TB, width, height, orientation int) []byte {
 	t.Helper()
 	picture := image.NewRGBA(image.Rect(0, 0, width, height))
 	for y := range height {

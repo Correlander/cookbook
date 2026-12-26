@@ -88,6 +88,10 @@ func (h mediaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	data, err = withoutHiddenDetails(data, format)
+	if errors.Is(err, errPhotoMoves) {
+		writeError(w, http.StatusBadRequest, "animated_image")
+		return
+	}
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_image")
 		return
@@ -100,6 +104,7 @@ func (h mediaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	name := newID() + extension
 	path := filepath.Join(h.rootDir, name)
 	if err := os.WriteFile(path, data, 0600); err != nil {
+		_ = os.Remove(path)
 		writeError(w, http.StatusInternalServerError, "media_unavailable")
 		return
 	}

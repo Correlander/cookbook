@@ -33,6 +33,7 @@ const maxPhotoBytes = 5 * 1024 * 1024;
 const photoProblems: Record<string, string> = {
   invalid_image: "This photo is damaged or larger than 5 MiB.",
   unsupported_image_type: "This photo isn’t a JPEG, PNG or WebP.",
+  animated_image: "This photo is animated. Choose a still one.",
   invalid_image_dimensions: "This photo has too many pixels. Try a smaller copy.",
   media_unavailable: "This Cookbook can’t store photos right now.",
 };

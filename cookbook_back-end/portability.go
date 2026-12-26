@@ -756,7 +756,7 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 			// The archive's reader checked that the extension matches the format.
 			content, err = withoutHiddenDetails(content, map[string]string{".jpg": "jpeg", ".png": "png", ".webp": "webp"}[ext])
 		}
-		if errors.Is(err, errPhotoStructure) {
+		if errors.Is(err, errPhotoStructure) || errors.Is(err, errPhotoMoves) {
 			writeError(w, http.StatusBadRequest, "invalid_import")
 			return
 		}

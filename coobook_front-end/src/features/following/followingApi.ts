@@ -1,25 +1,23 @@
 import type { z } from "zod";
 import {
-  followedCookbookListSchema,
-  followedCookbookSchema,
+  followedSiteListSchema,
+  followedSiteSchema,
   publicRecipeDetailSchema,
   recipeSchema,
+  siteOfferSchema,
 } from "../../apiModels.ts";
-import type { FollowedCookbook } from "../../apiModels.ts";
+import type { FollowChoices, FollowedSite } from "../../apiModels.ts";
 import { readErrorCode, readReply } from "../../shared/reply.ts";
 
-export type { FollowedCookbook, FollowedCookbookList,  } from "../../apiModels.ts";
-
 const problems: Record<string, string> = {
-  invalid_cookbook_address:
-    "That isn't the address of a cookbook. Open the cookbook on the other site and copy the whole address, starting with https://.",
-  own_site: "That cookbook is already on this site.",
-  already_following: "This site already follows that cookbook.",
-  too_many_followed: "This site follows as many cookbooks as it can. Stop following one first.",
-  cookbook_not_offered:
-    "That site doesn't offer this cookbook. Its owner needs to make the cookbook public, on a site that allows public browsing.",
+  invalid_site_address:
+    "That isn't the address of a site this one can read. Open the other site and copy its address, starting with https://.",
+  own_site: "That is this site's own address.",
+  too_many_followed: "This site follows as many sites as it can. Stop following one first.",
+  not_offered: "That site doesn't share anything with the public. Its owner needs to allow public browsing first.",
   site_unreadable:
     "That site couldn't be read. Check the address, and that the other site is running an up-to-date Cookbook.",
+  nothing_chosen: "Tick something first.",
   forbidden: "Only the people who manage this site can change what it follows.",
 };
 
@@ -38,12 +36,16 @@ async function request<Schema extends z.ZodType>(
   return readReply(await send(path, failure, init), schema, failure);
 }
 
-export function listFollowedCookbooks() {
-  return request("", followedCookbookListSchema, "Could not load the cookbooks this site follows.");
+function withBody(method: string, body: object): RequestInit {
+  return { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
 }
 
-export function getFollowedCookbook(id: string) {
-  return request(`/${encodeURIComponent(id)}`, followedCookbookSchema, "Could not load this cookbook.");
+export function listFollowedSites() {
+  return request("", followedSiteListSchema, "Could not load what this site follows.");
+}
+
+export function getFollowedSite(id: string) {
+  return request(`/${encodeURIComponent(id)}`, followedSiteSchema, "Could not load these recipes.");
 }
 
 export function getFollowedRecipe(id: string, recipeID: string) {
@@ -63,29 +65,71 @@ export function copyFollowedRecipe(id: string, recipeID: string) {
   );
 }
 
-export function followCookbook(address: string) {
-  return request("", followedCookbookSchema, "Could not follow that cookbook. Try again.", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ address }),
-  });
+/** Reads what another site shares, without following anything yet. */
+export function lookAtSite(address: string) {
+  return request("/look", siteOfferSchema, "Could not read that site. Try again.", withBody("POST", { address }));
 }
 
-export function checkFollowedCookbook(id: string) {
-  return request(`/${encodeURIComponent(id)}/check`, followedCookbookSchema, "Could not check for new recipes.", { method: "POST" });
+export function chooseFollowed(address: string, choices: FollowChoices) {
+  return request("", followedSiteSchema, "Could not save your choice. Try again.", withBody("PUT", { address, ...choices }));
 }
 
-export async function stopFollowingCookbook(id: string): Promise<void> {
-  await send(`/${encodeURIComponent(id)}`, "Could not stop following this cookbook.", { method: "DELETE" });
+export function checkFollowedSite(id: string) {
+  return request(`/${encodeURIComponent(id)}/check`, followedSiteSchema, "Could not check for new recipes.", { method: "POST" });
 }
 
-export function followedCookbookHref(id: string, recipeID?: string) {
-  return `/following?${new URLSearchParams({ id, ...(recipeID ? { recipe: recipeID } : {}) })}`;
+export async function stopFollowingSite(id: string): Promise<void> {
+  await send(`/${encodeURIComponent(id)}`, "Could not stop following this site.", { method: "DELETE" });
+}
+
+/** One cookbook of a followed site, or its recipes that are in none of them. */
+export interface FollowedGroup {
+  id: string;
+  title: string;
+  description: string;
+  recipe_count: number;
+  news_count: number;
+}
+
+const othersID = "~others";
+
+export function followedGroups(site: FollowedSite): FollowedGroup[] {
+  if (site.others.recipe_count === 0) return site.cookbooks;
+  const title = site.everything ? "Other recipes" : "Single recipes";
+  return [...site.cookbooks, { ...site.others, id: othersID, title, description: "" }];
+}
+
+export function recipesInGroup(site: FollowedSite, group: FollowedGroup | undefined) {
+  const recipes = site.recipes ?? [];
+  if (!group) return recipes;
+  return recipes.filter((recipe) =>
+    group.id === othersID ? recipe.cookbook_ids.length === 0 : recipe.cookbook_ids.includes(group.id));
+}
+
+export function followedHref(id: string, groupID?: string, recipeID?: string) {
+  return `/following?${new URLSearchParams({
+    id,
+    ...(groupID ? { cookbook: groupID } : {}),
+    ...(recipeID ? { recipe: recipeID } : {}),
+  })}`;
+}
+
+export function chooseHref(address: string) {
+  return `/following?${new URLSearchParams({ choose: address })}`;
+}
+
+type SiteIdentity = Pick<FollowedSite, "site_name" | "site_host">;
+
+export function siteName(site: SiteIdentity) {
+  return site.site_name && site.site_name !== "Cookbook" ? site.site_name : site.site_host;
 }
 
 /** The site's own name for itself can be anything, so its address always follows. */
-export function followedSource(book: Pick<FollowedCookbook, "site_name" | "site_host">) {
-  return book.site_name && book.site_name !== "Cookbook"
-    ? `${book.site_name} (${book.site_host})`
-    : book.site_host;
+export function followedSource(site: SiteIdentity) {
+  const name = siteName(site);
+  return name === site.site_host ? name : `${name} (${site.site_host})`;
+}
+
+export function countRecipes(count: number) {
+  return `${count} ${count === 1 ? "recipe" : "recipes"}`;
 }

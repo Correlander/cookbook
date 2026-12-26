@@ -9,6 +9,7 @@ const settings: AdminSettingsModel = {
   palette: "garden",
   public_instance: false,
   courses_enabled: false,
+  embeds_enabled: false,
   registration_policy: "open",
   revision_retention_days: 365,
   audit_retention_days: 365,
@@ -309,4 +310,26 @@ it("keeps the editor active after an allowed save", async () => {
   expect(screen.getByRole("checkbox", { name: /Enable courses/ })).toHaveProperty("checked", true);
   expect(screen.getByRole("button", { name: "Save instance settings" })).toBeTruthy();
   expect(writes).toBe(1);
+});
+
+it("lets other websites show public recipes only once that is saved", async () => {
+  const sent: unknown[] = [];
+  vi.stubGlobal("fetch", vi.fn((_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.method !== "PATCH") return Promise.resolve(jsonResponse(settings));
+    sent.push(JSON.parse(String(init.body)));
+    return Promise.resolve(jsonResponse({ ...settings, embeds_enabled: true }));
+  }));
+  render(<AdminSettings />);
+  const embeds = await screen.findByRole("checkbox", { name: /Let other websites show our public recipes/ });
+  expect(embeds).toHaveProperty("checked", false);
+  fireEvent.click(embeds);
+  fireEvent.click(screen.getByRole("button", { name: "Save instance settings" }));
+  await vi.waitFor(() => expect(sent).toEqual([{ embeds_enabled: true }]));
+  expect(embeds).toHaveProperty("checked", true);
+});
+
+it("shows that other websites may already show public recipes", async () => {
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(jsonResponse({ ...settings, embeds_enabled: true }))));
+  render(<AdminSettings />);
+  expect(await screen.findByRole("checkbox", { name: /Let other websites show our public recipes/ })).toHaveProperty("checked", true);
 });

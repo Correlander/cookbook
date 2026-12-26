@@ -118,6 +118,8 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"GET /api/public/recipes/{id}", anyone, publicRecipeDetailHandler{db: db}.ServeHTTP},
 		{"GET " + catalogueAddress, anyone, catalogueHandler{db: db, origin: auth.origin}.ServeHTTP},
 		{"GET /api/public/recipe-page-data", anyone, recipePageDataHandler{db: db, origin: auth.origin}.ServeHTTP},
+		{"GET " + embedAddress, anyone, embedHandler{db: db, origin: auth.origin}.ServeHTTP},
+		{"GET " + embedPhotoAddress, anyone, (&embedPhotoHandler{db: db, mediaDir: cfg.mediaDir}).ServeHTTP},
 		{"GET /api/public/cookbooks", anyone, publicCookbooksHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks/{id}", anyone, publicCookbookByIDHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks/{id}/recipes", anyone, publicCookbookRecipesHandler{db: db}.ServeHTTP},

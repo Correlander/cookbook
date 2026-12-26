@@ -15,6 +15,7 @@ const settings = {
   palette: "garden",
   public_instance: false,
   courses_enabled: false,
+  embeds_enabled: false,
   registration_policy: "invite_only",
   revision_retention_days: 365,
   audit_retention_days: 365,

@@ -5,7 +5,7 @@ RUN go mod download
 COPY cookbook_back-end/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o /out/cookbook .
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates tzdata wget && addgroup -S cookbook && adduser -S -G cookbook cookbook && mkdir -p /data && chown cookbook:cookbook /data
 COPY --from=build /out/cookbook /usr/local/bin/cookbook
 USER cookbook

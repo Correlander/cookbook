@@ -25,9 +25,7 @@ var e2eAdminActors = [...]e2eAdminActor{
 	{"e2e-admin-course-attribution", "admin-course-attribution@example.test", "Course Attribution Admin"},
 	{"e2e-admin-instance-workbench", "admin-instance-workbench@example.test", "Instance Workbench Admin"},
 	{"e2e-admin-library-detail", "admin-library-detail@example.test", "Library Detail Admin"},
-	{"e2e-admin-private-snapshot", "admin-private-snapshot@example.test", "Private Snapshot Admin"},
 	{"e2e-admin-recipe-publication", "admin-recipe-publication@example.test", "Recipe Publication Admin"},
-	{"e2e-admin-retention-peer-profile", "admin-retention-peer-profile@example.test", "Retention Peer Profile Admin"},
 	{"e2e-admin-static-host", "admin-static-host@example.test", "Static Host Admin"},
 	{"e2e-profile-courses-admin", "profile-courses-admin@example.test", "Profile Courses Admin"},
 }

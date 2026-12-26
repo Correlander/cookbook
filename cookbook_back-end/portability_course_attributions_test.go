@@ -138,11 +138,10 @@ func TestPortableCreatorNamePresenceAndBounds(t *testing.T) {
 func TestPortableCourseAttributionValidationAndAtomicImport(t *testing.T) {
 	name := ""
 	courses := []portableCourse{{ID: "source-course", Title: "Course", Visibility: "private", CreatorName: &name, Lessons: []portableCourseLesson{}}}
-	snapshots := []portableSnapshotReference{}
 	base := completePortableBundle(portableBundle{
 		Attributions:             []portableAttribution{{TargetKind: "course", TargetID: "source-course", SourceInstanceID: strings.Repeat("a", 32), CreatorID: strings.Repeat("b", 32), Role: "creator", Provenance: "claim"}},
 		Courses:                  &courses,
-		OmittedCourseRecipeLinks: new(int), SnapshotEntries: &snapshots,
+		OmittedCourseRecipeLinks: new(int),
 	})
 	if err := validatePortableBundle(base); err != nil {
 		t.Fatalf("valid course attribution rejected: %v", err)

@@ -450,7 +450,7 @@ func TestMealMenuRecipeTargetsUseSharedAndPublishedReadPolicy(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('shared-book',?,'author','now')`, sharedID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES(?,'published','off',0,'now')`, publicID); err != nil {
+	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES(?,'published','now')`, publicID); err != nil {
 		t.Fatal(err)
 	}
 	token, _, err := issueSession(db, "owner")

@@ -12,21 +12,26 @@ import (
 	"unicode/utf8"
 )
 
+const (
+	anonymousHomePresetLibraryFirst   = "library_first"
+	anonymousHomePresetDiscoveryFirst = "discovery_first"
+	defaultAnonymousHomePreset        = anonymousHomePresetLibraryFirst
+	defaultSiteName                   = "Cookbook"
+	defaultPalette                    = "garden"
+)
+
 type instanceSettings struct {
-	PublicInstance                   bool   `json:"public_instance"`
-	CoursesEnabled                   bool   `json:"courses_enabled"`
-	RegistrationPolicy               string `json:"registration_policy"`
-	RevisionRetention                int    `json:"revision_retention_days"`
-	AuditRetention                   int    `json:"audit_retention_days"`
-	PrivateSnapshotStorageLimitBytes int64  `json:"private_snapshot_storage_limit_bytes"`
-	AnonymousHomePreset              string `json:"anonymous_home_preset"`
-	SiteName                         string `json:"site_name"`
-	Palette                          string `json:"palette"`
-	FederationEnabled                bool   `json:"federation_enabled"`
-	FederationOrigin                 string `json:"federation_origin"`
-	PublicCookbooks                  int    `json:"public_cookbooks"`
-	PublicRecipes                    int    `json:"public_recipes"`
-	PublicCourses                    int    `json:"public_courses"`
+	PublicInstance      bool   `json:"public_instance"`
+	CoursesEnabled      bool   `json:"courses_enabled"`
+	RegistrationPolicy  string `json:"registration_policy"`
+	RevisionRetention   int    `json:"revision_retention_days"`
+	AuditRetention      int    `json:"audit_retention_days"`
+	AnonymousHomePreset string `json:"anonymous_home_preset"`
+	SiteName            string `json:"site_name"`
+	Palette             string `json:"palette"`
+	PublicCookbooks     int    `json:"public_cookbooks"`
+	PublicRecipes       int    `json:"public_recipes"`
+	PublicCourses       int    `json:"public_courses"`
 }
 
 func (h apiHandler) instanceSettings(w http.ResponseWriter, r *http.Request) {
@@ -49,17 +54,15 @@ func (h apiHandler) instanceSettings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, settings)
 	case http.MethodPatch:
 		var input struct {
-			PublicInstance                   *bool           `json:"public_instance"`
-			CoursesEnabled                   *bool           `json:"courses_enabled"`
-			RegistrationPolicy               *string         `json:"registration_policy"`
-			RevisionRetention                *int            `json:"revision_retention_days"`
-			AuditRetention                   *int            `json:"audit_retention_days"`
-			FederationEnabled                *bool           `json:"federation_enabled"`
-			PrivateSnapshotStorageLimitBytes *int64          `json:"private_snapshot_storage_limit_bytes"`
-			AnonymousHomePreset              json.RawMessage `json:"anonymous_home_preset"`
-			SiteName                         json.RawMessage `json:"site_name"`
-			Palette                          json.RawMessage `json:"palette"`
-			ConfirmPublication               bool            `json:"confirm_publication"`
+			PublicInstance      *bool           `json:"public_instance"`
+			CoursesEnabled      *bool           `json:"courses_enabled"`
+			RegistrationPolicy  *string         `json:"registration_policy"`
+			RevisionRetention   *int            `json:"revision_retention_days"`
+			AuditRetention      *int            `json:"audit_retention_days"`
+			AnonymousHomePreset json.RawMessage `json:"anonymous_home_preset"`
+			SiteName            json.RawMessage `json:"site_name"`
+			Palette             json.RawMessage `json:"palette"`
+			ConfirmPublication  bool            `json:"confirm_publication"`
 		}
 		if !decodeJSON(w, r, &input) {
 			return
@@ -88,7 +91,7 @@ func (h apiHandler) instanceSettings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_palette")
 			return
 		}
-		if input.PublicInstance == nil && input.CoursesEnabled == nil && input.RegistrationPolicy == nil && input.RevisionRetention == nil && input.AuditRetention == nil && input.FederationEnabled == nil && input.PrivateSnapshotStorageLimitBytes == nil && input.AnonymousHomePreset == nil && input.SiteName == nil && input.Palette == nil {
+		if input.PublicInstance == nil && input.CoursesEnabled == nil && input.RegistrationPolicy == nil && input.RevisionRetention == nil && input.AuditRetention == nil && input.AnonymousHomePreset == nil && input.SiteName == nil && input.Palette == nil {
 			writeError(w, http.StatusBadRequest, "empty_settings_update")
 			return
 		}
@@ -104,27 +107,12 @@ func (h apiHandler) instanceSettings(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, "invalid_audit_retention")
 			return
 		}
-		if input.PrivateSnapshotStorageLimitBytes != nil && *input.PrivateSnapshotStorageLimitBytes <= 0 {
-			writeError(w, http.StatusBadRequest, "invalid_private_snapshot_storage_limit")
-			return
-		}
-		if input.FederationEnabled != nil && *input.FederationEnabled {
-			if _, err := loadOrCreateFederationSigningKey(h.federationKeyDir); err != nil {
-				writeError(w, http.StatusConflict, "federation_identity_unavailable")
-				return
-			}
-			var origin string
-			if err := h.db.QueryRow(`SELECT federation_origin FROM instance_settings WHERE id=1`).Scan(&origin); err != nil || origin == "" {
-				writeError(w, http.StatusConflict, "federation_origin_required")
-				return
-			}
-			var enabledPeers int
-			if err := h.db.QueryRow(`SELECT COUNT(*) FROM federation_peers WHERE enabled=1 AND EXISTS(SELECT 1 FROM federation_peer_keys k WHERE k.origin=federation_peers.origin AND k.status='active')`).Scan(&enabledPeers); err != nil || enabledPeers == 0 {
-				writeError(w, http.StatusConflict, "enabled_peer_required")
-				return
-			}
-		}
-		settings, err := updateInstanceSettingsWithSnapshotLimitAndPreset(h.db, input.PublicInstance, input.CoursesEnabled, input.RegistrationPolicy, input.RevisionRetention, input.AuditRetention, input.ConfirmPublication, input.PrivateSnapshotStorageLimitBytes, input.FederationEnabled, anonymousHomePreset, siteName, palette)
+		settings, err := updateInstanceSettings(h.db, instanceSettingsChange{
+			publicInstance: input.PublicInstance, coursesEnabled: input.CoursesEnabled,
+			registrationPolicy: input.RegistrationPolicy, revisionRetention: input.RevisionRetention,
+			auditRetention: input.AuditRetention, confirmPublication: input.ConfirmPublication,
+			anonymousHomePreset: anonymousHomePreset, siteName: siteName, palette: palette,
+		})
 		if errors.Is(err, errPublicationConfirmationRequired) {
 			writeError(w, http.StatusConflict, "publication_confirmation_required")
 			return
@@ -150,25 +138,15 @@ func (h apiHandler) instanceSettings(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func isAdministrator(db *sql.DB, userID string) bool {
-	if userID == "" {
-		return false
-	}
-	var admin int
-	return db.QueryRow(`SELECT is_admin FROM users WHERE id=?`, userID).Scan(&admin) == nil && admin == 1
-}
-
 func readInstanceSettings(db *sql.DB) (instanceSettings, error) {
 	var current instanceSettings
 	var public int
 	var courses int
-	var federation int
-	if err := db.QueryRow(`SELECT public_instance,courses_enabled,registration_policy,revision_retention_days,audit_retention_days,federation_enabled,federation_origin,private_snapshot_storage_limit_bytes,anonymous_home_preset,site_name,palette FROM instance_settings WHERE id=1`).Scan(&public, &courses, &current.RegistrationPolicy, &current.RevisionRetention, &current.AuditRetention, &federation, &current.FederationOrigin, &current.PrivateSnapshotStorageLimitBytes, &current.AnonymousHomePreset, &current.SiteName, &current.Palette); err != nil {
+	if err := db.QueryRow(`SELECT public_instance,courses_enabled,registration_policy,revision_retention_days,audit_retention_days,anonymous_home_preset,site_name,palette FROM instance_settings WHERE id=1`).Scan(&public, &courses, &current.RegistrationPolicy, &current.RevisionRetention, &current.AuditRetention, &current.AnonymousHomePreset, &current.SiteName, &current.Palette); err != nil {
 		return current, err
 	}
 	current.PublicInstance = public == 1
 	current.CoursesEnabled = courses == 1
-	current.FederationEnabled = federation == 1
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbooks WHERE visibility='public'`).Scan(&current.PublicCookbooks); err != nil {
 		return current, err
 	}
@@ -183,26 +161,24 @@ func readInstanceSettings(db *sql.DB) (instanceSettings, error) {
 
 var errPublicationConfirmationRequired = errors.New("public content requires administrator confirmation")
 
-func updateInstanceSettings(db *sql.DB, publicInstance, coursesEnabled *bool, registrationPolicy *string, revisionRetention, auditRetention *int, confirmPublication bool, federationSwitch ...*bool) (instanceSettings, error) {
-	return updateInstanceSettingsWithSnapshotLimit(db, publicInstance, coursesEnabled, registrationPolicy, revisionRetention, auditRetention, confirmPublication, nil, federationSwitch...)
+// instanceSettingsChange holds the settings to change; nil leaves one as it is.
+type instanceSettingsChange struct {
+	publicInstance, coursesEnabled         *bool
+	registrationPolicy                     *string
+	revisionRetention, auditRetention      *int
+	anonymousHomePreset, siteName, palette *string
+	// confirmPublication agrees to show content that is already marked public.
+	confirmPublication bool
 }
 
-func updateInstanceSettingsWithSnapshotLimit(db *sql.DB, publicInstance, coursesEnabled *bool, registrationPolicy *string, revisionRetention, auditRetention *int, confirmPublication bool, privateSnapshotStorageLimitBytes *int64, federationSwitch ...*bool) (instanceSettings, error) {
-	var federation *bool
-	if len(federationSwitch) > 0 {
-		federation = federationSwitch[0]
-	}
-	return updateInstanceSettingsWithSnapshotLimitAndPreset(db, publicInstance, coursesEnabled, registrationPolicy, revisionRetention, auditRetention, confirmPublication, privateSnapshotStorageLimitBytes, federation, nil, nil, nil)
-}
-
-func updateInstanceSettingsWithSnapshotLimitAndPreset(db *sql.DB, publicInstance, coursesEnabled *bool, registrationPolicy *string, revisionRetention, auditRetention *int, confirmPublication bool, privateSnapshotStorageLimitBytes *int64, federationSwitch *bool, anonymousHomePreset, siteName, palette *string) (instanceSettings, error) {
-	if anonymousHomePreset != nil && !validAnonymousHomePreset(*anonymousHomePreset) {
+func updateInstanceSettings(db *sql.DB, change instanceSettingsChange) (instanceSettings, error) {
+	if change.anonymousHomePreset != nil && !validAnonymousHomePreset(*change.anonymousHomePreset) {
 		return instanceSettings{}, errors.New("invalid anonymous homepage preset")
 	}
-	if siteName != nil && !validSiteName(*siteName) {
+	if change.siteName != nil && !validSiteName(*change.siteName) {
 		return instanceSettings{}, errors.New("invalid site name")
 	}
-	if palette != nil && !validPalette(*palette) {
+	if change.palette != nil && !validPalette(*change.palette) {
 		return instanceSettings{}, errors.New("invalid palette")
 	}
 	tx, err := db.Begin()
@@ -216,49 +192,29 @@ func updateInstanceSettingsWithSnapshotLimitAndPreset(db *sql.DB, publicInstance
 	var registrationPolicyConfigured int
 	var currentPolicy string
 	var currentRevisionRetention, currentAuditRetention int
-	var federation int
-	var origin string
-	var currentPrivateSnapshotStorageLimit int64
 	var currentAnonymousHomePreset string
 	var currentSiteName, currentPalette string
-	if err := tx.QueryRow(`SELECT public_instance,courses_enabled,registration_policy,registration_policy_configured,revision_retention_days,audit_retention_days,federation_enabled,federation_origin,private_snapshot_storage_limit_bytes,anonymous_home_preset,site_name,palette FROM instance_settings WHERE id=1`).Scan(&wasPublic, &courses, &currentPolicy, &registrationPolicyConfigured, &currentRevisionRetention, &currentAuditRetention, &federation, &origin, &currentPrivateSnapshotStorageLimit, &currentAnonymousHomePreset, &currentSiteName, &currentPalette); err != nil {
+	if err := tx.QueryRow(`SELECT public_instance,courses_enabled,registration_policy,registration_policy_configured,revision_retention_days,audit_retention_days,anonymous_home_preset,site_name,palette FROM instance_settings WHERE id=1`).Scan(&wasPublic, &courses, &currentPolicy, &registrationPolicyConfigured, &currentRevisionRetention, &currentAuditRetention, &currentAnonymousHomePreset, &currentSiteName, &currentPalette); err != nil {
 		return instanceSettings{}, err
 	}
 	wasCoursesEnabled := courses == 1
 	public := wasPublic == 1
-	if coursesEnabled != nil {
-		if *coursesEnabled {
+	if change.coursesEnabled != nil {
+		if *change.coursesEnabled {
 			courses = 1
 		} else {
 			courses = 0
 		}
 	}
-	if publicInstance != nil {
-		public = *publicInstance
-	}
-	oldFederation := federation
-	if federationSwitch != nil {
-		if *federationSwitch {
-			if origin == "" {
-				return instanceSettings{}, errors.New("federation origin is required")
-			}
-			var enabledPeers int
-			if err := tx.QueryRow(`SELECT COUNT(*) FROM federation_peers WHERE enabled=1 AND EXISTS(SELECT 1 FROM federation_peer_keys k WHERE k.origin=federation_peers.origin AND k.status='active')`).Scan(&enabledPeers); err != nil {
-				return instanceSettings{}, err
-			} else if enabledPeers == 0 {
-				return instanceSettings{}, errors.New("at least one enabled federation peer is required")
-			}
-			federation = 1
-		} else {
-			federation = 0
-		}
+	if change.publicInstance != nil {
+		public = *change.publicInstance
 	}
 	if wasPublic == 0 && public {
 		var publicResources int
 		if err := tx.QueryRow(`SELECT (SELECT COUNT(*) FROM cookbooks WHERE visibility='public') + (SELECT COUNT(*) FROM recipes WHERE visibility='public' AND deleted_at IS NULL) + (SELECT COUNT(*) FROM courses WHERE visibility='public')`).Scan(&publicResources); err != nil {
 			return instanceSettings{}, err
 		}
-		if publicResources > 0 && !confirmPublication {
+		if publicResources > 0 && !change.confirmPublication {
 			return instanceSettings{}, errPublicationConfirmationRequired
 		}
 	}
@@ -267,7 +223,7 @@ func updateInstanceSettingsWithSnapshotLimitAndPreset(db *sql.DB, publicInstance
 		if err := tx.QueryRow(`SELECT COUNT(*) FROM courses WHERE visibility='public'`).Scan(&publicCourses); err != nil {
 			return instanceSettings{}, err
 		}
-		if publicCourses > 0 && public && !confirmPublication {
+		if publicCourses > 0 && public && !change.confirmPublication {
 			return instanceSettings{}, errPublicationConfirmationRequired
 		}
 	}
@@ -289,66 +245,33 @@ func updateInstanceSettingsWithSnapshotLimitAndPreset(db *sql.DB, publicInstance
 			}
 		}
 	}
-	if registrationPolicy != nil {
-		currentPolicy = *registrationPolicy
+	if change.registrationPolicy != nil {
+		currentPolicy = *change.registrationPolicy
 	}
-	if revisionRetention != nil {
-		currentRevisionRetention = *revisionRetention
+	if change.revisionRetention != nil {
+		currentRevisionRetention = *change.revisionRetention
 	}
-	if auditRetention != nil {
-		currentAuditRetention = *auditRetention
+	if change.auditRetention != nil {
+		currentAuditRetention = *change.auditRetention
 	}
-	if privateSnapshotStorageLimitBytes != nil {
-		if *privateSnapshotStorageLimitBytes <= 0 {
-			return instanceSettings{}, errors.New("private snapshot storage limit must be positive")
-		}
-		currentPrivateSnapshotStorageLimit = *privateSnapshotStorageLimitBytes
+	if change.anonymousHomePreset != nil {
+		currentAnonymousHomePreset = *change.anonymousHomePreset
 	}
-	if anonymousHomePreset != nil {
-		currentAnonymousHomePreset = *anonymousHomePreset
+	if change.siteName != nil {
+		currentSiteName = *change.siteName
 	}
-	if siteName != nil {
-		currentSiteName = *siteName
+	if change.palette != nil {
+		currentPalette = *change.palette
 	}
-	if palette != nil {
-		currentPalette = *palette
-	}
-	if publicInstance != nil || coursesEnabled != nil || registrationPolicy != nil || revisionRetention != nil || auditRetention != nil || federationSwitch != nil || privateSnapshotStorageLimitBytes != nil {
+	if change.publicInstance != nil || change.coursesEnabled != nil || change.registrationPolicy != nil || change.revisionRetention != nil || change.auditRetention != nil {
 		registrationPolicyConfigured = 1
 	}
 	publicValue := 0
 	if public {
 		publicValue = 1
 	}
-	if _, err := tx.Exec(`UPDATE instance_settings SET public_instance=?,courses_enabled=?,registration_policy=?,registration_policy_configured=?,revision_retention_days=?,audit_retention_days=?,federation_enabled=?,federation_origin_locked=CASE WHEN ?=1 THEN 1 ELSE federation_origin_locked END,private_snapshot_storage_limit_bytes=?,anonymous_home_preset=?,site_name=?,palette=? WHERE id=1`, publicValue, courses, currentPolicy, registrationPolicyConfigured, currentRevisionRetention, currentAuditRetention, federation, federation, currentPrivateSnapshotStorageLimit, currentAnonymousHomePreset, currentSiteName, currentPalette); err != nil {
+	if _, err := tx.Exec(`UPDATE instance_settings SET public_instance=?,courses_enabled=?,registration_policy=?,registration_policy_configured=?,revision_retention_days=?,audit_retention_days=?,anonymous_home_preset=?,site_name=?,palette=? WHERE id=1`, publicValue, courses, currentPolicy, registrationPolicyConfigured, currentRevisionRetention, currentAuditRetention, currentAnonymousHomePreset, currentSiteName, currentPalette); err != nil {
 		return instanceSettings{}, err
-	}
-	if oldFederation != federation || (publicInstance != nil && (wasPublic == 1) != public) {
-		rows, err := tx.Query(`SELECT id FROM recipes WHERE visibility='public' OR EXISTS(SELECT 1 FROM federation_local_objects WHERE recipe_id=recipes.id AND published=1) ORDER BY id`)
-		if err != nil {
-			return instanceSettings{}, err
-		}
-		var recipeIDs []string
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				rows.Close()
-				return instanceSettings{}, err
-			}
-			recipeIDs = append(recipeIDs, id)
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return instanceSettings{}, err
-		}
-		if err := rows.Close(); err != nil {
-			return instanceSettings{}, err
-		}
-		for _, id := range recipeIDs {
-			if err := enqueueFederationChange(tx, id); err != nil {
-				return instanceSettings{}, err
-			}
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return instanceSettings{}, err
@@ -380,6 +303,14 @@ func parseOptionalPalette(raw json.RawMessage) (*string, error) {
 		return nil, errors.New("invalid palette")
 	}
 	return &value, nil
+}
+
+func validAnonymousHomePreset(value string) bool {
+	return value == anonymousHomePresetLibraryFirst || value == anonymousHomePresetDiscoveryFirst
+}
+
+func validPalette(value string) bool {
+	return value == defaultPalette || value == "plum"
 }
 
 func validSiteName(value string) bool {

@@ -32,10 +32,10 @@ func insertPublicationReadFixture(t *testing.T, db *sql.DB) {
 		('private','owner','Owner','Private secret','','[]','[]','[]','private','owner_only','', 'now','now',NULL),
 		('unlisted','owner','Owner','Unlisted secret','','[]','[]','[]','unlisted','owner_only','', 'now','now',NULL),
 		('deleted','owner','Owner','Deleted secret','','[]','[]','[]','public','owner_only','', 'now','now','2026-01-01');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES
-		('published','published','off',0,'now'),('unpublished','unpublished','off',0,'now'),
-		('withdrawn','withdrawn','off',0,'now'),('private','unpublished','off',0,'now'),
-		('unlisted','unpublished','off',0,'now'),('deleted','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
+		('published','published','now'),('unpublished','unpublished','now'),
+		('withdrawn','withdrawn','now'),('private','unpublished','now'),
+		('unlisted','unpublished','now'),('deleted','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES
 		('public-book','published','owner','now'),('public-book','unpublished','owner','now'),
 		('public-book','withdrawn','owner','now'),('public-book','deleted','owner','now'),
@@ -221,8 +221,8 @@ func TestPublicRecipeProjectionsRedactInternalSourceRecipeID(t *testing.T) {
 		INSERT INTO recipes(id,owner_id,creator_name,source_recipe_id,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES
 		('private-source','owner','Owner','','Private source','[]','[]','[]','private','owner_only','now','now'),
 		('public-fork','owner','Owner','private-source','Public fork','[]','[]','[]','public','owner_only','now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES
-		('private-source','unpublished','off',0,'now'),('public-fork','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
+		('private-source','unpublished','now'),('public-fork','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES
 		('public-book','public-fork','owner','now'),('member-book','public-fork','owner','now')`); err != nil {
 		t.Fatal(err)

@@ -14,9 +14,8 @@ export default function PublicCourses() {
   useEffect(() => {
     let active = true;
     fetch("/api/public/courses?limit=24")
-      .then(async (response) => (response.ok ? response.json() : []))
-      .then((value: unknown) => {
-        const items = parseCourseList(value);
+      .then(async (response) => (response.ok ? parseCourseList(await response.json()) : []))
+      .then((items) => {
         if (active) setCourses(items);
       })
       .catch(() => {

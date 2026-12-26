@@ -1,15 +1,16 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import MenuRecipePicker from "./MenuRecipePicker.tsx";
+import { sampleRecipe } from "../../test/samples.ts";
 
 function recipe(idNumber: number, title: string) {
-  return {
+  return sampleRecipe({
     id: idNumber.toString(16).padStart(32, "0"),
     title,
     description: "Not part of the picker projection",
     ingredients: [{ name: "secret ingredient" }],
     steps: [{ text: "secret step" }],
-  };
+  });
 }
 
 function jsonResponse(value: unknown, status = 200): Response {

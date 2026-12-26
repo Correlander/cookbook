@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -18,51 +17,6 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 )
-
-const passkeyEnrollmentSchemaDDL = `
-CREATE TABLE passkey_enrollment_grants (
-  id TEXT PRIMARY KEY,
-  token_hash BLOB NOT NULL UNIQUE,
-  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  purpose TEXT NOT NULL CHECK (purpose='initial_passkey_registration'),
-  issued_at TEXT NOT NULL,
-  expires_at TEXT NOT NULL,
-  consumed_at TEXT,
-  revoked_at TEXT,
-  failed_attempts INTEGER NOT NULL DEFAULT 0 CHECK (failed_attempts BETWEEN 0 AND 8)
-);
-ALTER TABLE webauthn_ceremonies RENAME TO webauthn_ceremonies_v3;
-CREATE TABLE webauthn_ceremonies (
-  id TEXT PRIMARY KEY,
-  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
-  purpose TEXT NOT NULL CHECK (purpose IN ('registration','login','initial_registration')),
-  session_data TEXT NOT NULL,
-  expires_at TEXT NOT NULL,
-  created_at TEXT NOT NULL,
-  enrollment_grant_id TEXT REFERENCES passkey_enrollment_grants(id) ON DELETE CASCADE
-);
-INSERT INTO webauthn_ceremonies(id,user_id,purpose,session_data,expires_at,created_at,enrollment_grant_id)
-SELECT id,user_id,purpose,session_data,expires_at,created_at,NULL FROM webauthn_ceremonies_v3;
-DROP TABLE webauthn_ceremonies_v3;
-CREATE INDEX idx_webauthn_ceremonies_expiry ON webauthn_ceremonies(expires_at);
-CREATE UNIQUE INDEX idx_passkey_enrollment_active_user ON passkey_enrollment_grants(user_id,purpose)
-  WHERE consumed_at IS NULL AND revoked_at IS NULL;
-CREATE UNIQUE INDEX idx_webauthn_ceremonies_enrollment_grant ON webauthn_ceremonies(enrollment_grant_id)
-  WHERE enrollment_grant_id IS NOT NULL;
-`
-
-func ApplyPasskeyEnrollmentMigration(ctx context.Context, exec sqliteExecutor) error {
-	for _, statement := range strings.Split(passkeyEnrollmentSchemaDDL, ";") {
-		statement = strings.TrimSpace(statement)
-		if statement == "" {
-			continue
-		}
-		if _, err := exec.ExecContext(ctx, statement); err != nil {
-			return fmt.Errorf("apply passkey enrollment schema: %w", err)
-		}
-	}
-	return nil
-}
 
 type enrollmentGrant struct {
 	id, userID, purpose, expiresAt string

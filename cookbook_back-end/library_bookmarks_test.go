@@ -52,17 +52,9 @@ func TestRecipeBookmarkStatusUsesExactReadableTargets(t *testing.T) {
 		t.Fatal(err)
 	}
 	for index := 0; index < 30; index++ {
-		if _, err := db.Exec(`INSERT INTO recipe_bookmarks(id,user_id,target_kind,local_instance_id,local_recipe_id,created_at) VALUES(?, 'viewer','local',?,?,?)`, fmt.Sprintf("older-%02d", index), instanceID, fmt.Sprintf("missing-%02d", index), "zzzz"); err != nil {
+		if _, err := db.Exec(`INSERT INTO recipe_bookmarks(id,user_id,local_instance_id,local_recipe_id,created_at) VALUES(?, 'viewer',?,?,?)`, fmt.Sprintf("older-%02d", index), instanceID, fmt.Sprintf("missing-%02d", index), "zzzz"); err != nil {
 			t.Fatal(err)
 		}
-	}
-	uri := testFederationOrigin + "/federation/recipes/" + testFederationID
-	if _, err := db.Exec(`INSERT INTO federation_peers(origin,enabled,created_at,updated_at) VALUES(?,1,'now','now')`, testFederationOrigin); err != nil {
-		t.Fatal(err)
-	}
-	remoteJSON := `{"title":"Cached dish","description":"","ingredients":[],"steps":[],"servings":1,"prep_time_minutes":0,"cook_time_minutes":0,"tags":[]}`
-	if _, err := db.Exec(`INSERT INTO federation_remote_recipes(object_id,source_origin,source_recipe_id,sequence,creator_name,recipe_json,deleted,updated_at) VALUES(?,?,?,?,?,?,0,?)`, uri, testFederationOrigin, testFederationID, 1, "Remote cook", remoteJSON, "2026-11-03T12:00:00Z"); err != nil {
-		t.Fatal(err)
 	}
 	h := apiHandler{db: db}
 	status := func(user, selector, value string) *httptest.ResponseRecorder {
@@ -72,7 +64,7 @@ func TestRecipeBookmarkStatusUsesExactReadableTargets(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_bookmarks WHERE user_id='viewer'`).Scan(&bookmarkCountBeforeStatus); err != nil {
 		t.Fatal(err)
 	}
-	for _, target := range []struct{ selector, value string }{{"local_recipe_id", "shared"}, {"remote_object_uri", uri}} {
+	for _, target := range []struct{ selector, value string }{{"local_recipe_id", "shared"}} {
 		response := status("viewer", target.selector, target.value)
 		if response.Code != http.StatusOK || response.Header().Get("Cache-Control") != "private, no-store" || response.Body.String() != "{\"saved\":false}\n" {
 			t.Fatalf("unsaved %s status=%d cache=%q body=%s", target.selector, response.Code, response.Header().Get("Cache-Control"), response.Body)
@@ -82,7 +74,7 @@ func TestRecipeBookmarkStatusUsesExactReadableTargets(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_bookmarks WHERE user_id='viewer'`).Scan(&bookmarkCountAfterStatus); err != nil || bookmarkCountAfterStatus != bookmarkCountBeforeStatus {
 		t.Fatalf("status reads changed bookmark count from %d to %d (err=%v)", bookmarkCountBeforeStatus, bookmarkCountAfterStatus, err)
 	}
-	for _, target := range []RecipeBookmarkTarget{{LocalRecipeID: "shared"}, {RemoteObjectURI: uri}} {
+	for _, target := range []RecipeBookmarkTarget{{LocalRecipeID: "shared"}} {
 		payload, err := json.Marshal(map[string]any{"target": target})
 		if err != nil {
 			t.Fatal(err)
@@ -96,9 +88,6 @@ func TestRecipeBookmarkStatusUsesExactReadableTargets(t *testing.T) {
 			t.Fatal(err)
 		}
 		selector, value := "local_recipe_id", target.LocalRecipeID
-		if value == "" {
-			selector, value = "remote_object_uri", target.RemoteObjectURI
-		}
 		response := status("viewer", selector, value)
 		var body map[string]json.RawMessage
 		var decoded struct {
@@ -127,7 +116,7 @@ func TestRecipeBookmarkStatusUsesExactReadableTargets(t *testing.T) {
 		}
 	}
 	foreignNamespace := strings.Repeat("f", 32)
-	if _, err := db.Exec(`UPDATE recipe_bookmarks SET local_instance_id=? WHERE target_kind='local'`, foreignNamespace); err != nil {
+	if _, err := db.Exec(`UPDATE recipe_bookmarks SET local_instance_id=?`, foreignNamespace); err != nil {
 		t.Fatal(err)
 	}
 	if response := status("viewer", "local_recipe_id", "shared"); response.Code != http.StatusOK || response.Body.String() != "{\"saved\":false}\n" {
@@ -151,15 +140,6 @@ func TestRecipeBookmarkStatusUsesExactReadableTargets(t *testing.T) {
 	if response := status("owner", "local_recipe_id", "shared"); response.Code != http.StatusNotFound {
 		t.Fatalf("deleted local status=%d body=%s", response.Code, response.Body)
 	}
-	if response := status("viewer", "remote_object_uri", testFederationOrigin+"/federation/recipes/1123456789abcdef0123456789abcdef"); response.Code != http.StatusNotFound {
-		t.Fatalf("uncached remote status=%d body=%s", response.Code, response.Body)
-	}
-	if _, err := db.Exec(`UPDATE federation_remote_recipes SET source_recipe_id='1123456789abcdef0123456789abcdef' WHERE object_id=?`, uri); err != nil {
-		t.Fatal(err)
-	}
-	if response := status("viewer", "remote_object_uri", uri); response.Code != http.StatusNotFound {
-		t.Fatalf("mismatched cache status=%d body=%s", response.Code, response.Body)
-	}
 }
 
 func TestRecipeBookmarkStatusRejectsMalformedRequestsAndStorageFailures(t *testing.T) {
@@ -170,7 +150,6 @@ func TestRecipeBookmarkStatusRejectsMalformedRequestsAndStorageFailures(t *testi
 		"/api/library/bookmarks/status",
 		"/api/library/bookmarks/status?local_recipe_id=",
 		"/api/library/bookmarks/status?local_recipe_id=shared&local_recipe_id=shared",
-		"/api/library/bookmarks/status?remote_object_uri=not-a-canonical-uri",
 		"/api/library/bookmarks/status?local_recipe_id=shared&remote_object_uri=https%3A%2F%2Fremote.example%2Ffederation%2Frecipes%2F0123456789abcdef0123456789abcdef",
 		"/api/library/bookmarks/status?local_recipe_id=shared&offset=0",
 	} {
@@ -205,7 +184,7 @@ func TestRecipeBookmarksArePerAccountAndReauthorizeLocalReads(t *testing.T) {
 	if err := json.Unmarshal(response.Body.Bytes(), &saved); err != nil {
 		t.Fatal(err)
 	}
-	if saved.Availability != "available" || saved.TargetKind != "local" || saved.Target == nil || saved.LocalRecipe == nil || saved.LocalRecipe.ID != "shared" || saved.LocalRecipe.OwnerID != "" || saved.LocalRecipe.CanEdit || saved.LocalRecipe.CanDelete || saved.LocalRecipe.CanManageSharing || saved.RemoteRecipe != nil {
+	if saved.Availability != "available" || saved.Target == nil || saved.LocalRecipe == nil || saved.LocalRecipe.ID != "shared" || saved.LocalRecipe.OwnerID != "" || saved.LocalRecipe.CanEdit || saved.LocalRecipe.CanDelete || saved.LocalRecipe.CanManageSharing {
 		t.Fatalf("saved local projection=%+v", saved)
 	}
 	if strings.Contains(response.Body.String(), `"owner_id"`) || !strings.Contains(response.Body.String(), `"can_edit":false`) {
@@ -241,7 +220,7 @@ func TestRecipeBookmarksArePerAccountAndReauthorizeLocalReads(t *testing.T) {
 	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil {
 		t.Fatalf("list status=%d body=%s", list.Code, list.Body)
 	}
-	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Availability != "unavailable" || page.Items[0].Target != nil || page.Items[0].LocalRecipe != nil || page.Items[0].RemoteRecipe != nil {
+	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Availability != "unavailable" || page.Items[0].Target != nil || page.Items[0].LocalRecipe != nil {
 		t.Fatalf("revoked reference was not redacted: %+v", page)
 	}
 	if got := doBookmarkRequest(t, h, "viewer", http.MethodDelete, "/api/library/bookmarks/"+saved.ID, ""); got.Code != http.StatusNoContent {
@@ -259,70 +238,27 @@ func TestRecipeBookmarksArePerAccountAndReauthorizeLocalReads(t *testing.T) {
 	}
 }
 
-func TestRecipeBookmarksPublicAndRemoteCacheTargetsUseSeparateTypedViews(t *testing.T) {
+func TestSavedPublicRecipeBecomesUnavailableWhenSiteGoesPrivate(t *testing.T) {
 	db := testDatabase(t)
 	insertRecipeBookmarkFixture(t, db)
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1;
 	UPDATE recipes SET visibility='public' WHERE id='private';
-	INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('private','published','off',0,'now');`); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO federation_peers(origin,enabled,created_at,updated_at) VALUES(?,1,'now','now')`, testFederationOrigin); err != nil {
-		t.Fatal(err)
-	}
-	objectURI := testFederationOrigin + "/federation/recipes/" + testFederationID
-	if _, err := db.Exec(`INSERT INTO federation_remote_recipes(object_id,source_origin,source_recipe_id,sequence,creator_name,recipe_json,deleted,updated_at) VALUES(?,?,?,?,?,?,0,?)`, objectURI, testFederationOrigin, testFederationID, 1, "Remote cook", `{"title":"Remote dish","description":"","ingredients":[],"steps":[],"servings":1,"prep_time_minutes":0,"cook_time_minutes":0,"tags":[]}`, "2026-11-03T12:00:00Z"); err != nil {
+	INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('private','published','now');`); err != nil {
 		t.Fatal(err)
 	}
 	h := apiHandler{db: db}
-	for _, test := range []struct{ body, wantKind string }{
-		{`{"target":{"local_recipe_id":"private"}}`, "local"},
-		{`{"target":{"remote_object_uri":"` + objectURI + `"}}`, "remote"},
-	} {
-		response := doBookmarkRequest(t, h, "viewer", http.MethodPost, "/api/library/bookmarks", test.body)
-		if response.Code != http.StatusCreated {
-			t.Fatalf("save %s status=%d body=%s", test.wantKind, response.Code, response.Body)
-		}
-		var view RecipeBookmarkView
-		if err := json.Unmarshal(response.Body.Bytes(), &view); err != nil {
-			t.Fatal(err)
-		}
-		if view.TargetKind != test.wantKind || view.Availability != "available" {
-			t.Fatalf("%s view=%+v", test.wantKind, view)
-		}
-		if test.wantKind == "local" && (view.LocalRecipe == nil || view.RemoteRecipe != nil) {
-			t.Fatalf("local view has wrong typed projection: %+v", view)
-		}
-		if test.wantKind == "remote" && (view.RemoteRecipe == nil || view.LocalRecipe != nil || view.RemoteRecipe.Recipe.Title != "Remote dish") {
-			t.Fatalf("remote view has wrong typed projection: %+v", view)
-		}
+	response := doBookmarkRequest(t, h, "viewer", http.MethodPost, "/api/library/bookmarks", `{"target":{"local_recipe_id":"private"}}`)
+	var view RecipeBookmarkView
+	if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &view) != nil || view.Availability != "available" || view.LocalRecipe == nil {
+		t.Fatalf("save public recipe status=%d body=%s", response.Code, response.Body)
 	}
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=0 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`UPDATE recipe_bookmarks SET created_at=CASE target_kind WHEN 'local' THEN '2026-11-03T12:00:00Z' ELSE '2026-11-03T12:00:01Z' END WHERE user_id='viewer'`); err != nil {
-		t.Fatal(err)
-	}
-	list := doBookmarkRequest(t, h, "viewer", http.MethodGet, "/api/library/bookmarks?limit=1&offset=1", "")
+	list := doBookmarkRequest(t, h, "viewer", http.MethodGet, "/api/library/bookmarks?limit=1&offset=0", "")
 	var page RecipeBookmarkPage
-	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Total != 2 || page.Limit != 1 || page.Offset != 1 || len(page.Items) != 1 || page.Items[0].TargetKind != "local" || page.Items[0].Availability != "unavailable" {
-		t.Fatalf("private-instance authenticated cache list status=%d body=%s", list.Code, list.Body)
-	}
-	if _, err := db.Exec(`UPDATE federation_remote_recipes SET deleted=1,recipe_json='' WHERE object_id=?`, objectURI); err != nil {
-		t.Fatal(err)
-	}
-	remoteList := doBookmarkRequest(t, h, "viewer", http.MethodGet, "/api/library/bookmarks?limit=2", "")
-	if remoteList.Code != http.StatusOK || json.Unmarshal(remoteList.Body.Bytes(), &page) != nil {
-		t.Fatalf("remote tombstone list status=%d body=%s", remoteList.Code, remoteList.Body)
-	}
-	var remoteUnavailable bool
-	for _, item := range page.Items {
-		if item.TargetKind == "remote" {
-			remoteUnavailable = item.Availability == "unavailable" && item.Target == nil && item.RemoteRecipe == nil
-		}
-	}
-	if !remoteUnavailable || page.Total != 2 {
-		t.Fatalf("remote tombstone was not retained unavailable: %+v", page)
+	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Total != 1 || page.Limit != 1 || page.Offset != 0 || len(page.Items) != 1 || page.Items[0].Availability != "unavailable" {
+		t.Fatalf("private-instance list status=%d body=%s", list.Code, list.Body)
 	}
 }
 
@@ -347,7 +283,7 @@ func TestRecipeBookmarkRequiresExactTargetAndEnforcesPerAccountLimit(t *testing.
 		t.Fatal(err)
 	}
 	for batch := 0; batch < 10000; batch += 500 {
-		statement := `INSERT INTO recipe_bookmarks(id,user_id,target_kind,local_instance_id,local_recipe_id,created_at) VALUES ` + strings.TrimSuffix(strings.Repeat(`(?,?, 'local', ?, ?, 'now'),`, 500), ",")
+		statement := `INSERT INTO recipe_bookmarks(id,user_id,local_instance_id,local_recipe_id,created_at) VALUES ` + strings.TrimSuffix(strings.Repeat(`(?,?, ?, ?, 'now'),`, 500), ",")
 		args := make([]any, 0, 500*4)
 		for i := batch; i < batch+500; i++ {
 			args = append(args, newID(), "viewer", instanceID, "saved-"+newID())

@@ -111,7 +111,7 @@ func TestPortableOwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	invalidArchive, err := buildPortableExportArchive(invalidManifest, "", nil, nil)
+	invalidArchive, err := buildPortableExportArchive(invalidManifest, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

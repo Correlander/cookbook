@@ -1,15 +1,11 @@
-import type {
-  MenuCreatorChoice,
-  MenuEntryView,
-  PrivateMenu,
-  PrivateMenuPage,
-} from "../../apiModels";
-import { parseOptionalCreatorAttributions } from "../creator/creatorAttributionParser.ts";
+import { privateMenuPageSchema, privateMenuSchema } from "../../apiModels.ts";
+import type { MenuCreatorChoice, PrivateMenu, PrivateMenuPage } from "../../apiModels.ts";
+import { parseReply, readErrorCode } from "../../shared/reply.ts";
 
-export const MENU_PAGE_SIZE = 24;
-export const MENU_MAX_PAGE_SIZE = 100;
-export const MENU_MAX_OFFSET = 1_000_000;
-export const MENU_MAX_ENTRIES = 64;
+const MENU_PAGE_SIZE = 24;
+const MENU_MAX_PAGE_SIZE = 100;
+const MENU_MAX_OFFSET = 1_000_000;
+const MENU_MAX_ENTRIES = 64;
 
 const MENU_LIST_PATH = "/api/library/menus";
 
@@ -37,14 +33,14 @@ export interface UpdateMenuInput {
   version: number;
 }
 
-export interface MenuEntryFields {
+interface MenuEntryFields {
   recipe_id: string;
   label?: string;
   note?: string;
   serving_note?: string;
 }
 
-export interface UpdateMenuEntryFields {
+interface UpdateMenuEntryFields {
   recipe_id?: string;
   label?: string;
   note?: string;
@@ -65,40 +61,11 @@ export interface MenuOrderInput {
 }
 
 export function parsePrivateMenu(value: unknown): PrivateMenu {
-  if (!isRecord(value) ||
-      !isOpaqueID(value.id) ||
-      !isBoundedText(value.title, 160, 640, true) ||
-      !isBoundedText(value.note, 4000, 16000, false) ||
-      !isPositiveSafeInteger(value.version) ||
-      !isTimestamp(value.created_at) ||
-      !isTimestamp(value.updated_at) ||
-      (value.creator_name !== undefined && !isBoundedText(value.creator_name, 80, 320, false)) ||
-      !Array.isArray(value.entries) || value.entries.length > MENU_MAX_ENTRIES) {
-    throw invalidMenuResponse();
-  }
-
-  let entries: MenuEntryView[];
-  let creatorAttributions: ReturnType<typeof parseOptionalCreatorAttributions>;
   try {
-    entries = value.entries.map((entry, index) => parseMenuEntry(entry, index));
-    creatorAttributions = parseOptionalCreatorAttributions(value.creator_attributions, "Could not load this menu.");
+    return parseReply(privateMenuSchema, value, "Could not load this menu.");
   } catch {
-    throw invalidMenuResponse();
+    throw new MenuApiError("Could not load this menu.", 200);
   }
-
-  if (new Set(entries.map((entry) => entry.id)).size !== entries.length) throw invalidMenuResponse();
-
-  return {
-    id: value.id,
-    title: value.title,
-    note: value.note,
-    ...(typeof value.creator_name === "string" ? { creator_name: value.creator_name } : {}),
-    version: value.version,
-    created_at: value.created_at,
-    updated_at: value.updated_at,
-    ...creatorAttributions,
-    entries,
-  };
 }
 
 export function parsePrivateMenuPage(
@@ -106,26 +73,12 @@ export function parsePrivateMenuPage(
   expectedOffset?: number,
   expectedLimit?: number,
 ): PrivateMenuPage {
-  if (!isRecord(value) ||
-      !Array.isArray(value.menus) ||
-      !isNonnegativeSafeInteger(value.total) ||
-      !isPositiveSafeInteger(value.limit) || value.limit > MENU_MAX_PAGE_SIZE ||
-      !isBoundedOffset(value.offset) ||
-      (expectedOffset !== undefined && value.offset !== expectedOffset) ||
-      (expectedLimit !== undefined && value.limit !== expectedLimit) ||
-      value.menus.length > value.limit) {
+  const page = parseReply(privateMenuPageSchema, value, "Could not load your menus Library.");
+  if ((expectedOffset !== undefined && page.offset !== expectedOffset) ||
+      (expectedLimit !== undefined && page.limit !== expectedLimit)) {
     throw new Error("Could not load your menus Library.");
   }
-  try {
-    return {
-      menus: value.menus.map(parsePrivateMenu),
-      total: value.total,
-      limit: value.limit,
-      offset: value.offset,
-    };
-  } catch {
-    throw new Error("Could not load your menus Library.");
-  }
+  return page;
 }
 
 export async function fetchPrivateMenuPage(
@@ -225,43 +178,6 @@ export async function deletePrivateMenu(menuID: string, version: number): Promis
   if (!isRecord(value) || value.status !== "menu_deleted") throw invalidResponse("Could not delete this menu.", response.status);
 }
 
-function parseMenuEntry(value: unknown, expectedPosition: number): MenuEntryView {
-  if (!isRecord(value) || !isOpaqueID(value.id) || value.position !== expectedPosition ||
-      !isBoundedText(value.label, 80, 320, false) ||
-      !isBoundedText(value.note, 2000, 8000, false) ||
-      !isBoundedText(value.serving_note, 160, 640, false) ||
-      typeof value.available !== "boolean") throw invalidMenuResponse();
-
-  const allowedFields = ["id", "position", "label", "note", "serving_note", "available", "recipe"];
-  if (Object.keys(value).some((key) => !allowedFields.includes(key))) throw invalidMenuResponse();
-
-  if (!value.available) {
-    if ("recipe" in value) throw invalidMenuResponse();
-    return {
-      id: value.id,
-      position: value.position,
-      label: value.label,
-      note: value.note,
-      serving_note: value.serving_note,
-      available: false,
-    };
-  }
-
-  if (!isRecord(value.recipe) ||
-      Object.keys(value.recipe).some((key) => key !== "id" && key !== "title") ||
-      !isOpaqueID(value.recipe.id) ||
-      !isBoundedText(value.recipe.title, 160, 640, true)) throw invalidMenuResponse();
-  return {
-    id: value.id,
-    position: value.position,
-    label: value.label,
-    note: value.note,
-    serving_note: value.serving_note,
-    available: true,
-    recipe: { id: value.recipe.id, title: value.recipe.title },
-  };
-}
-
 function validateCreateMenuInput(input: CreateMenuInput): void {
   if (!isRecord(input) || !isBoundedText(input.title.trim(), 160, 640, true) ||
       (input.note !== undefined && !isBoundedText(input.note, 4000, 16000, false))) throw invalidInput();
@@ -323,9 +239,7 @@ function jsonMutation(method: "POST" | "PUT", body: unknown): RequestInit {
 
 async function readJson(response: Response, fallback: string, expectedStatus = 200): Promise<unknown> {
   if (response.status !== expectedStatus) {
-    const error = await response.clone().json().catch(() => null) as unknown;
-    const code = isRecord(error) && typeof error.error === "string" ? error.error : undefined;
-    throw menuError(response.status, code, fallback);
+    throw menuError(response.status, await readErrorCode(response), fallback);
   }
   try {
     return await response.json() as unknown;
@@ -354,10 +268,6 @@ function invalidResponse(message: string, status = 200): MenuApiError {
   return new MenuApiError(message, status);
 }
 
-function invalidMenuResponse(): MenuApiError {
-  return invalidResponse("Could not load this menu.");
-}
-
 function invalidInput(): MenuApiError {
   return new MenuApiError("The menu request was invalid.", 400, "invalid_menu");
 }
@@ -380,10 +290,6 @@ function isNonnegativeSafeInteger(value: unknown): value is number {
 
 function isBoundedOffset(value: unknown): value is number {
   return isNonnegativeSafeInteger(value) && value <= MENU_MAX_OFFSET;
-}
-
-function isTimestamp(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0 && Number.isFinite(Date.parse(value));
 }
 
 function isBoundedText(value: unknown, maxRunes: number, maxBytes: number, required: boolean): value is string {

@@ -52,7 +52,6 @@ func TestRecipeCreationWritesDefaultPolicyEvenWhenLocallyPublic(t *testing.T) {
 	assertTableCount(t, db, "recipes", 1)
 	assertTableCount(t, db, "recipe_revisions", 1)
 	assertTableCount(t, db, "recipe_publication_policy", 1)
-	assertNoFederationRows(t, db)
 }
 
 func TestRecipeCreationPolicyFailureRollsBackRecipeAndReferences(t *testing.T) {
@@ -80,7 +79,6 @@ func TestRecipeCreationPolicyFailureRollsBackRecipeAndReferences(t *testing.T) {
 	assertTableCount(t, db, "cookbook_recipes", 0)
 	assertTableCount(t, db, "recipe_publication_policy", 0)
 	assertTableCount(t, db, "cookbooks", 1)
-	assertNoFederationRows(t, db)
 }
 
 func TestForkWritesFreshDefaultPolicyWithoutCopyingSourcePolicy(t *testing.T) {
@@ -89,8 +87,8 @@ func TestForkWritesFreshDefaultPolicyWithoutCopyingSourcePolicy(t *testing.T) {
 		UPDATE instance_settings SET public_instance=1 WHERE id=1;
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,version,created_at,updated_at)
 		VALUES('source','owner','Original creator','Pie','[{"name":"flour"}]','[{"text":"Bake"}]','[]','public','owner_only',3,'created','updated');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_by,updated_at,published_at)
-		VALUES('source','published','followers',1,'owner','policy-updated','policy-published');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_by,updated_at,published_at)
+		VALUES('source','published','owner','policy-updated','policy-published');
 		INSERT INTO recipe_revisions(id,recipe_id,version,editor_id,title,description,ingredients_json,steps_json,visibility,created_at)
 		VALUES('source-revision','source',3,'owner','Pie','','[{"name":"flour"}]','[{"text":"Bake"}]','public','revision-created');
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('forker-book','forker','Copies','private','created','updated')`); err != nil {
@@ -115,20 +113,18 @@ func TestForkWritesFreshDefaultPolicyWithoutCopyingSourcePolicy(t *testing.T) {
 	assertTableCount(t, db, "recipe_publication_policy", 2)
 	assertTableCount(t, db, "recipe_revisions", 2)
 	assertTableCount(t, db, "cookbook_recipes", 1)
-	var state, federation, updatedBy, updatedAt, publishedAt string
-	var indexEligible int
-	if err := db.QueryRow(`SELECT publication_state,federation_mode,index_eligible,updated_by,updated_at,published_at FROM recipe_publication_policy WHERE recipe_id='source'`).Scan(&state, &federation, &indexEligible, &updatedBy, &updatedAt, &publishedAt); err != nil {
+	var state, updatedBy, updatedAt, publishedAt string
+	if err := db.QueryRow(`SELECT publication_state,updated_by,updated_at,published_at FROM recipe_publication_policy WHERE recipe_id='source'`).Scan(&state, &updatedBy, &updatedAt, &publishedAt); err != nil {
 		t.Fatal(err)
 	}
-	if state != string(RecipePublicationPublished) || federation != string(RecipeFederationFollowers) || indexEligible != 1 || updatedBy != "owner" || updatedAt != "policy-updated" || publishedAt != "policy-published" {
-		t.Fatalf("source policy changed: state=%s federation=%s index=%d updater=%s updated=%s published=%s", state, federation, indexEligible, updatedBy, updatedAt, publishedAt)
+	if state != string(RecipePublicationPublished) || updatedBy != "owner" || updatedAt != "policy-updated" || publishedAt != "policy-published" {
+		t.Fatalf("source policy changed: state=%s updater=%s updated=%s published=%s", state, updatedBy, updatedAt, publishedAt)
 	}
 	var sourceTitle string
 	var sourceVersion int
 	if err := db.QueryRow(`SELECT title,version FROM recipes WHERE id='source'`).Scan(&sourceTitle, &sourceVersion); err != nil || sourceTitle != "Pie" || sourceVersion != 3 {
 		t.Fatalf("source recipe changed: title=%q version=%d err=%v", sourceTitle, sourceVersion, err)
 	}
-	assertNoFederationRows(t, db)
 }
 
 func TestForkPolicyFailureRollsBackCopyAndReference(t *testing.T) {
@@ -137,8 +133,8 @@ func TestForkPolicyFailureRollsBackCopyAndReference(t *testing.T) {
 		UPDATE instance_settings SET public_instance=1 WHERE id=1;
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,version,created_at,updated_at)
 		VALUES('source','owner','Original creator','Pie','[]','[]','[]','public','owner_only',3,'created','updated');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at)
-		VALUES('source','published','followers',1,'source-policy');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at)
+		VALUES('source','published','source-policy');
 		INSERT INTO recipe_revisions(id,recipe_id,version,editor_id,title,description,ingredients_json,steps_json,visibility,created_at)
 		VALUES('source-revision','source',3,'owner','Pie','','[]','[]','private','revision-created');
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('forker-book','forker','Copies','private','created','updated');
@@ -161,7 +157,6 @@ func TestForkPolicyFailureRollsBackCopyAndReference(t *testing.T) {
 	if err := db.QueryRow(`SELECT owner_id,title,version FROM recipes WHERE id='source'`).Scan(&owner, &title, &version); err != nil || owner != "owner" || title != "Pie" || version != 3 {
 		t.Fatalf("source recipe changed: owner=%s title=%s version=%d err=%v", owner, title, version, err)
 	}
-	assertNoFederationRows(t, db)
 }
 
 func TestImportWritesDefaultPolicyAndKeepsImportedContentPrivate(t *testing.T) {
@@ -205,7 +200,6 @@ func TestImportWritesDefaultPolicyAndKeepsImportedContentPrivate(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(mediaDir, imagePath)); err != nil {
 		t.Fatalf("imported media file missing: %v", err)
 	}
-	assertNoFederationRows(t, db)
 }
 
 func TestImportPolicyFailureRollsBackRowsAndRemovesStagedMedia(t *testing.T) {
@@ -230,7 +224,6 @@ func TestImportPolicyFailureRollsBackRowsAndRemovesStagedMedia(t *testing.T) {
 	assertTableCount(t, db, "recipe_revisions", 0)
 	assertTableCount(t, db, "cookbook_recipes", 0)
 	assertTableCount(t, db, "recipe_publication_policy", 0)
-	assertNoFederationRows(t, db)
 	entries, err := os.ReadDir(mediaDir)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("staged media files remain after rollback: entries=%v err=%v", entries, err)
@@ -280,30 +273,29 @@ func policyCreationPNG(t *testing.T) []byte {
 
 func assertCreatedRecipeDefaultPolicy(t *testing.T, db *sql.DB, recipeID, actorID string) {
 	t.Helper()
-	var state, federation string
-	var indexEligible int
+	var state string
 	var updatedBy, updatedAt, publishedAt sql.NullString
-	if err := db.QueryRow(`SELECT publication_state,federation_mode,index_eligible,updated_by,updated_at,published_at FROM recipe_publication_policy WHERE recipe_id=?`, recipeID).Scan(&state, &federation, &indexEligible, &updatedBy, &updatedAt, &publishedAt); err != nil {
+	if err := db.QueryRow(`SELECT publication_state,updated_by,updated_at,published_at FROM recipe_publication_policy WHERE recipe_id=?`, recipeID).Scan(&state, &updatedBy, &updatedAt, &publishedAt); err != nil {
 		t.Fatal(err)
 	}
-	if state != string(RecipePublicationUnpublished) || federation != string(RecipeFederationOff) || indexEligible != 0 || !updatedBy.Valid || updatedBy.String != actorID || !updatedAt.Valid || publishedAt.Valid {
-		t.Fatalf("created policy for %s = state=%q federation=%q index=%d updater=%v updated_at=%v published_at=%v", recipeID, state, federation, indexEligible, updatedBy, updatedAt, publishedAt)
+	if state != string(RecipePublicationUnpublished) || !updatedBy.Valid || updatedBy.String != actorID || !updatedAt.Valid || publishedAt.Valid {
+		t.Fatalf("created policy for %s = state=%q updater=%v updated_at=%v published_at=%v", recipeID, state, updatedBy, updatedAt, publishedAt)
 	}
 }
 
 func assertDefaultRecipePolicy(t *testing.T, db *sql.DB, recipeID string) {
 	t.Helper()
-	var count, indexEligible int
-	var state, federation string
+	var count int
+	var state string
 	var updatedBy, publishedAt sql.NullString
 	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_publication_policy WHERE recipe_id=?`, recipeID).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("policy rows for %s=%d err=%v, want exactly one", recipeID, count, err)
 	}
-	if err := db.QueryRow(`SELECT publication_state,federation_mode,index_eligible,updated_by,published_at FROM recipe_publication_policy WHERE recipe_id=?`, recipeID).Scan(&state, &federation, &indexEligible, &updatedBy, &publishedAt); err != nil {
+	if err := db.QueryRow(`SELECT publication_state,updated_by,published_at FROM recipe_publication_policy WHERE recipe_id=?`, recipeID).Scan(&state, &updatedBy, &publishedAt); err != nil {
 		t.Fatal(err)
 	}
-	if state != string(RecipePublicationUnpublished) || federation != string(RecipeFederationOff) || indexEligible != 0 || updatedBy.Valid || publishedAt.Valid {
-		t.Fatalf("policy for %s = state=%q federation=%q index=%d updater=%v published_at=%v", recipeID, state, federation, indexEligible, updatedBy, publishedAt)
+	if state != string(RecipePublicationUnpublished) || updatedBy.Valid || publishedAt.Valid {
+		t.Fatalf("policy for %s = state=%q updater=%v published_at=%v", recipeID, state, updatedBy, publishedAt)
 	}
 }
 
@@ -319,12 +311,5 @@ func assertTableCount(t *testing.T, db *sql.DB, table string, want int) {
 	var count int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM ` + table).Scan(&count); err != nil || count != want {
 		t.Fatalf("%s rows=%d err=%v, want %d", table, count, err, want)
-	}
-}
-
-func assertNoFederationRows(t *testing.T, db *sql.DB) {
-	t.Helper()
-	for _, table := range []string{"federation_local_objects", "federation_local_peer_objects", "federation_outbox", "federation_remote_recipes"} {
-		assertTableCount(t, db, table, 0)
 	}
 }

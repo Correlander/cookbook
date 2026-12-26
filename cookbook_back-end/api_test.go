@@ -236,8 +236,8 @@ func TestRecipeOwnershipTransferIsOwnerAuthorizedAndKeepsAttribution(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_by,updated_at)
-		VALUES('recipe','unpublished','off',0,'owner','2026-11-03T12:00:00.000000000Z')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_by,updated_at)
+		VALUES('recipe','unpublished','owner','2026-11-03T12:00:00.000000000Z')`); err != nil {
 		t.Fatal(err)
 	}
 	h := apiHandler{db: db}
@@ -299,7 +299,7 @@ func TestCookbookScopedRecipeQueryRechecksMembershipAfterAuthorization(t *testin
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('private-book','book-owner','Private','private','now','now');
 		INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('private-book','reader','viewer','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES('public-soup','recipe-owner','Recipe owner','Soup','[]','[]','[]','public','owner_only','now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('public-soup','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('public-soup','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('private-book','public-soup','book-owner','now')`)
 	if err != nil {
 		t.Fatal(err)
@@ -389,7 +389,7 @@ func TestPublicRecipeListingRequiresPublicInstanceAndPublishedRecipe(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('private','unpublished','off',0,'now'),('public','published','off',0,'now')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('private','unpublished','now'),('public','published','now')`); err != nil {
 		t.Fatal(err)
 	}
 	h := handlerWithAuth(db, testAuth(db))
@@ -417,7 +417,7 @@ func TestPublicRecipeListingRequiresPublicInstanceAndPublishedRecipe(t *testing.
 
 func TestPublicRecipeSearchAndPagination(t *testing.T) {
 	db := testDatabase(t)
-	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1; INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'); INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,visibility,edit_policy,created_at,updated_at) VALUES('soup-a','owner','Owner','Soup A','','[]','[]','public','owner_only','now','2026-01-01'),('soup-b','owner','Owner','Soup B','','[]','[]','public','owner_only','now','2026-01-02'),('cake','owner','Owner','Cake','','[]','[]','public','owner_only','now','2026-01-03'); INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('soup-a','published','off',0,'now'),('soup-b','published','off',0,'now'),('cake','published','off',0,'now')`); err != nil {
+	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1; INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'); INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,visibility,edit_policy,created_at,updated_at) VALUES('soup-a','owner','Owner','Soup A','','[]','[]','public','owner_only','now','2026-01-01'),('soup-b','owner','Owner','Soup B','','[]','[]','public','owner_only','now','2026-01-02'),('cake','owner','Owner','Cake','','[]','[]','public','owner_only','now','2026-01-03'); INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('soup-a','published','now'),('soup-b','published','now'),('cake','published','now')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`UPDATE recipes SET tags_json='["quick"]' WHERE id='soup-b'`); err != nil {
@@ -574,7 +574,7 @@ func TestRecipeHistoryRequiresEditPermission(t *testing.T) {
 		('editor-book','editor','editor','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,visibility,edit_policy,version,created_at,updated_at)
 		VALUES('shared','owner','Owner','Public recipe','','[]','[]','public','cookbook_editors',2,'now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('shared','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('shared','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES
 		('viewer-book','shared','owner','now'),
 		('editor-book','shared','owner','now')`)
@@ -713,7 +713,7 @@ func TestRecipeResponseOnlyIncludesReadableCookbooks(t *testing.T) {
 		INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('reader','reader@example.test','Reader','now');
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('public-book','owner','Public','public','now','now'),('private-book','owner','Private','private','now','now'),('unlisted-book','owner','Unlisted','unlisted','now','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES('recipe','owner','Owner','Shared recipe','[]','[]','[]','public','owner_only','now','now');
-		INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('recipe','published','off',0,'now');
+		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('recipe','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('public-book','recipe','owner','now'),('private-book','recipe','owner','now'),('unlisted-book','recipe','owner','now')`)
 	if err != nil {
 		t.Fatal(err)
@@ -771,7 +771,7 @@ func TestCookbookPagination(t *testing.T) {
 
 func TestRecipeImageUploadAccessAndRevisionRestore(t *testing.T) {
 	db := testDatabase(t)
-	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('other','other@example.test','Other','now'); INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,visibility,edit_policy,version,created_at,updated_at) VALUES('private-recipe','owner','Owner','Soup','','[]','[]','private','owner_only',1,'now','now'); INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES('private-recipe','unpublished','off',0,'now')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('other','other@example.test','Other','now'); INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,visibility,edit_policy,version,created_at,updated_at) VALUES('private-recipe','owner','Owner','Soup','','[]','[]','private','owner_only',1,'now','now'); INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('private-recipe','unpublished','now')`); err != nil {
 		t.Fatal(err)
 	}
 	ownerToken, _, err := issueSession(db, "owner")
@@ -895,8 +895,8 @@ func TestRecipeTrashIsOwnerOnlyAndRestorable(t *testing.T) {
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1; INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('other','other@example.test','Other','now'); INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,visibility,edit_policy,created_at,updated_at) VALUES('recipe','owner','Owner','Public soup','','[]','[]','public','owner_only','now','now')`); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at)
-		VALUES('recipe','published','off',0,'2026-11-03T12:00:00.000000000Z')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at)
+		VALUES('recipe','published','2026-11-03T12:00:00.000000000Z')`); err != nil {
 		t.Fatal(err)
 	}
 	ownerToken, _, err := issueSession(db, "owner")

@@ -89,9 +89,6 @@ func run() error {
 		return err
 	}
 	defer db.Close()
-	if err := configureFederationOrigin(db, cfg.federationOrigin); err != nil {
-		return fmt.Errorf("configure federation origin: %w", err)
-	}
 	authCleanupDone := startAuthCleanup(ctx, db)
 	defer stopAndWaitForWorker(stop, authCleanupDone)
 	trashCleanupDone := startTrashCleanup(ctx, db, cfg.trashRetentionDays, cfg.mediaDir)
@@ -113,12 +110,6 @@ func run() error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.address, err)
 	}
-	if _, err := loadOrCreateFederationSigningKey(cfg.federationKeyDir); err != nil {
-		return fmt.Errorf("load federation signing key: %w", err)
-	}
-	startFederationOutboxWorker(ctx, db, cfg.federationKeyDir)
-	backfillDone := startLibraryRemoteSearchBackfill(ctx, db)
-	defer stopAndWaitForWorker(stop, backfillDone)
 	followDone := startFollowWorker(ctx, db, cfg.followClient)
 	defer stopAndWaitForWorker(stop, followDone)
 	log.Printf("Cookbook API listening on %s", cfg.address)

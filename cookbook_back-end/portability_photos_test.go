@@ -16,15 +16,15 @@ import (
 	"time"
 )
 
-func buildPortableExportArchive(manifest []byte, mediaDir string, mediaNames []string, snapshotFiles map[string][]byte) ([]byte, error) {
+func buildPortableExportArchive(manifest []byte, mediaDir string, mediaNames []string) ([]byte, error) {
 	var output bytes.Buffer
-	err := writePortableExportArchive(&output, manifest, mediaDir, mediaNames, snapshotFiles)
+	err := writePortableExportArchive(&output, manifest, mediaDir, mediaNames)
 	return output.Bytes(), err
 }
 
-func buildPortableExportArchiveWithLimits(manifest []byte, mediaDir string, mediaNames []string, snapshotFiles map[string][]byte, archiveLimit, manifestLimit, decodedLimit int64) ([]byte, error) {
+func buildPortableExportArchiveWithLimits(manifest []byte, mediaDir string, mediaNames []string, archiveLimit, manifestLimit, decodedLimit int64) ([]byte, error) {
 	var output bytes.Buffer
-	err := writePortableExportArchiveWithLimits(&output, manifest, mediaDir, mediaNames, snapshotFiles, archiveLimit, manifestLimit, decodedLimit)
+	err := writePortableExportArchiveWithLimits(&output, manifest, mediaDir, mediaNames, archiveLimit, manifestLimit, decodedLimit)
 	return output.Bytes(), err
 }
 

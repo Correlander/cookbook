@@ -1,12 +1,14 @@
+import { z } from "zod";
 import { lazy, useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { errorMessage } from "../../apiModels";
+import { errorMessage, passkeySchema } from "../../apiModels.ts";
 import { useAppSession } from "../../app/AppSession.tsx";
 import useModalFocus from "../../useModalFocus.ts";
 import { signInWithPasskey, registerPasskey } from "../../passkeys.ts";
 import usePublicAuthConfig from "./usePublicAuthConfig.ts";
 import type { PublicAuthConfigState } from "./usePublicAuthConfig.ts";
 import FeatureIsland from "../../components/FeatureIsland.tsx";
+import { readReply } from "../../shared/reply.ts";
 const PasskeySetupPrompt = lazy(() => import("../../PasskeySetupPrompt.tsx"));
 
 type AuthIntent =
@@ -249,11 +251,10 @@ export default function AuthEntry(props: AuthEntryProps) {
           if (sequence !== actionSequence.current) return;
           if (!passkeysResponse.ok) setPasskeyEligibility("ineligible");
           else {
-            const registeredPasskeys: unknown = await passkeysResponse.json();
+            const registeredPasskeys = await readReply(passkeysResponse, z.array(passkeySchema), "Could not load passkeys.");
             if (sequence !== actionSequence.current) return;
             setPasskeyEligibility(
-              Array.isArray(registeredPasskeys) &&
-                registeredPasskeys.length === 0
+              registeredPasskeys.length === 0
                 ? "eligible"
                 : "ineligible",
             );

@@ -103,109 +103,8 @@ it("uses only the redacted public endpoint for an anonymous detail and keeps den
   expect(screen.queryByText("hidden-id")).toBeNull();
 });
 
-it("loads an authenticated exact remote snapshot, keeps it read-only, and checks that URI's saved state", async () => {
-  const uri = "https://peer.example/federation/recipes/abc?rev=4";
-  window.history.replaceState(null, "", `/recipe?remote_object_uri=${encodeURIComponent(uri)}`);
-  const calls: string[] = [];
-  const remoteView = {
-    object_uri: uri,
-    source_origin: "https://peer.example",
-    source_recipe_id: "abc",
-    creator_name: "Remote chef",
-    sequence: 4,
-    updated_at: "2026-10-01T00:00:00Z",
-    recipe: { title: "Remote stew", description: "Cached copy", ingredients: [], steps: [{ text: "Simmer." }], servings: 2, prep_time_minutes: 0, cook_time_minutes: 20, tags: [] },
-  };
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    calls.push(url);
-    if (url === "/api/auth/me") return Promise.resolve(jsonResponse(user));
-    if (url === `/api/library/recipes/remote?remote_object_uri=${encodeURIComponent(uri)}`)
-      return Promise.resolve(jsonResponse(remoteView));
-    if (url === `/api/library/bookmarks/status?remote_object_uri=${encodeURIComponent(uri)}`)
-      return Promise.resolve(jsonResponse({ saved: true, bookmark_id: "bookmark-remote" }));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  render(<RecipeDetailRoot />);
-
-  expect(await screen.findByRole("heading", { name: "Remote stew" })).toBeTruthy();
-  expect(screen.getByText("Reference from https://peer.example. Its origin or cached version may become unavailable.")).toBeTruthy();
-  expect(await screen.findByRole("button", { name: "Remove from Library" })).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Edit recipe" })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Move to trash", hidden: true })).toBeNull();
-  expect(screen.queryByRole("button", { name: "Create a copy" })).toBeNull();
-  expect(calls).toContain(`/api/library/recipes/remote?remote_object_uri=${encodeURIComponent(uri)}`);
-  expect(calls).toContain(`/api/library/bookmarks/status?remote_object_uri=${encodeURIComponent(uri)}`);
-  expect(calls.some((url) => url.startsWith("/api/public/remote-recipes"))).toBe(false);
-  expect(calls.some((url) => url.startsWith("/api/recipes/"))).toBe(false);
-});
-
-it("does not request an exact remote snapshot when the session is anonymous", async () => {
-  const uri = "https://peer.example/federation/recipes/abc";
-  window.history.replaceState(null, "", `/recipe?remote_object_uri=${encodeURIComponent(uri)}`);
-  const calls: string[] = [];
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    calls.push(url);
-    if (url === "/api/auth/me") return Promise.resolve(jsonResponse({}, 401));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  render(<RecipeDetailRoot />);
-
-  expect(await screen.findByRole("heading", { name: "Recipe unavailable" })).toBeTruthy();
-  expect(calls).toContain("/api/auth/me");
-  expect(calls.some((url) => url.startsWith("/api/recipes/"))).toBe(false);
-  expect(calls.some((url) => url.startsWith("/api/library/recipes/remote?"))).toBe(false);
-});
-
-it("opens a frozen private copy by bookmark ID, keeps cooking available, and never reads source cache", async () => {
-  window.history.replaceState(null, "", "/recipe?bookmark_id=private-pin%2F1");
-  const calls: string[] = [];
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    calls.push(url);
-    if (url === "/api/auth/me") return Promise.resolve(jsonResponse(user));
-    if (url === "/api/library/bookmarks/private-pin%2F1/snapshot") return Promise.resolve(jsonResponse({
-      object_uri: "https://peer.example/federation/recipes/soup", source_origin: "https://peer.example", source_recipe_id: "soup", creator_name: "Claimed cook",
-      sequence: null, received_at: "2026-11-01T00:00:00Z", version_id: "private-version", provenance_state: "user_imported_unverified", source_state: "disconnected",
-      recipe: { title: "Saved soup", description: "Frozen", ingredients: [{ name: "Tomato" }], steps: [{ text: "Simmer." }], servings: 2, prep_time_minutes: 0, cook_time_minutes: 10, tags: [] },
-    }));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  render(<RecipeDetailRoot />);
-  expect(await screen.findByRole("heading", { name: "Saved soup" })).toBeTruthy();
-  expect(screen.getByText("Imported private copy · source not verified. This does not establish authorship.")).toBeTruthy();
-  expect(screen.getByText("Source status: source disconnected.")).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Start cooking mode" })).toBeTruthy();
-  expect(calls).toContain("/api/library/bookmarks/private-pin%2F1/snapshot");
-  expect(calls.some((url) => url.startsWith("/api/library/recipes/remote?"))).toBe(false);
-  expect(calls.some((url) => url.startsWith("/api/library/bookmarks/status?remote_object_uri"))).toBe(false);
-});
-
-it("shows a blocked private-copy state without requesting the cache", async () => {
-  window.history.replaceState(null, "", "/recipe?bookmark_id=private-pin");
-  const calls: string[] = [];
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    calls.push(url);
-    if (url === "/api/auth/me") return Promise.resolve(jsonResponse(user));
-    if (url === "/api/library/bookmarks/private-pin/snapshot") return Promise.resolve(jsonResponse({ error: "snapshot_restricted" }, 404));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-  render(<RecipeDetailRoot />);
-  expect(await screen.findByRole("heading", { name: "Saved copy blocked" })).toBeTruthy();
-  expect(screen.getByText(/restricted by this instance/)).toBeTruthy();
-  expect(calls.some((url) => url.startsWith("/api/library/recipes/remote?"))).toBe(false);
-});
-
-it("rejects ambiguous detail selectors without requesting either target", async () => {
-  window.history.replaceState(null, "", "/recipe?id=recipe-1&remote_object_uri=https%3A%2F%2Fpeer.example%2Fabc");
+it("requests nothing when the address names two recipes", async () => {
+  window.history.replaceState(null, "", "/recipe?id=recipe-1&id=recipe-2");
   const calls: string[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input);
@@ -220,7 +119,6 @@ it("rejects ambiguous detail selectors without requesting either target", async 
   expect(await screen.findByRole("heading", { name: "Recipe unavailable" })).toBeTruthy();
   expect(calls).toContain("/api/auth/me");
   expect(calls.some((url) => url.startsWith("/api/recipes/"))).toBe(false);
-  expect(calls.some((url) => url.startsWith("/api/library/recipes/remote?"))).toBe(false);
 });
 
 it("keeps saved state unknown after an exact status failure and offers a deliberate retry", async () => {

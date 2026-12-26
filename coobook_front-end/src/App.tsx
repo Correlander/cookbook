@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { lazy, useEffect, useRef, useState } from "react";
 import RecipeCollection from "./features/recipes/RecipeCollection.tsx";
 import useRecipeFeed from "./features/recipes/useRecipeFeed.ts";
@@ -11,19 +12,17 @@ import RecipeForm from "./features/recipes/RecipeForm.tsx";
 import Icon from "./features/recipes/RecipeIcon.tsx";
 import RecipeCardContents from "./features/recipes/RecipeCardContents.tsx";
 import { recipeRelationshipLabel } from "./features/recipes/recipeRelationship.ts";
-import type { RemoteRecipe } from "./features/recipes/recipeUiTypes.ts";
-import type {
-  PublicRecipeDetail,
-  Recipe,
-  RecipeStep,
-  RemoteRecipeListItem,
-  TrashedRecipe,
-} from "./apiModels";
-import { errorMessage } from "./apiModels";
+import {
+  errorMessage,
+  recipeSchema,
+  trashedRecipeSchema,
+} from "./apiModels.ts";
+import type { PublicRecipeDetail, Recipe, RecipeStep, TrashedRecipe } from "./apiModels.ts";
 import { SessionCheckError } from "./app/AppSession.tsx";
 import AuthEntry from "./features/auth/AuthEntry.tsx";
 import AnonymousHome from "./features/home/AnonymousHome.tsx";
 import usePublicAuthConfig from "./features/auth/usePublicAuthConfig.ts";
+import { readReply } from "./shared/reply.ts";
 
 const Courses = lazy(() => import("./Courses.tsx"));
 type RecipeCardItem = {
@@ -80,9 +79,6 @@ function HomeApp({ pathname }: { pathname: string }) {
     [selected, setSelected] = useState<Recipe | PublicRecipeDetail | null>(
       null,
     ),
-    [selectedRemote, setSelectedRemote] = useState<RemoteRecipe | null>(null),
-    [remoteRecipes, setRemoteRecipes] = useState<RemoteRecipe[]>([]),
-    [remoteVisible, setRemoteVisible] = useState(false),
     [authOpen, setAuthOpen] = useState(false),
     [editRecipe, setEditRecipe] = useState<Recipe | null>(null),
     [editActorID, setEditActorID] = useState<string | null>(null),
@@ -123,37 +119,6 @@ function HomeApp({ pathname }: { pathname: string }) {
         ),
       );
   }, [pathname]);
-  useEffect(() => {
-    if (!canLoadPublicHome) {
-      setRemoteVisible(false);
-      setRemoteRecipes([]);
-      return undefined;
-    }
-    let active = true;
-    fetch("/api/public/remote-recipes?limit=24&offset=0")
-      .then(async (response) => {
-        if (!response.ok) return null;
-        const items = (await response.json()) as RemoteRecipeListItem[];
-        if (active) {
-          setRemoteVisible(true);
-          setRemoteRecipes(
-            items.map((item) => ({
-              ...item.recipe,
-              id: item.object_id,
-              creator_name: item.creator_name,
-              source_origin: item.source_origin,
-              sequence: item.sequence,
-            })),
-          );
-        }
-      })
-      .catch(() => {
-        if (active) setRemoteRecipes([]);
-      });
-    return () => {
-      active = false;
-    };
-  }, [canLoadPublicHome]);
   return (
     <div className="app-content">
       <AppNavigation
@@ -255,33 +220,6 @@ function HomeApp({ pathname }: { pathname: string }) {
             <PublicCourses />
           </FeatureIsland>
         )}
-        {remoteVisible && (
-          <section
-            className="recipe-section"
-            aria-labelledby="remote-recipes-title"
-          >
-            <div className="section-heading">
-              <div>
-                <span className="eyebrow">Trusted kitchens</span>
-                <h2 id="remote-recipes-title">Recipes from other Cookbooks</h2>
-              </div>
-            </div>
-            {remoteRecipes.length ? (
-              <div className="recipe-grid">
-                {remoteRecipes.map((recipe) => (
-                  <RecipeCard
-                    key={recipe.id}
-                    recipe={recipe}
-                    onOpen={setSelectedRemote}
-                    relationshipLabel={`From ${recipe.source_origin}`}
-                  />
-                ))}
-              </div>
-            ) : (
-              <p className="empty-state">No recipes from trusted peers yet.</p>
-            )}
-          </section>
-        )}
         {(signedIn || canLoadPublicHome) && <RecipeCollection
           signedIn={signedIn}
           query={query}
@@ -329,23 +267,21 @@ function HomeApp({ pathname }: { pathname: string }) {
         </>}
       </main>
       <RecipeDialog
-        recipe={selectedRemote || selected}
+        recipe={selected}
         currentUserID={currentUser?.id ?? null}
         onTransfer={(id) => {
           feed.removeRecipe(id);
           setSelected(null);
         }}
-        canFork={Boolean(signedIn && !selectedRemote)}
+        canFork={signedIn}
         canEdit={Boolean(
           signedIn &&
-          !selectedRemote &&
           selected &&
           "can_edit" in selected &&
           selected.can_edit,
         )}
         canDelete={Boolean(
           signedIn &&
-          !selectedRemote &&
           selected &&
           "can_delete" in selected &&
           selected.can_delete,
@@ -363,10 +299,7 @@ function HomeApp({ pathname }: { pathname: string }) {
           feed.replaceRecipe(recipe);
           setSelected(recipe);
         }}
-        onClose={() => {
-          setSelected(null);
-          setSelectedRemote(null);
-        }}
+        onClose={() => setSelected(null)}
         onEdit={(recipe) => {
           setSelected(null);
           setEditRecipe(recipe);
@@ -433,7 +366,7 @@ function RecipeTrash({ onRestored }: { onRestored: (recipe: Recipe) => void }) {
     fetch("/api/recipes/trash?limit=24&offset=0")
       .then(async (response) => {
         if (!response.ok) throw new Error("Could not load recipe trash.");
-        const data = (await response.json()) as TrashedRecipe[];
+        const data = await readReply(response, z.array(trashedRecipeSchema), "Could not load recipe trash.");
         if (active) {
           setItems(data);
           setOffset(data.length);
@@ -459,7 +392,7 @@ function RecipeTrash({ onRestored }: { onRestored: (recipe: Recipe) => void }) {
         `/api/recipes/trash?limit=24&offset=${offset}`,
       );
       if (!response.ok) throw new Error("Could not load more trashed recipes.");
-      const data = (await response.json()) as TrashedRecipe[];
+      const data = await readReply(response, z.array(trashedRecipeSchema), "Could not load more trashed recipes.");
       setItems((current) => [...current, ...data]);
       setOffset((value) => value + data.length);
       setHasMore(data.length === 24);
@@ -477,7 +410,7 @@ function RecipeTrash({ onRestored }: { onRestored: (recipe: Recipe) => void }) {
         method: "POST",
       });
       if (!response.ok) throw new Error("Could not restore this recipe.");
-      const restored = (await response.json()) as Recipe;
+      const restored = await readReply(response, recipeSchema, "Could not restore this recipe.");
       setItems((current) => current.filter((item) => item.id !== recipe.id));
       setOffset((value) => Math.max(0, value - 1));
       onRestored(restored);

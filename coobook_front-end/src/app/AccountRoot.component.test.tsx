@@ -10,7 +10,7 @@ it("keeps account details guarded while session is pending, then links existing 
   render(<AccountRoot />);
   expect(screen.getByText("Checking your session…")).toBeTruthy();
   expect(screen.queryByRole("link", { name: "Manage creator profile" })).toBeNull();
-  resolve(new Response(JSON.stringify({ id: "reader", email: "reader@example.test", display_name: "Reader" }), { status: 200, headers: { "content-type": "application/json" } }));
+  resolve(new Response(JSON.stringify({ id: "reader", email: "reader@example.test", display_name: "Reader", is_admin: false }), { status: 200, headers: { "content-type": "application/json" } }));
   const profileLink = await screen.findByRole("link", { name: /Manage creator profile/ });
   expect(profileLink.getAttribute("href")).toBe("/account/creator-profile");
   expect(screen.getByRole("link", { name: /Manage account security/ }).getAttribute("href")).toBe("/account/security");
@@ -31,7 +31,7 @@ it("lets people change the name others see, and updates the menu", async () => {
       return Promise.resolve(new Response(JSON.stringify({ display_name: name })));
     }
     if (String(input) === "/api/auth/me")
-      return Promise.resolve(new Response(JSON.stringify({ id: "adam", email: "adam@example.test", display_name: name })));
+      return Promise.resolve(new Response(JSON.stringify({ id: "adam", email: "adam@example.test", display_name: name, is_admin: false })));
     return Promise.resolve(new Response("{}", { status: 404 }));
   }));
   render(<AccountRoot />);

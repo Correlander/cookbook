@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, expect, it, vi } from "vitest";
 import type { MenuEntry, MenuEntryView, PrivateMenu } from "../../apiModels";
 import MenuDetail from "./MenuDetail.tsx";
+import { sampleRecipe } from "../../test/samples.ts";
 
 const menuID = "a".repeat(32);
 const recipeID = "b".repeat(32);
@@ -107,7 +108,7 @@ it("keeps unavailable targets redacted and edits only owner text fields", async 
 it("adds a selected local recipe with explicit entry text and the current menu version", async () => {
   const addedEntry: MenuEntry = { id: entryTwoID, position: 1, label: "", note: "", serving_note: "", available: true, recipe: { id: "e".repeat(32), title: "Fresh salad" } };
   const added = menu(3, [entry(entryOneID, 0), addedEntry]);
-  const fetchMock = installMenuFetch([response(menu(2, [])), response(added, 201)], response([{ id: "e".repeat(32), title: "Fresh salad", ingredients: ["hidden"] }]));
+  const fetchMock = installMenuFetch([response(menu(2, [])), response(added, 201)], response([sampleRecipe({ id: "e".repeat(32), title: "Fresh salad", ingredients: [{ name: "hidden" }] })]));
   render(<MenuDetail actorID="actor-a" menuID={menuID} onDeleted={vi.fn()} />);
   fireEvent.click(await screen.findByRole("button", { name: "Add Fresh salad" }));
   fireEvent.change(screen.getByLabelText("Label"), { target: { value: "Side" } });

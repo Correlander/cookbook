@@ -23,7 +23,6 @@ func TestInstanceOwnerCLIClaimRequiresExplicitTargetConfirmationAndExclusiveLock
 		t.Fatal(err)
 	}
 	t.Setenv("COOKBOOK_DATABASE", database)
-	t.Setenv("COOKBOOK_FEDERATION_ORIGIN", "")
 	args := []string{"instance", "owner", "claim", "--account-id", "target"}
 	var output bytes.Buffer
 	if handled, err := runInstanceCLI(args, strings.NewReader("NO\n"), &output); !handled || err == nil {
@@ -79,7 +78,6 @@ func TestInstanceOwnerCLIRecoverAuditsReasonAndInvalidatesPendingTransfer(t *tes
 		t.Fatal(err)
 	}
 	t.Setenv("COOKBOOK_DATABASE", database)
-	t.Setenv("COOKBOOK_FEDERATION_ORIGIN", "")
 	args := []string{"instance", "owner", "recover", "--account-id", "target", "--reason", "lost-owner-credential"}
 	var output bytes.Buffer
 	if handled, err := runInstanceCLI(args, strings.NewReader("RECOVER target\n"), &output); !handled || err != nil {
@@ -129,7 +127,6 @@ func TestPasskeyEnrollmentCLIIssuesHashOnlyTokenAndRevokesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("COOKBOOK_DATABASE", database)
-	t.Setenv("COOKBOOK_FEDERATION_ORIGIN", "")
 	args := []string{"instance", "passkey-enrollment", "issue", "--account-id", "target"}
 	var output bytes.Buffer
 	if handled, err := runInstanceCLI(args, strings.NewReader("ISSUE PASSKEY ENROLLMENT target\n"), &output); !handled || err != nil {
@@ -180,7 +177,6 @@ func TestNoMailBootstrapAccountLookupAndFirstPasskeyGrant(t *testing.T) {
 	database := filepath.Join(t.TempDir(), "cookbook.db")
 	db := openOwnerCLITestDatabase(t, database)
 	t.Setenv("COOKBOOK_DATABASE", database)
-	t.Setenv("COOKBOOK_FEDERATION_ORIGIN", "")
 	t.Setenv("COOKBOOK_ADMIN_EMAIL", "Bootstrap@example.test")
 	t.Setenv("COOKBOOK_ADMIN_NAME", "Bootstrap Admin")
 	if err := provisionAdministrator(db); err != nil {
@@ -250,22 +246,6 @@ func TestNoMailBootstrapAccountLookupAndFirstPasskeyGrant(t *testing.T) {
 	}
 }
 
-func TestInstanceOwnerCLIDispatchesExplicitRecoveryDescribe(t *testing.T) {
-	database := filepath.Join(t.TempDir(), "recovery-dispatch.db")
-	db := openOwnerCLITestDatabase(t, database)
-	if err := db.Close(); err != nil {
-		t.Fatal(err)
-	}
-	var output bytes.Buffer
-	handled, err := runInstanceCLI([]string{"instance", "recovery", "describe", "--database", database}, strings.NewReader(""), &output)
-	if !handled || err != nil {
-		t.Fatalf("recovery describe handled=%v err=%v", handled, err)
-	}
-	if !strings.Contains(output.String(), `"version": 1`) || !strings.Contains(output.String(), `"actors": []`) {
-		t.Fatalf("recovery describe output=%q", output.String())
-	}
-}
-
 func TestNoMailAccountCreateLookupAndSeparatePasskeyGrant(t *testing.T) {
 	database := filepath.Join(t.TempDir(), "cookbook.db")
 	db := openOwnerCLITestDatabase(t, database)
@@ -278,7 +258,6 @@ func TestNoMailAccountCreateLookupAndSeparatePasskeyGrant(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv("COOKBOOK_DATABASE", database)
-	t.Setenv("COOKBOOK_FEDERATION_ORIGIN", "")
 	t.Setenv("COOKBOOK_EMAIL_COMMAND", "")
 	for _, key := range []string{"COOKBOOK_SMTP_HOST", "COOKBOOK_SMTP_FROM", "COOKBOOK_SMTP_USERNAME", "COOKBOOK_SMTP_PASSWORD"} {
 		t.Setenv(key, "")
@@ -315,7 +294,7 @@ func TestNoMailAccountCreateLookupAndSeparatePasskeyGrant(t *testing.T) {
 	}
 
 	check := openOwnerCLITestDatabase(t, database)
-	var createdRole, credentials, sessions, grants, actorBindings, actorRegistry int
+	var createdRole, credentials, sessions, grants int
 	var owner sql.NullString
 	var auditActor sql.NullString
 	if err := check.QueryRow(`SELECT is_admin FROM users WHERE id=?`, accountID).Scan(&createdRole); err != nil {
@@ -325,8 +304,6 @@ func TestNoMailAccountCreateLookupAndSeparatePasskeyGrant(t *testing.T) {
 		`SELECT COUNT(*) FROM webauthn_credentials WHERE user_id=?`:      &credentials,
 		`SELECT COUNT(*) FROM sessions WHERE user_id=?`:                  &sessions,
 		`SELECT COUNT(*) FROM passkey_enrollment_grants WHERE user_id=?`: &grants,
-		`SELECT COUNT(*) FROM person_actors WHERE user_id=?`:             &actorBindings,
-		`SELECT COUNT(*) FROM person_actor_ids`:                          &actorRegistry,
 	} {
 		if err := check.QueryRow(query, accountID).Scan(target); err != nil {
 			t.Fatal(err)
@@ -338,8 +315,8 @@ func TestNoMailAccountCreateLookupAndSeparatePasskeyGrant(t *testing.T) {
 	if err := check.QueryRow(`SELECT actor_id FROM audit_events WHERE action='instance_account.create' AND resource_id=?`, accountID).Scan(&auditActor); err != nil {
 		t.Fatal(err)
 	}
-	if createdRole != 0 || credentials != 0 || sessions != 0 || grants != 0 || actorBindings != 0 || actorRegistry != 0 || owner.Valid || auditActor.Valid {
-		t.Fatalf("pre-grant account role=%d credentials=%d sessions=%d grants=%d actorBindings=%d actorRegistry=%d owner=%v auditActor=%v", createdRole, credentials, sessions, grants, actorBindings, actorRegistry, owner, auditActor)
+	if createdRole != 0 || credentials != 0 || sessions != 0 || grants != 0 || owner.Valid || auditActor.Valid {
+		t.Fatalf("pre-grant account role=%d credentials=%d sessions=%d grants=%d owner=%v auditActor=%v", createdRole, credentials, sessions, grants, owner, auditActor)
 	}
 	if err := check.Close(); err != nil {
 		t.Fatal(err)

@@ -50,9 +50,6 @@ func completePortableBundle(bundle portableBundle) portableBundle {
 	if bundle.OmittedMenuRecipeLinks == nil {
 		bundle.OmittedMenuRecipeLinks = new(int)
 	}
-	if bundle.SnapshotEntries == nil {
-		bundle.SnapshotEntries = &[]portableSnapshotReference{}
-	}
 	return bundle
 }
 
@@ -156,13 +153,7 @@ func TestPortableBookmarkExportImportRoundTripsIdentityOnly(t *testing.T) {
 		INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('shared-book','reader','viewer','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,tags_json,image_path,visibility,edit_policy,version,created_at,updated_at)
 		VALUES('shared-source','owner','Private source creator','PRIVATE_SOURCE_BODY','private description','[]','[]','[]','aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png','private','owner_only',1,'now','now');
-		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('shared-book','shared-source','owner','now');
-		INSERT INTO federation_peers(origin,enabled,created_at,updated_at) VALUES('https://remote.example.org',1,'now','now');`); err != nil {
-		t.Fatal(err)
-	}
-	remoteURI := "https://remote.example.org/federation/recipes/0123456789abcdef0123456789abcdef"
-	if _, err := db.Exec(`INSERT INTO federation_remote_recipes(object_id,source_origin,source_recipe_id,sequence,creator_name,recipe_json,deleted,updated_at)
-		VALUES(?, 'https://remote.example.org','0123456789abcdef0123456789abcdef',1,'Remote secret creator','{"title":"REMOTE_SOURCE_BODY"}',0,'2026-11-03T12:00:00Z')`, remoteURI); err != nil {
+		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('shared-book','shared-source','owner','now');`); err != nil {
 		t.Fatal(err)
 	}
 	instanceID, err := currentLibraryInstanceID(context.Background(), db)
@@ -170,58 +161,32 @@ func TestPortableBookmarkExportImportRoundTripsIdentityOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	localCreated := "2026-11-03T12:00:01.000000000Z"
-	remoteCreated := "2026-11-03T12:00:02.000000000Z"
-	if _, err := db.Exec(`INSERT INTO recipe_bookmarks(id,user_id,target_kind,local_instance_id,local_recipe_id,created_at)
-		VALUES('local-ref','reader','local',?,'shared-source',?)`, instanceID, localCreated); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO recipe_bookmarks(id,user_id,target_kind,remote_object_uri,created_at)
-		VALUES('remote-ref','reader','remote',?,?)`, remoteURI, remoteCreated); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := db.Exec(`INSERT INTO recipe_bookmarks(id,user_id,target_kind,remote_object_uri,created_at)
-		VALUES('owner-only-ref','owner','remote','https://owner.example.org/federation/recipes/1123456789abcdef0123456789abcdef','2026-11-03T12:00:03Z')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO recipe_bookmarks(id,user_id,local_instance_id,local_recipe_id,created_at)
+		VALUES('local-ref','reader',?,'shared-source',?),('owner-only-ref','owner',?,'shared-source',?)`, instanceID, localCreated, instanceID, localCreated); err != nil {
 		t.Fatal(err)
 	}
 	h := apiHandler{db: db}
 	manifest, bundle := exportPortableBookmarkManifest(t, h, "reader")
-	if bundle.Format != portableFormat || bundle.Bookmarks == nil || len(bundle.Bookmarks) != 2 || len(bundle.Recipes) != 0 || len(bundle.Cookbooks) != 0 {
+	if bundle.Format != portableFormat || bundle.Bookmarks == nil || len(bundle.Bookmarks) != 1 || len(bundle.Recipes) != 0 || len(bundle.Cookbooks) != 0 {
 		t.Fatalf("portable export content: format=%q bookmarks=%+v recipes=%d books=%d", bundle.Format, bundle.Bookmarks, len(bundle.Recipes), len(bundle.Cookbooks))
 	}
 	archiveBytes := mustPortableArchive(t, h, "reader")
-	bookmarksByKind := make(map[string]portableBookmark)
-	for _, bookmark := range bundle.Bookmarks {
-		bookmarksByKind[bookmark.TargetKind] = bookmark
-	}
-	local := bookmarksByKind["local"]
-	if local.LocalInstanceID != instanceID || local.LocalRecipeID != "shared-source" || local.RemoteObjectURI != "" || local.CreatedAt != localCreated {
+	local := bundle.Bookmarks[0]
+	if local.LocalInstanceID != instanceID || local.LocalRecipeID != "shared-source" || local.TargetKind != "local" || local.CreatedAt != localCreated {
 		t.Fatalf("exported local identity=%+v", local)
-	}
-	remote := bookmarksByKind["remote"]
-	if remote.RemoteObjectURI != remoteURI || remote.LocalInstanceID != "" || remote.LocalRecipeID != "" || remote.CreatedAt != remoteCreated {
-		t.Fatalf("exported remote identity=%+v", remote)
 	}
 	var rawManifest map[string]json.RawMessage
 	if err := json.Unmarshal(manifest, &rawManifest); err != nil {
 		t.Fatal(err)
 	}
 	var encodedBookmarks []map[string]json.RawMessage
-	if err := json.Unmarshal(rawManifest["bookmarks"], &encodedBookmarks); err != nil || len(encodedBookmarks) != 2 {
+	if err := json.Unmarshal(rawManifest["bookmarks"], &encodedBookmarks); err != nil || len(encodedBookmarks) != 1 {
 		t.Fatalf("portable bookmark fields=%v err=%v", encodedBookmarks, err)
 	}
 	for _, item := range encodedBookmarks {
-		allowed := map[string]bool{"target_kind": true, "created_at": true}
-		if string(item["target_kind"]) == `"local"` {
-			allowed["local_instance_id"] = true
-			allowed["local_recipe_id"] = true
-			if len(item) != 4 {
-				t.Errorf("local bookmark has unexpected fields: %v", item)
-			}
-		} else {
-			allowed["remote_object_uri"] = true
-			if len(item) != 3 {
-				t.Errorf("remote bookmark has unexpected fields: %v", item)
-			}
+		allowed := map[string]bool{"target_kind": true, "local_instance_id": true, "local_recipe_id": true, "created_at": true}
+		if len(item) != len(allowed) {
+			t.Errorf("bookmark has unexpected fields: %v", item)
 		}
 		for key := range item {
 			if !allowed[key] {
@@ -229,7 +194,7 @@ func TestPortableBookmarkExportImportRoundTripsIdentityOnly(t *testing.T) {
 			}
 		}
 	}
-	for _, privateValue := range []string{"PRIVATE_SOURCE_BODY", "private description", "Private source creator", "REMOTE_SOURCE_BODY", "Remote secret creator", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"} {
+	for _, privateValue := range []string{"PRIVATE_SOURCE_BODY", "private description", "Private source creator", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.png"} {
 		if bytes.Contains(manifest, []byte(privateValue)) {
 			t.Errorf("portable manifest leaked bookmarked source data %q", privateValue)
 		}
@@ -242,20 +207,17 @@ func TestPortableBookmarkExportImportRoundTripsIdentityOnly(t *testing.T) {
 		t.Fatalf("round-trip import status=%d body=%s", importResponse.Code, importResponse.Body)
 	}
 	var count int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_bookmarks WHERE user_id='reader'`).Scan(&count); err != nil || count != 2 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_bookmarks WHERE user_id='reader'`).Scan(&count); err != nil || count != 1 {
 		t.Fatalf("round-trip bookmark count=%d err=%v", count, err)
 	}
-	var gotInstanceID, gotRecipeID, gotCreatedAt, gotRemoteURI string
-	if err := db.QueryRow(`SELECT local_instance_id,local_recipe_id,created_at FROM recipe_bookmarks WHERE user_id='reader' AND target_kind='local'`).Scan(&gotInstanceID, &gotRecipeID, &gotCreatedAt); err != nil || gotInstanceID != instanceID || gotRecipeID != "shared-source" || gotCreatedAt != localCreated {
+	var gotInstanceID, gotRecipeID, gotCreatedAt string
+	if err := db.QueryRow(`SELECT local_instance_id,local_recipe_id,created_at FROM recipe_bookmarks WHERE user_id='reader'`).Scan(&gotInstanceID, &gotRecipeID, &gotCreatedAt); err != nil || gotInstanceID != instanceID || gotRecipeID != "shared-source" || gotCreatedAt != localCreated {
 		t.Fatalf("round-trip local target=%s/%s created=%s err=%v", gotInstanceID, gotRecipeID, gotCreatedAt, err)
-	}
-	if err := db.QueryRow(`SELECT remote_object_uri,created_at FROM recipe_bookmarks WHERE user_id='reader' AND target_kind='remote'`).Scan(&gotRemoteURI, &gotCreatedAt); err != nil || gotRemoteURI != remoteURI || gotCreatedAt != remoteCreated {
-		t.Fatalf("round-trip remote target=%s created=%s err=%v", gotRemoteURI, gotCreatedAt, err)
 	}
 	list := httptest.NewRecorder()
 	h.ServeHTTP(list, requestForUser(http.MethodGet, "/api/library/bookmarks", "reader"))
 	var page RecipeBookmarkPage
-	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Total != 2 || len(page.Items) != 2 {
+	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Total != 1 || len(page.Items) != 1 {
 		t.Fatalf("round-trip resolution status=%d body=%s", list.Code, list.Body)
 	}
 	for _, item := range page.Items {
@@ -288,7 +250,6 @@ func TestPortableBookmarkImportsPreserveUnavailableTargetsAndDeduplicate(t *test
 		t.Fatal(err)
 	}
 	foreignID := strings.Repeat("b", 32)
-	remoteURI := "https://cache-miss.example.org/federation/recipes/1123456789abcdef0123456789abcdef"
 	firstCreated := "2026-11-03T12:00:01Z"
 	secondCreated := "2026-11-03T12:00:02Z"
 	bundle := completePortableBundle(portableBundle{
@@ -297,14 +258,12 @@ func TestPortableBookmarkImportsPreserveUnavailableTargetsAndDeduplicate(t *test
 			{TargetKind: "local", LocalInstanceID: currentID, LocalRecipeID: "source-copy-id", CreatedAt: firstCreated},
 			{TargetKind: "local", LocalInstanceID: foreignID, LocalRecipeID: "foreign-target", CreatedAt: firstCreated},
 			{TargetKind: "local", LocalInstanceID: currentID, LocalRecipeID: "inaccessible-private", CreatedAt: firstCreated},
-			{TargetKind: "remote", RemoteObjectURI: remoteURI, CreatedAt: firstCreated},
+			{TargetKind: "local", LocalInstanceID: foreignID, LocalRecipeID: "repeated", CreatedAt: firstCreated},
+			{TargetKind: "local", LocalInstanceID: foreignID, LocalRecipeID: "repeated", CreatedAt: secondCreated},
 		},
 	})
 	h := apiHandler{db: db}
 	for attempt := 1; attempt <= 2; attempt++ {
-		if attempt == 2 {
-			bundle.Bookmarks[3].CreatedAt = secondCreated
-		}
 		response := importPortableBookmarkArchive(t, h, "reader", portableBookmarkArchive(t, bundle, nil))
 		if response.Code != http.StatusCreated {
 			t.Fatalf("import attempt %d status=%d body=%s", attempt, response.Code, response.Body)
@@ -315,22 +274,16 @@ func TestPortableBookmarkImportsPreserveUnavailableTargetsAndDeduplicate(t *test
 		t.Fatalf("deduplicated bookmarks=%d err=%v", count, err)
 	}
 	var createdAt string
-	if err := db.QueryRow(`SELECT created_at FROM recipe_bookmarks WHERE user_id='reader' AND target_kind='remote'`).Scan(&createdAt); err != nil || createdAt != firstCreated {
+	if err := db.QueryRow(`SELECT created_at FROM recipe_bookmarks WHERE user_id='reader' AND local_recipe_id='repeated'`).Scan(&createdAt); err != nil || createdAt != firstCreated {
 		t.Fatalf("duplicate changed first creation time=%q err=%v", createdAt, err)
 	}
 	var importedRecipeID string
 	if err := db.QueryRow(`SELECT id FROM recipes WHERE owner_id='reader' AND title='Imported private copy' ORDER BY rowid LIMIT 1`).Scan(&importedRecipeID); err != nil || importedRecipeID == "source-copy-id" {
 		t.Fatalf("imported recipe id=%q err=%v; copy must be remapped independently", importedRecipeID, err)
 	}
-	var importedCopies, cacheRows, peerRows int
+	var importedCopies int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM recipes WHERE owner_id='reader' AND title='Imported private copy'`).Scan(&importedCopies); err != nil || importedCopies != 2 {
 		t.Fatalf("repeat import copy count=%d err=%v", importedCopies, err)
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_remote_recipes`).Scan(&cacheRows); err != nil || cacheRows != 0 {
-		t.Fatalf("import fetched or created remote cache rows=%d err=%v", cacheRows, err)
-	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM federation_peers`).Scan(&peerRows); err != nil || peerRows != 0 {
-		t.Fatalf("import created remote peer rows=%d err=%v", peerRows, err)
 	}
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, requestForUser(http.MethodGet, "/api/library/bookmarks", "reader"))
@@ -339,12 +292,12 @@ func TestPortableBookmarkImportsPreserveUnavailableTargetsAndDeduplicate(t *test
 		t.Fatalf("unavailable references status=%d body=%s", response.Code, response.Body)
 	}
 	for _, item := range page.Items {
-		if item.Availability != "unavailable" || item.Target != nil || item.LocalRecipe != nil || item.RemoteRecipe != nil {
+		if item.Availability != "unavailable" || item.Target != nil || item.LocalRecipe != nil {
 			t.Errorf("import resolved or exposed an unavailable target: %+v", item)
 		}
 	}
 	var remappedTarget string
-	if err := db.QueryRow(`SELECT local_recipe_id FROM recipe_bookmarks WHERE user_id='reader' AND target_kind='local' AND local_instance_id=? AND local_recipe_id='source-copy-id'`, currentID).Scan(&remappedTarget); err != nil || remappedTarget != "source-copy-id" {
+	if err := db.QueryRow(`SELECT local_recipe_id FROM recipe_bookmarks WHERE user_id='reader' AND local_instance_id=? AND local_recipe_id='source-copy-id'`, currentID).Scan(&remappedTarget); err != nil || remappedTarget != "source-copy-id" {
 		t.Fatalf("bookmark was mapped onto imported copy: target=%q err=%v", remappedTarget, err)
 	}
 }
@@ -359,15 +312,15 @@ func TestPortableBookmarkImportEnforcesCombinedAccountLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := db.Exec(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<9998)
-		INSERT INTO recipe_bookmarks(id,user_id,target_kind,local_instance_id,local_recipe_id,created_at)
-		SELECT printf('existing-%05d',i),'reader','local',?,printf('target-%05d',i),'2026-11-03T12:00:00Z' FROM n`, instanceID); err != nil {
+		INSERT INTO recipe_bookmarks(id,user_id,local_instance_id,local_recipe_id,created_at)
+		SELECT printf('existing-%05d',i),'reader',?,printf('target-%05d',i),'2026-11-03T12:00:00Z' FROM n`, instanceID); err != nil {
 		t.Fatal(err)
 	}
 	bundle := completePortableBundle(portableBundle{
 		Recipes: []portableRecipe{{ID: "would-copy", CreatorName: "Reader", Title: "One copy", Ingredients: []ingredient{}, Steps: []recipeStep{}, Tags: []string{}, Visibility: "private", CookbookIDs: []string{}}},
 		Bookmarks: []portableBookmark{
-			{TargetKind: "remote", RemoteObjectURI: "https://cap-one.example.org/federation/recipes/2123456789abcdef0123456789abcdef", CreatedAt: "2026-11-03T12:00:00Z"},
-			{TargetKind: "remote", RemoteObjectURI: "https://cap-two.example.org/federation/recipes/3123456789abcdef0123456789abcdef", CreatedAt: "2026-11-03T12:00:00Z"},
+			{TargetKind: "local", LocalInstanceID: instanceID, LocalRecipeID: "cap-one", CreatedAt: "2026-11-03T12:00:00Z"},
+			{TargetKind: "local", LocalInstanceID: instanceID, LocalRecipeID: "cap-two", CreatedAt: "2026-11-03T12:00:00Z"},
 		},
 	})
 	h := apiHandler{db: db}
@@ -382,7 +335,7 @@ func TestPortableBookmarkImportEnforcesCombinedAccountLimit(t *testing.T) {
 	if err := db.QueryRow(`SELECT COUNT(*) FROM recipes WHERE owner_id='reader' AND title='One copy'`).Scan(&copies); err != nil || copies != 1 {
 		t.Fatalf("first recipe import count=%d err=%v", copies, err)
 	}
-	bundle.Bookmarks = append(bundle.Bookmarks, portableBookmark{TargetKind: "remote", RemoteObjectURI: "https://cap-three.example.org/federation/recipes/4123456789abcdef0123456789abcdef", CreatedAt: "2026-11-03T12:00:00Z"})
+	bundle.Bookmarks = append(bundle.Bookmarks, portableBookmark{TargetKind: "local", LocalInstanceID: instanceID, LocalRecipeID: "cap-three", CreatedAt: "2026-11-03T12:00:00Z"})
 	bundle.Recipes[0].ID = "must-not-copy"
 	response = importPortableBookmarkArchive(t, h, "reader", portableBookmarkArchive(t, bundle, nil))
 	if response.Code != http.StatusConflict || !strings.Contains(response.Body.String(), "bookmark_limit_reached") {
@@ -469,10 +422,9 @@ func TestPortableBookmarkValidation(t *testing.T) {
 	validDate := "2026-11-03T12:00:00Z"
 	invalidCases := []portableBookmark{
 		{TargetKind: "local", LocalInstanceID: "bad", LocalRecipeID: "recipe", CreatedAt: validDate},
-		{TargetKind: "local", LocalInstanceID: strings.Repeat("a", 32), LocalRecipeID: "recipe", RemoteObjectURI: "https://remote.example.org/federation/recipes/0123456789abcdef0123456789abcdef", CreatedAt: validDate},
-		{TargetKind: "remote", RemoteObjectURI: "http://remote.example.org/federation/recipes/0123456789abcdef0123456789abcdef", CreatedAt: validDate},
+		{TargetKind: "remote", LocalInstanceID: strings.Repeat("a", 32), LocalRecipeID: "recipe", CreatedAt: validDate},
 		{TargetKind: "unknown", CreatedAt: validDate},
-		{TargetKind: "remote", RemoteObjectURI: "https://remote.example.org/federation/recipes/0123456789abcdef0123456789abcdef", CreatedAt: "not-a-time"},
+		{TargetKind: "local", LocalInstanceID: strings.Repeat("a", 32), LocalRecipeID: "recipe", CreatedAt: "not-a-time"},
 	}
 	for _, item := range invalidCases {
 		if err := validatePortableBundle(completePortableBundle(portableBundle{Bookmarks: []portableBookmark{item}})); err == nil {
@@ -485,9 +437,6 @@ func TestPortableBookmarkValidation(t *testing.T) {
 	saved := portableBookmark{TargetKind: "local", LocalInstanceID: strings.Repeat("a", 32), LocalRecipeID: "recipe", CreatedAt: validDate}
 	if err := validatePortableBundle(completePortableBundle(portableBundle{Bookmarks: []portableBookmark{saved}})); err != nil {
 		t.Fatalf("valid bookmark rejected: %v", err)
-	}
-	if err := validatePortableBundle(completePortableBundle(portableBundle{Bookmarks: []portableBookmark{saved, saved}})); err == nil {
-		t.Fatal("the same bookmark twice was accepted")
 	}
 	manifest := marshalPortableBundle(t, completePortableBundle(portableBundle{}))
 	if _, err := readPortableManifest(t, manifest); err != nil {

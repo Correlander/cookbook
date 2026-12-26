@@ -7,9 +7,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-	"time"
-
-	"Cookbook_Database_Backend/internal/federation/exchangev2"
 )
 
 func stepTimesTestAPI(t *testing.T) (apiHandler, func(method, path, body string) *httptest.ResponseRecorder) {
@@ -45,7 +42,7 @@ func TestRecipeStepTimesAreSavedExportedAndImported(t *testing.T) {
 	if bundle.Format != portableFormat || !reflect.DeepEqual(bundle.Recipes[0].Steps, want) {
 		t.Fatalf("export format=%q steps=%+v", bundle.Format, bundle.Recipes[0].Steps)
 	}
-	archive, err := buildPortableExportArchive(manifest, "", nil, nil)
+	archive, err := buildPortableExportArchive(manifest, "", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,37 +64,6 @@ func TestRecipeStepMinutesMustFitInADay(t *testing.T) {
 	for minutes, status := range map[string]int{"-1": http.StatusBadRequest, "0": http.StatusOK, "1440": http.StatusOK, "1441": http.StatusBadRequest, "1.5": http.StatusBadRequest} {
 		if response := call(http.MethodPost, "/api/recipes", `{"title":"Dish","steps":[{"text":"Cook.","minutes":`+minutes+`}]}`); response.Code != status {
 			t.Errorf("minutes=%s status=%d body=%s", minutes, response.Code, response.Body)
-		}
-	}
-}
-
-func TestFederationLeavesOutStepTimes(t *testing.T) {
-	source := federationRecipeSource{ID: testFederationID, CreatorName: "Ada", Title: "Chicken", Visibility: visibilityPublic, Steps: []recipeStep{{Text: "Roast.", Minutes: 90, HandsOff: true}}}
-	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
-	v1, err := serializeFederationEvent(testFederationOrigin, testFederationID, federationEventSnapshot, 1, now, true, true, source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	v2, err := serializeFederationV2Event(testFederationOrigin, newID(), exchangev2.RecipeSnapshot, 1, now, source, nil, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var event struct {
-		Recipe json.RawMessage `json:"recipe"`
-	}
-	if err := json.Unmarshal(v1, &event); err != nil {
-		t.Fatal(err)
-	}
-	parsed, err := exchangev2.Decode(v2)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, recipe := range [][]byte{event.Recipe, parsed.Payload} {
-		var shared struct {
-			Steps []map[string]any `json:"steps"`
-		}
-		if err := json.Unmarshal(recipe, &shared); err != nil || !reflect.DeepEqual(shared.Steps, []map[string]any{{"text": "Roast."}}) {
-			t.Fatalf("shared recipe=%s err=%v", recipe, err)
 		}
 	}
 }

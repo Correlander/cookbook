@@ -111,7 +111,7 @@ func addChefRecipe(t *testing.T, db *sql.DB, id, title string, visible visibilit
 	t.Helper()
 	mustExec(t, db, `INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at)
 		VALUES(?,'ana','Chef Ana',?,'','[{"name":"pasta","quantity":"200 g"}]','[{"text":"Boil","minutes":9,"hands_off":true}]','["quick"]',?,'owner_only','now',?)`, id, title, visible, updated)
-	mustExec(t, db, `INSERT INTO recipe_publication_policy(recipe_id,publication_state,federation_mode,index_eligible,updated_at) VALUES(?,?,'off',0,'now')`, id, state)
+	mustExec(t, db, `INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES(?,?,'now')`, id, state)
 	mustExec(t, db, `INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('chef-book',?,'ana','now')`, id)
 }
 

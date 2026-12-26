@@ -44,20 +44,18 @@ const maxPortableCourseBookmarks = 10000
 const portableFormat = "cookbook-export"
 
 type portableBundle struct {
-	Format                   string                       `json:"format"`
-	Exported                 string                       `json:"exported_at"`
-	Cookbooks                []portableCookbook           `json:"cookbooks"`
-	Recipes                  []portableRecipe             `json:"recipes"`
-	Bookmarks                []portableBookmark           `json:"bookmarks"`
-	Attributions             []portableAttribution        `json:"attributions"`
-	CookbookBookmarks        json.RawMessage              `json:"cookbook_bookmarks"`
-	CourseBookmarks          json.RawMessage              `json:"course_bookmarks"`
-	Courses                  *[]portableCourse            `json:"courses"`
-	OmittedCourseRecipeLinks *int                         `json:"omitted_course_recipe_links"`
-	Menus                    *[]portableMenu              `json:"menus"`
-	OmittedMenuRecipeLinks   *int                         `json:"omitted_menu_recipe_links"`
-	SnapshotEntries          *[]portableSnapshotReference `json:"snapshot_entries"`
-	snapshotFiles            map[string][]byte
+	Format                   string                `json:"format"`
+	Exported                 string                `json:"exported_at"`
+	Cookbooks                []portableCookbook    `json:"cookbooks"`
+	Recipes                  []portableRecipe      `json:"recipes"`
+	Bookmarks                []portableBookmark    `json:"bookmarks"`
+	Attributions             []portableAttribution `json:"attributions"`
+	CookbookBookmarks        json.RawMessage       `json:"cookbook_bookmarks"`
+	CourseBookmarks          json.RawMessage       `json:"course_bookmarks"`
+	Courses                  *[]portableCourse     `json:"courses"`
+	OmittedCourseRecipeLinks *int                  `json:"omitted_course_recipe_links"`
+	Menus                    *[]portableMenu       `json:"menus"`
+	OmittedMenuRecipeLinks   *int                  `json:"omitted_menu_recipe_links"`
 }
 
 // portableBookmark contains only the saved source identity and creation time.
@@ -66,12 +64,11 @@ type portableBookmark struct {
 	TargetKind      string `json:"target_kind"`
 	LocalInstanceID string `json:"local_instance_id,omitempty"`
 	LocalRecipeID   string `json:"local_recipe_id,omitempty"`
-	RemoteObjectURI string `json:"remote_object_uri,omitempty"`
 	CreatedAt       string `json:"created_at"`
 }
 
 type portableBookmarkIdentity struct {
-	kind, instanceID, recipeID, objectURI string
+	instanceID, recipeID string
 }
 
 type portableCookbookBookmark struct {
@@ -155,9 +152,8 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 	omittedCourseLinks := 0
 	emptyCourses := []portableCourse{}
 	emptyMenus := []portableMenu{}
-	emptySnapshotEntries := []portableSnapshotReference{}
 	omittedMenuLinks := 0
-	bundle := portableBundle{Format: portableFormat, Exported: time.Now().UTC().Format(time.RFC3339Nano), Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &emptyCourses, OmittedCourseRecipeLinks: &omittedCourseLinks, Menus: &emptyMenus, OmittedMenuRecipeLinks: &omittedMenuLinks, SnapshotEntries: &emptySnapshotEntries}
+	bundle := portableBundle{Format: portableFormat, Exported: time.Now().UTC().Format(time.RFC3339Nano), Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &emptyCourses, OmittedCourseRecipeLinks: &omittedCourseLinks, Menus: &emptyMenus, OmittedMenuRecipeLinks: &omittedMenuLinks}
 	manifestSize := 128
 	books, err := h.db.Query(`SELECT id,title,description,visibility FROM cookbooks WHERE owner_id=? ORDER BY id`, uid)
 	if err != nil {
@@ -353,30 +349,18 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	bundle.Attributions = append(bundle.Attributions, menuAttributions...)
-	bookmarkRows, err := h.db.Query(`SELECT id,target_kind,local_instance_id,local_recipe_id,remote_object_uri,created_at
+	bookmarkRows, err := h.db.Query(`SELECT local_instance_id,local_recipe_id,created_at
 		FROM recipe_bookmarks WHERE user_id=? ORDER BY created_at DESC,id`, uid)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	bookmarkIDs := make([]string, 0)
 	for bookmarkRows.Next() {
-		var bookmark portableBookmark
-		var bookmarkID string
-		var localInstanceID, localRecipeID, remoteObjectURI sql.NullString
-		if err := bookmarkRows.Scan(&bookmarkID, &bookmark.TargetKind, &localInstanceID, &localRecipeID, &remoteObjectURI, &bookmark.CreatedAt); err != nil {
+		bookmark := portableBookmark{TargetKind: "local"}
+		if err := bookmarkRows.Scan(&bookmark.LocalInstanceID, &bookmark.LocalRecipeID, &bookmark.CreatedAt); err != nil {
 			bookmarkRows.Close()
 			writeError(w, http.StatusInternalServerError, "storage_error")
 			return
-		}
-		if localInstanceID.Valid {
-			bookmark.LocalInstanceID = localInstanceID.String
-		}
-		if localRecipeID.Valid {
-			bookmark.LocalRecipeID = localRecipeID.String
-		}
-		if remoteObjectURI.Valid {
-			bookmark.RemoteObjectURI = remoteObjectURI.String
 		}
 		if len(bundle.Bookmarks) >= maxRecipeBookmarksPerAccount {
 			bookmarkRows.Close()
@@ -396,7 +380,6 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 		}
 		manifestSize += len(encodedBookmark) + 1
 		bundle.Bookmarks = append(bundle.Bookmarks, bookmark)
-		bookmarkIDs = append(bookmarkIDs, bookmarkID)
 	}
 	if err := bookmarkRows.Err(); err != nil {
 		bookmarkRows.Close()
@@ -407,22 +390,6 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	snapshotRefs, snapshotFiles, err := collectPortableSnapshots(r.Context(), h.db, uid, bundle.Bookmarks, bookmarkIDs)
-	if err != nil {
-		switch {
-		case errors.Is(err, errRemoteSnapshotRestricted):
-			writeError(w, http.StatusConflict, "snapshot_restricted")
-		case errors.Is(err, errRemoteSnapshotRemoved):
-			writeError(w, http.StatusConflict, "snapshot_removed")
-		case errors.Is(err, errPortableExportTooLarge), errors.Is(err, errRemoteSnapshotTooLarge):
-			writeError(w, http.StatusRequestEntityTooLarge, "export_too_large")
-		default:
-			writeError(w, http.StatusInternalServerError, "storage_error")
-		}
-		return
-	}
-	bundle.SnapshotEntries = &snapshotRefs
-	bundle.snapshotFiles = snapshotFiles
 	cookbookBookmarkRows, err := h.db.Query(`SELECT local_instance_id,local_cookbook_id,created_at
 		FROM cookbook_bookmarks WHERE user_id=? ORDER BY created_at DESC,id`, uid)
 	if err != nil {
@@ -543,7 +510,7 @@ func (h apiHandler) exportData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer removeArchive()
-	if err := writePortableExportArchive(archive, manifestBytes, h.mediaDir, mediaList, snapshotFiles); err != nil {
+	if err := writePortableExportArchive(archive, manifestBytes, h.mediaDir, mediaList); err != nil {
 		if errors.Is(err, errPortableExportTooLarge) {
 			writeError(w, http.StatusRequestEntityTooLarge, "export_too_large")
 		} else {
@@ -718,12 +685,6 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method_not_allowed")
 		return
 	}
-	preserveSnapshotHeader := r.Header.Get(portableSnapshotPreserveHeader)
-	if preserveSnapshotHeader != "" && preserveSnapshotHeader != "true" && preserveSnapshotHeader != "false" {
-		writeError(w, http.StatusBadRequest, "invalid_snapshot_import_option")
-		return
-	}
-	preserveSnapshots := preserveSnapshotHeader == "true"
 	upload, removeUpload, err := portableTempFile()
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
@@ -744,11 +705,6 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := validatePortableBundle(bundle); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_import")
-		return
-	}
-	snapshotEntries, err := decodePortableSnapshotReferences(bundle)
-	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid_import")
 		return
 	}
@@ -938,48 +894,13 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	importedBookmarkIDs, err := insertPortableBookmarkImportWithIDs(r.Context(), tx, uid, bookmarkPlan)
-	if err != nil {
+	if err := insertPortableBookmarkImport(r.Context(), tx, uid, bookmarkPlan); err != nil {
 		if errors.Is(err, errPortableBookmarkLimitReached) {
 			writeError(w, http.StatusConflict, "bookmark_limit_reached")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
-	}
-	snapshotCopies := 0
-	for index, entry := range snapshotEntries {
-		bookmark := bundle.Bookmarks[index]
-		bookmarkID := importedBookmarkIDs[portableBookmarkKey(bookmark)]
-		if bookmarkID == "" {
-			writeError(w, http.StatusConflict, "snapshot_bookmark_conflict")
-			return
-		}
-		if preserveSnapshots {
-			if _, err := validatePortableSnapshotForImport(r.Context(), tx, uid, bookmarkID, bookmark, entry); err != nil {
-				writePortableSnapshotImportError(w, err)
-				return
-			}
-			snapshotCopies++
-			continue
-		}
-		_, statusErr := readOwnedActiveSnapshotForExport(r.Context(), tx, uid, bookmarkID)
-		switch {
-		case errors.Is(statusErr, errRemoteSnapshotNotFound):
-			// Explicit reference-only import leaves this unpinned bookmark unchanged.
-		case statusErr == nil:
-			writeError(w, http.StatusConflict, "snapshot_already_pinned")
-			return
-		case errors.Is(statusErr, errRemoteSnapshotRestricted):
-			writeError(w, http.StatusConflict, "snapshot_restricted")
-			return
-		case errors.Is(statusErr, errRemoteSnapshotRemoved):
-			writeError(w, http.StatusConflict, "snapshot_removed")
-			return
-		default:
-			writePortableSnapshotImportError(w, statusErr)
-			return
-		}
 	}
 	if err := insertPortableCookbookBookmarkImport(r.Context(), tx, uid, cookbookBookmarkPlan); err != nil {
 		if errors.Is(err, errPortableCookbookBookmarkLimitReached) {
@@ -1012,8 +933,6 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 	result["omitted_course_recipe_links"] = *bundle.OmittedCourseRecipeLinks
 	result["menus"] = len(*bundle.Menus)
 	result["omitted_menu_recipe_links"] = *bundle.OmittedMenuRecipeLinks
-	result["snapshot_copies"] = snapshotCopies
-	result["snapshot_references"] = len(snapshotEntries) - snapshotCopies
 	writeJSON(w, http.StatusCreated, result)
 }
 
@@ -1043,17 +962,14 @@ func insertPortableAttributionImport(ctx context.Context, tx *sql.Tx, attributio
 }
 
 func portableBookmarkKey(bookmark portableBookmark) portableBookmarkIdentity {
-	return portableBookmarkIdentity{
-		kind: bookmark.TargetKind, instanceID: bookmark.LocalInstanceID,
-		recipeID: bookmark.LocalRecipeID, objectURI: bookmark.RemoteObjectURI,
-	}
+	return portableBookmarkIdentity{instanceID: bookmark.LocalInstanceID, recipeID: bookmark.LocalRecipeID}
 }
 
 func planPortableBookmarkImport(ctx context.Context, tx *sql.Tx, userID string, bookmarks []portableBookmark) ([]portableBookmark, error) {
 	if len(bookmarks) == 0 {
 		return nil, nil
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT target_kind,local_instance_id,local_recipe_id,remote_object_uri
+	rows, err := tx.QueryContext(ctx, `SELECT local_instance_id,local_recipe_id
 		FROM recipe_bookmarks WHERE user_id=?`, userID)
 	if err != nil {
 		return nil, err
@@ -1062,19 +978,9 @@ func planPortableBookmarkImport(ctx context.Context, tx *sql.Tx, userID string, 
 	count := 0
 	for rows.Next() {
 		var bookmark portableBookmark
-		var instanceID, recipeID, objectURI sql.NullString
-		if err := rows.Scan(&bookmark.TargetKind, &instanceID, &recipeID, &objectURI); err != nil {
+		if err := rows.Scan(&bookmark.LocalInstanceID, &bookmark.LocalRecipeID); err != nil {
 			rows.Close()
 			return nil, err
-		}
-		if instanceID.Valid {
-			bookmark.LocalInstanceID = instanceID.String
-		}
-		if recipeID.Valid {
-			bookmark.LocalRecipeID = recipeID.String
-		}
-		if objectURI.Valid {
-			bookmark.RemoteObjectURI = objectURI.String
 		}
 		existing[portableBookmarkKey(bookmark)] = struct{}{}
 		count++
@@ -1107,58 +1013,18 @@ func planPortableBookmarkImport(ctx context.Context, tx *sql.Tx, userID string, 
 	return planned, nil
 }
 
-func insertPortableBookmarkImportWithIDs(ctx context.Context, tx *sql.Tx, userID string, bookmarks []portableBookmark) (map[portableBookmarkIdentity]string, error) {
-	ids := make(map[portableBookmarkIdentity]string)
-	rows, err := tx.QueryContext(ctx, `SELECT id,target_kind,local_instance_id,local_recipe_id,remote_object_uri FROM recipe_bookmarks WHERE user_id=?`, userID)
-	if err != nil {
-		return nil, err
-	}
-	for rows.Next() {
-		var id, kind string
-		var instanceID, recipeID, objectURI sql.NullString
-		if err := rows.Scan(&id, &kind, &instanceID, &recipeID, &objectURI); err != nil {
-			rows.Close()
-			return nil, err
-		}
-		bookmark := portableBookmark{TargetKind: kind}
-		if instanceID.Valid {
-			bookmark.LocalInstanceID = instanceID.String
-		}
-		if recipeID.Valid {
-			bookmark.LocalRecipeID = recipeID.String
-		}
-		if objectURI.Valid {
-			bookmark.RemoteObjectURI = objectURI.String
-		}
-		if kind == "remote" {
-			ids[portableBookmarkKey(bookmark)] = id
-		}
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return nil, err
-	}
-	if err := rows.Close(); err != nil {
-		return nil, err
-	}
+func insertPortableBookmarkImport(ctx context.Context, tx *sql.Tx, userID string, bookmarks []portableBookmark) error {
 	for _, bookmark := range bookmarks {
-		id := newID()
-		_, err := tx.ExecContext(ctx, `INSERT INTO recipe_bookmarks
-			(id,user_id,target_kind,local_instance_id,local_recipe_id,remote_object_uri,created_at)
-			VALUES(?,?,?,?,?,?,?)`, id, userID, bookmark.TargetKind,
-			portableBookmarkNullable(bookmark.LocalInstanceID), portableBookmarkNullable(bookmark.LocalRecipeID),
-			portableBookmarkNullable(bookmark.RemoteObjectURI), bookmark.CreatedAt)
+		_, err := tx.ExecContext(ctx, `INSERT INTO recipe_bookmarks(id,user_id,local_instance_id,local_recipe_id,created_at)
+			VALUES(?,?,?,?,?)`, newID(), userID, bookmark.LocalInstanceID, bookmark.LocalRecipeID, bookmark.CreatedAt)
 		if err != nil {
 			if strings.Contains(err.Error(), "recipe bookmark limit reached") {
-				return nil, errPortableBookmarkLimitReached
+				return errPortableBookmarkLimitReached
 			}
-			return nil, err
-		}
-		if bookmark.TargetKind == "remote" {
-			ids[portableBookmarkKey(bookmark)] = id
+			return err
 		}
 	}
-	return ids, nil
+	return nil
 }
 
 func portableCookbookBookmarkKey(bookmark portableCookbookBookmark) portableCookbookBookmarkIdentity {
@@ -1226,13 +1092,6 @@ func insertPortableCookbookBookmarkImport(ctx context.Context, tx *sql.Tx, userI
 	return nil
 }
 
-func portableBookmarkNullable(value string) any {
-	if value == "" {
-		return nil
-	}
-	return value
-}
-
 func portableCookbookBookmarksFromBundle(bundle portableBundle) ([]portableCookbookBookmark, error) {
 	if len(bundle.CookbookBookmarks) == 0 {
 		return nil, nil
@@ -1265,7 +1124,7 @@ func validatePortableBundle(bundle portableBundle) error {
 	if bundle.Format != portableFormat {
 		return errors.New("unsupported import format")
 	}
-	if bundle.Cookbooks == nil || bundle.Recipes == nil || bundle.Bookmarks == nil || bundle.Attributions == nil || bundle.CookbookBookmarks == nil || bundle.CourseBookmarks == nil || bundle.Courses == nil || bundle.OmittedCourseRecipeLinks == nil || bundle.Menus == nil || bundle.OmittedMenuRecipeLinks == nil || bundle.SnapshotEntries == nil {
+	if bundle.Cookbooks == nil || bundle.Recipes == nil || bundle.Bookmarks == nil || bundle.Attributions == nil || bundle.CookbookBookmarks == nil || bundle.CourseBookmarks == nil || bundle.Courses == nil || bundle.OmittedCourseRecipeLinks == nil || bundle.Menus == nil || bundle.OmittedMenuRecipeLinks == nil {
 		return errors.New("archive is missing a required field")
 	}
 	if len(bundle.Cookbooks) > 1000 || len(bundle.Recipes) > maxPortableRecipes || len(bundle.Bookmarks) > maxRecipeBookmarksPerAccount || len(*bundle.Courses) > maxPortableCourses || len(*bundle.Menus) > maxPortableMenus {
@@ -1461,8 +1320,7 @@ func validatePortableBundle(bundle portableBundle) error {
 		}
 		seen[key] = struct{}{}
 	}
-	_, err := validatePortableSnapshotReferences(bundle, bundle.snapshotFiles)
-	return err
+	return nil
 }
 
 func validPortableCourseID(id string) bool {
@@ -1473,21 +1331,8 @@ func validatePortableBookmark(bookmark portableBookmark) error {
 	if _, err := time.Parse(time.RFC3339Nano, bookmark.CreatedAt); err != nil {
 		return errors.New("invalid bookmark creation time")
 	}
-	switch bookmark.TargetKind {
-	case "local":
-		if !validLibraryInstanceID(bookmark.LocalInstanceID) || bookmark.LocalRecipeID == "" ||
-			bookmark.LocalRecipeID != strings.TrimSpace(bookmark.LocalRecipeID) || len(bookmark.LocalRecipeID) > 200 || bookmark.RemoteObjectURI != "" {
-			return errors.New("invalid local bookmark identity")
-		}
-	case "remote":
-		if bookmark.LocalInstanceID != "" || bookmark.LocalRecipeID != "" {
-			return errors.New("invalid remote bookmark identity")
-		}
-		if _, _, err := parseFederationRecipeObjectURI(bookmark.RemoteObjectURI); err != nil {
-			return errors.New("invalid remote bookmark identity")
-		}
-	default:
-		return errors.New("invalid bookmark target kind")
+	if bookmark.TargetKind != "local" || !validLibraryInstanceID(bookmark.LocalInstanceID) || !validBookmarkRecipeID(bookmark.LocalRecipeID) {
+		return errors.New("invalid bookmark identity")
 	}
 	return nil
 }
@@ -1651,13 +1496,12 @@ func decodePortableArchive(source portableSource) (portableBundle, map[string]*z
 	if err != nil {
 		return portableBundle{}, nil, err
 	}
-	if len(archive.File) == 0 || len(archive.File) > maxPortableRecipes+maxPortableSnapshotEntries+1 {
+	if len(archive.File) == 0 || len(archive.File) > maxPortableRecipes+1 {
 		return portableBundle{}, nil, errors.New("invalid archive entry count")
 	}
 	var manifest []byte
 	totalMediaBytes := uint64(0)
 	totalUncompressedBytes := uint64(0)
-	snapshotFiles := make(map[string][]byte)
 	seenNames := make(map[string]struct{}, len(archive.File))
 	for _, entry := range archive.File {
 		if entry.FileInfo().IsDir() {
@@ -1689,8 +1533,6 @@ func decodePortableArchive(source portableSource) (portableBundle, map[string]*z
 			if _, exists := media[name]; exists {
 				return portableBundle{}, nil, errors.New("duplicate media file")
 			}
-		} else if validPortableSnapshotPath(entry.Name) {
-			limit = maxPortableSnapshotEntryBytes
 		} else {
 			return portableBundle{}, nil, errors.New("unexpected archive path")
 		}
@@ -1700,10 +1542,6 @@ func decodePortableArchive(source portableSource) (portableBundle, map[string]*z
 		}
 		if entry.Name == "manifest.json" {
 			manifest = content
-			continue
-		}
-		if validPortableSnapshotPath(entry.Name) {
-			snapshotFiles[entry.Name] = content
 			continue
 		}
 		name := strings.TrimPrefix(entry.Name, "media/")
@@ -1733,7 +1571,6 @@ func decodePortableArchive(source portableSource) (portableBundle, map[string]*z
 	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
 		return portableBundle{}, nil, errors.New("trailing manifest data")
 	}
-	bundle.snapshotFiles = snapshotFiles
 	refs := map[string]bool{}
 	for _, recipe := range bundle.Recipes {
 		if recipe.ImageFile != "" {

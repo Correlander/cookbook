@@ -1,6 +1,6 @@
 # Cookbook frontend
 
-The frontend builds to static HTML with Astro. Astro owns the document, metadata, app shell, and footer. The React application is rendered into the static pages and hydrated on load; infrequent admin, course, federation, cooking, passkey, and editor features load as separate chunks when needed. User-specific API data is fetched in the browser and is not baked into the build. No Astro server adapter or runtime is included.
+The frontend builds to static HTML with Astro. Astro owns the document, metadata, app shell, and footer. The React application is rendered into the static pages and hydrated on load; infrequent admin, course, cooking, passkey, and editor features load as separate chunks when needed. User-specific API data is fetched in the browser and is not baked into the build. No Astro server adapter or runtime is included.
 
 ## Requirements
 

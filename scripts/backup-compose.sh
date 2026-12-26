@@ -55,13 +55,6 @@ if [ $((0$mode & 077)) -ne 0 ]; then
 	exit 1
 fi
 
-image_refs=$(compose images -q "$service")
-image_ref_count=$(printf '%s\n' "$image_refs" | sed '/^[[:space:]]*$/d' | wc -l | tr -d ' ')
-[ "$image_ref_count" = 1 ] || { echo "could not resolve one local image for service $service" >&2; exit 1; }
-image_ref=$(printf '%s\n' "$image_refs" | sed '/^[[:space:]]*$/d')
-verifier_image=$("$compose_engine" image inspect --format '{{.Id}}' "$image_ref")
-printf '%s\n' "$verifier_image" | grep -Eq '^(sha256:)?[0-9a-f]{64}$' || { echo "service image did not resolve to one immutable local image ID" >&2; exit 1; }
-
 archive="cookbook-$(date -u +%Y%m%dT%H%M%SZ)-$$.tar.gz"
 if [ -e "$backup_dir/$archive" ]; then
 	echo "backup already exists: $backup_dir/$archive" >&2
@@ -103,17 +96,6 @@ compose run -T --rm --no-deps --user 0:0 \
 	cd /data
 	[ -s cookbook.db ] && [ ! -L cookbook.db ] || { echo "database file is missing or unsafe" >&2; exit 1; }
 	[ -d media ] && [ ! -L media ] || { echo "media directory is missing or unsafe" >&2; exit 1; }
-	[ -d secrets ] && [ ! -L secrets ] || { echo "federation secrets directory is missing or unsafe" >&2; exit 1; }
-	[ "$(stat -c "%a" secrets)" = 700 ] || { echo "federation secrets directory must have mode 700" >&2; exit 1; }
-	[ -s secrets/federation-ed25519.pk8.pem ] && [ -f secrets/federation-ed25519.pk8.pem ] && [ ! -L secrets/federation-ed25519.pk8.pem ] || { echo "active federation signing key is missing or unsafe" >&2; exit 1; }
-	for key in secrets/*; do
-		[ -e "$key" ] || continue
-		name=${key#secrets/}
-		case "$name" in federation-ed25519.pk8.pem|federation-ed25519.pending.pk8.pem) ;; *) echo "unexpected federation secret file: $name" >&2; exit 1 ;; esac
-		[ -f "$key" ] && [ ! -L "$key" ] || { echo "federation keys must be regular files" >&2; exit 1; }
-		[ "$(stat -c "%a" "$key")" = 600 ] || { echo "federation key files must have mode 600" >&2; exit 1; }
-		[ "$(wc -c < "$key")" -le 4096 ] || { echo "federation key file exceeds the size limit" >&2; exit 1; }
-	done
 	if find media -type l -print -quit | grep -q .; then
 		echo "media directory contains a symbolic link" >&2
 		exit 1
@@ -131,15 +113,15 @@ compose run -T --rm --no-deps --user 0:0 \
 			set -- "$@" "$sidecar"
 		fi
 	done
-	set -- "$@" media secrets/federation-ed25519.pk8.pem
-	if [ -e secrets/federation-ed25519.pending.pk8.pem ]; then set -- "$@" secrets/federation-ed25519.pending.pk8.pem; fi
 	umask 077
-	tar -czf "/backup/$temp_name" "$@"
+	trap "rm -f /data/backup-manifest.sha256" EXIT
+	{ sha256sum "$@"; find media -type f -exec sha256sum {} +; } > backup-manifest.sha256
+	tar -czf "/backup/$temp_name" "$@" media backup-manifest.sha256
 	chown "$uid:$gid" "/backup/$temp_name"
 	chmod 600 "/backup/$temp_name"
 	' sh "$temp_name" "$(id -u)" "$(id -g)"
 
-python3 "$script_dir/validate_backup.py" --finalize --engine "$compose_engine" --image "$verifier_image" "$temp_path"
+python3 "$script_dir/validate_backup.py" "$temp_path"
 
 if ! ln "$temp_path" "$backup_dir/$archive"; then
 	echo "could not publish backup without overwriting an existing file" >&2

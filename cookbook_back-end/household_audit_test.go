@@ -97,3 +97,64 @@ func TestPublicRecipeWithoutACooksNameLeavesTheNameOut(t *testing.T) {
 		t.Errorf("embed says %q", got)
 	}
 }
+
+// A cook's own recipe names them to visitors once it is public, and not before.
+func TestVisitorsSeeTheCooksNameOnlyOnTheirOwnPublicRecipes(t *testing.T) {
+	home := newTestHousehold(t)
+	cook, other := home.join("cook"), home.join("other")
+	home.exec(`UPDATE instance_settings SET public_instance=1;
+		INSERT INTO creator_profiles(creator_id,user_id,public_name,bio,visibility,created_at,updated_at) VALUES('11111111111111111111111111111111','cook','Rose','','private','now','now'),('22222222222222222222222222222222','other','Sam','','private','now','now');
+		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('book','cook','Family','public','now','now')`)
+	type named struct {
+		ID          string `json:"id"`
+		CreatorName string `json:"creator_name"`
+	}
+	add := func(title, visibility, state string) string {
+		var made named
+		cook.call(http.StatusOK, http.MethodPost, "/api/recipes", map[string]any{
+			"title": title, "ingredients": []map[string]string{{"name": "Leeks"}}, "steps": []map[string]string{{"text": "Cook."}},
+			"visibility": visibility, "cookbook_ids": []string{"book"}, "confirm_public_access": true,
+			"creator_attribution": map[string]string{"kind": "local_profile"}, "initial_publication": map[string]string{"publication_state": state},
+		}, &made)
+		return made.ID
+	}
+	soup := add("Soup", "public", "published")
+	draft := add("Draft", "public", "unpublished")
+	secret := add("Secret", "private", "unpublished")
+
+	visitor := func(address string) string {
+		return callAPI(home.handler, http.MethodGet, address, nil, nil).Body.String()
+	}
+	for _, address := range []string{"/api/public/recipes", "/api/public/recipes/" + soup, "/api/public/catalogue", "/api/public/cookbooks/book/recipes"} {
+		if body := visitor(address); !strings.Contains(body, "Rose") {
+			t.Errorf("%s doesn't name the cook: %s", address, body)
+		}
+	}
+	name := func(who *testMember, id string) string {
+		var got named
+		who.call(http.StatusOK, http.MethodGet, "/api/recipes/"+id, nil, &got)
+		return got.CreatorName
+	}
+	if got := name(other, soup); got != "Rose" {
+		t.Errorf("a signed-in person sees %q where a visitor sees Rose", got)
+	}
+	var copied named
+	other.call(http.StatusCreated, http.MethodPost, "/api/recipes/"+soup+"/fork", nil, &copied)
+	if copied.CreatorName != "Rose" {
+		t.Errorf("a saved copy names %q", copied.CreatorName)
+	}
+
+	// A cookbook member reads the rest, but the private name stays private.
+	home.exec(`INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('book','other','viewer','now')`)
+	for _, id := range []string{draft, secret} {
+		if got := name(other, id); got != "" {
+			t.Errorf("a recipe that isn't public names %q", got)
+		}
+	}
+
+	// A new owner's choice to publish doesn't name the person who made it.
+	home.exec(`UPDATE recipes SET owner_id='other' WHERE title='Soup'`)
+	if body := visitor("/api/public/recipes/" + soup); strings.Contains(body, "Rose") || strings.Contains(body, "Sam") {
+		t.Errorf("a transferred recipe names someone: %s", body)
+	}
+}

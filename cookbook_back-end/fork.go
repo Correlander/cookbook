@@ -26,7 +26,7 @@ func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
 	}
 	var source recipe
 	var ingredients, steps, tags, imagePath string
-	err := h.db.QueryRow(`SELECT r.id,r.owner_id,r.creator_name,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.version,r.created_at,r.updated_at,r.image_path FROM recipes r WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&source.ID, &source.OwnerID, &source.CreatorName, &source.Title, &source.Description, &ingredients, &steps, &source.Servings, &source.PrepTime, &source.CookTime, &tags, &source.Visibility, &source.Version, &source.CreatedAt, &source.UpdatedAt, &imagePath)
+	err := h.db.QueryRow(`SELECT r.id,r.owner_id,`+recipeCookName+`,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.version,r.created_at,r.updated_at,r.image_path FROM recipes r WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&source.ID, &source.OwnerID, &source.CreatorName, &source.Title, &source.Description, &ingredients, &steps, &source.Servings, &source.PrepTime, &source.CookTime, &tags, &source.Visibility, &source.Version, &source.CreatedAt, &source.UpdatedAt, &imagePath)
 	if errors.Is(err, sql.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "not_found")
 		return
@@ -101,8 +101,8 @@ func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
 func insertRecipeCopy(ctx context.Context, tx *sql.Tx, userID string, source recipe, cookbookIDs []string) (string, error) {
 	id, now := newID(), timestamp()
 	title := strings.TrimSpace(source.Title)
-	if len(title) > 200 {
-		title = strings.ToValidUTF8(title[:200], "")
+	if characters := []rune(title); len(characters) > maxTitleCharacters {
+		title = string(characters[:maxTitleCharacters])
 	}
 	ingredientJSON, ingredientErr := json.Marshal(source.Ingredients)
 	stepJSON, stepErr := json.Marshal(source.Steps)

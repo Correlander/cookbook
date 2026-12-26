@@ -70,6 +70,18 @@ func readMenuRecipeSummaries(ctx context.Context, queryer contentQueryer, actorI
 // cookbook's owner and its members.
 const recipeActorReadPredicate = `((r.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_recipes cr JOIN cookbooks shared_book ON shared_book.id=cr.cookbook_id LEFT JOIN cookbook_memberships m ON m.cookbook_id=shared_book.id WHERE cr.recipe_id=r.id AND ? IN (shared_book.owner_id,m.user_id))) OR (s.public_instance=1 AND r.visibility='public' AND EXISTS(SELECT 1 FROM recipe_publication_policy p WHERE p.recipe_id=r.id AND p.publication_state='published')))`
 
+// recipeCookName is the name everyone who can read a recipe sees. A recipe its
+// owner marked as their own has no name text. Once it is public, it shows the
+// public name from their profile, even if the profile page itself is private.
+// Someone who only made the recipe and no longer owns it isn't named this way,
+// because making it public was not their choice.
+const recipeCookName = `CASE WHEN r.creator_name<>'' THEN r.creator_name ELSE COALESCE((
+	SELECT cook.public_name FROM content_attributions credit
+	JOIN creator_profiles cook ON cook.creator_id=credit.creator_id AND cook.user_id=r.owner_id
+	JOIN recipe_publication_policy published ON published.recipe_id=r.id AND published.publication_state='published'
+	JOIN instance_settings site ON site.id=1 AND site.public_instance=1
+	WHERE credit.recipe_id=r.id AND credit.subject_kind='local' AND credit.role='creator' AND r.visibility='public'),'') END`
+
 // recipeSearchPredicate matches recipes that contain every word of a search, in
 // any order, in the title, description, tags or ingredient names. It takes the
 // trimmed search text twice. json_quote turns the text into a JSON string, and
@@ -120,7 +132,7 @@ func readRecipeDetail(ctx context.Context, queryer contentQueryer, actor Content
 	var item recipe
 	var public int
 	var ingredients, steps, tags, imagePath string
-	err := queryer.QueryRowContext(ctx, `SELECT r.id,r.owner_id,r.creator_name,r.source_recipe_id,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.edit_policy,r.version,r.created_at,r.updated_at,s.public_instance,r.image_path FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&item.ID, &item.OwnerID, &item.CreatorName, &item.SourceRecipeID, &item.Title, &item.Description, &ingredients, &steps, &item.Servings, &item.PrepTime, &item.CookTime, &tags, &item.Visibility, &item.EditPolicy, &item.Version, &item.CreatedAt, &item.UpdatedAt, &public, &imagePath)
+	err := queryer.QueryRowContext(ctx, `SELECT r.id,r.owner_id,`+recipeCookName+`,r.source_recipe_id,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.edit_policy,r.version,r.created_at,r.updated_at,s.public_instance,r.image_path FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&item.ID, &item.OwnerID, &item.CreatorName, &item.SourceRecipeID, &item.Title, &item.Description, &ingredients, &steps, &item.Servings, &item.PrepTime, &item.CookTime, &tags, &item.Visibility, &item.EditPolicy, &item.Version, &item.CreatedAt, &item.UpdatedAt, &public, &imagePath)
 	if errors.Is(err, sql.ErrNoRows) {
 		return recipe{}, errRecipeDetailNotFound
 	}
@@ -189,7 +201,7 @@ func readRecipeDetails(ctx context.Context, queryer contentQueryer, actor Conten
 		args = append(args, id)
 	}
 	args = append(args, actor.AccountID, actor.AccountID)
-	query := `SELECT r.id,r.owner_id,r.creator_name,r.source_recipe_id,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.edit_policy,r.version,r.created_at,r.updated_at,r.image_path
+	query := `SELECT r.id,r.owner_id,` + recipeCookName + `,r.source_recipe_id,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.edit_policy,r.version,r.created_at,r.updated_at,r.image_path
 		FROM recipes r JOIN instance_settings s ON s.id=1
 		WHERE r.id IN (` + strings.Join(placeholders, ",") + `) AND r.deleted_at IS NULL AND ` + recipeActorReadPredicate
 	rows, err := queryer.QueryContext(ctx, query, args...)

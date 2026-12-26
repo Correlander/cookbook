@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestPortableV7ExportsOwnedCoursesAndRemapsOnlyIncludedRecipes(t *testing.T) {
+func TestPortableExportsOwnedCoursesAndRemapsOnlyIncludedRecipes(t *testing.T) {
 	db := testDatabase(t)
 	if _, err := db.Exec(`UPDATE instance_settings SET courses_enabled=0,public_instance=1 WHERE id=1;
 INSERT INTO users(id,email,display_name,created_at) VALUES
@@ -34,8 +34,8 @@ INSERT INTO course_lessons(id,course_id,title,content,recipe_id,position,created
 	}
 	h := apiHandler{db: db}
 	manifest, bundle := exportPortableBookmarkManifest(t, h, "owner")
-	if bundle.Format != portableFormatV11 || bundle.Courses == nil || len(*bundle.Courses) != 2 || bundle.OmittedCourseRecipeLinks == nil || *bundle.OmittedCourseRecipeLinks != 3 {
-		t.Fatalf("v9 export format/courses/omissions=%q/%d/%v", bundle.Format, len(*bundle.Courses), bundle.OmittedCourseRecipeLinks)
+	if bundle.Format != portableFormat || bundle.Courses == nil || len(*bundle.Courses) != 2 || bundle.OmittedCourseRecipeLinks == nil || *bundle.OmittedCourseRecipeLinks != 3 {
+		t.Fatalf("export format/courses/omissions=%q/%d/%v", bundle.Format, len(*bundle.Courses), bundle.OmittedCourseRecipeLinks)
 	}
 	if (*bundle.Courses)[0].ID != "source-private" || (*bundle.Courses)[0].Visibility != "private" || (*bundle.Courses)[1].ID != "source-public" || (*bundle.Courses)[1].Visibility != "public" {
 		t.Fatalf("owned course set/order/visibility=%+v", *bundle.Courses)
@@ -61,7 +61,7 @@ INSERT INTO course_lessons(id,course_id,title,content,recipe_id,position,created
 	}
 	var rawCourses []map[string]json.RawMessage
 	if err := json.Unmarshal(raw["courses"], &rawCourses); err != nil || len(rawCourses) != 2 {
-		t.Fatalf("v7 courses field=%s err=%v", raw["courses"], err)
+		t.Fatalf("courses field=%s err=%v", raw["courses"], err)
 	}
 	var rawLessons []map[string]json.RawMessage
 	if err := json.Unmarshal(rawCourses[0]["lessons"], &rawLessons); err != nil || len(rawLessons) != 5 {
@@ -78,12 +78,12 @@ INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,
 	response := importPortableBookmarkArchive(t, h, "importer", archive)
 	var result map[string]int
 	if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &result) != nil || result["courses"] != 2 || result["course_lessons"] != 5 || result["omitted_course_recipe_links"] != 3 {
-		t.Fatalf("v7 import result=%d %s", response.Code, response.Body)
+		t.Fatalf("import result=%d %s", response.Code, response.Body)
 	}
 	assertImportedPortableCourses(t, db, "importer", lessons, "included-recipe")
 	second := importPortableBookmarkArchive(t, h, "importer", archive)
 	if second.Code != http.StatusCreated {
-		t.Fatalf("repeat v7 import: %d %s", second.Code, second.Body)
+		t.Fatalf("repeat import: %d %s", second.Code, second.Body)
 	}
 	var copies int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM courses WHERE owner_id='importer' AND title IN ('Private course','Public course')`).Scan(&copies); err != nil || copies != 4 {
@@ -136,12 +136,12 @@ func assertImportedPortableCourses(t *testing.T, db *sql.DB, userID string, expe
 	}
 }
 
-func TestPortableV7StrictValidationAndLegacyBoundaries(t *testing.T) {
+func TestPortableCourseValidation(t *testing.T) {
 	zero := 0
 	baseCourses := []portableCourse{}
-	base := portableBundle{Format: portableFormatV7, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &baseCourses, OmittedCourseRecipeLinks: &zero}
+	base := completePortableBundle(portableBundle{Courses: &baseCourses, OmittedCourseRecipeLinks: &zero})
 	if err := validatePortableBundle(base); err != nil {
-		t.Fatalf("valid empty v7 rejected: %v", err)
+		t.Fatalf("valid empty archive rejected: %v", err)
 	}
 	serialized, err := json.Marshal(base)
 	if err != nil {
@@ -149,12 +149,12 @@ func TestPortableV7StrictValidationAndLegacyBoundaries(t *testing.T) {
 	}
 	var rawEmpty map[string]json.RawMessage
 	if err := json.Unmarshal(serialized, &rawEmpty); err != nil || string(rawEmpty["courses"]) != "[]" || string(rawEmpty["omitted_course_recipe_links"]) != "0" {
-		t.Fatalf("empty v7 fields missing: %s err=%v", serialized, err)
+		t.Fatalf("empty course fields missing: %s err=%v", serialized, err)
 	}
-	baseCourses = []portableCourse{{ID: "course", Title: "Course", Description: "Description", Visibility: "public", Lessons: []portableCourseLesson{{ID: "lesson", Title: "Lesson", Content: "UTF-8: jalapeño", Position: 2}}}}
+	baseCourses = []portableCourse{{ID: "course", CreatorName: new(string), Title: "Course", Description: "Description", Visibility: "public", Lessons: []portableCourseLesson{{ID: "lesson", Title: "Lesson", Content: "UTF-8: jalapeño", Position: 2}}}}
 	base.Courses = &baseCourses
 	if err := validatePortableBundle(base); err != nil {
-		t.Fatalf("valid v7 course rejected: %v", err)
+		t.Fatalf("valid course rejected: %v", err)
 	}
 	for _, mutate := range []func(*portableBundle){
 		func(candidate *portableBundle) { candidate.Courses = nil },
@@ -179,33 +179,20 @@ func TestPortableV7StrictValidationAndLegacyBoundaries(t *testing.T) {
 		candidate.Courses = &courses
 		mutate(&candidate)
 		if err := validatePortableBundle(candidate); err == nil {
-			t.Errorf("invalid v7 archive accepted: %+v", candidate)
+			t.Errorf("invalid archive accepted: %+v", candidate)
 		}
 	}
-	v6 := portableBundle{Format: portableFormatV6, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]")}
-	if err := validatePortableBundle(v6); err != nil {
-		t.Fatalf("legacy v6 rejected: %v", err)
-	}
-	v6Courses := []portableCourse{}
-	v6.Courses = &v6Courses
-	if err := validatePortableBundle(v6); err == nil {
-		t.Fatal("legacy v6 accepted a v7-only courses field")
-	}
-	unknown := []byte(`{"format":"cookbook-export-v7","cookbooks":[],"recipes":[],"bookmarks":[],"attributions":[],"cookbook_bookmarks":[],"course_bookmarks":[],"courses":[{"id":"course","title":"Course","description":"","visibility":"private","lessons":[],"owner_name":"Claim"}],"omitted_course_recipe_links":0}`)
-	decoder := json.NewDecoder(strings.NewReader(string(unknown)))
-	decoder.DisallowUnknownFields()
-	var unknownBundle portableBundle
-	if err := decoder.Decode(&unknownBundle); err == nil {
-		t.Fatal("v7 archive accepted unknown course metadata")
+	if _, err := readPortableManifest(t, strings.Replace(marshalPortableBundle(t, base), `"lessons"`, `"owner_name":"Claim","lessons"`, 1)); err == nil {
+		t.Fatal("archive accepted unknown course metadata")
 	}
 	missingCourses := base
 	missingCourses.Courses = nil
 	if err := validatePortableBundle(missingCourses); err == nil {
-		t.Fatal("v7 archive without courses was accepted")
+		t.Fatal("archive without courses was accepted")
 	}
 }
 
-func TestPortableV7CourseAndLessonCapsApplyToExportAndImport(t *testing.T) {
+func TestPortableCourseAndLessonCapsApplyToExportAndImport(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		seed string
@@ -227,7 +214,7 @@ func TestPortableV7CourseAndLessonCapsApplyToExportAndImport(t *testing.T) {
 			}
 		})
 	}
-	base := portableBundle{Format: portableFormatV7, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), OmittedCourseRecipeLinks: new(int)}
+	base := completePortableBundle(portableBundle{OmittedCourseRecipeLinks: new(int)})
 	tooManyCourses := base
 	tooManyCourseItems := make([]portableCourse, maxPortableCourses+1)
 	tooManyCourses.Courses = &tooManyCourseItems
@@ -235,7 +222,7 @@ func TestPortableV7CourseAndLessonCapsApplyToExportAndImport(t *testing.T) {
 		t.Fatal("import accepted more than 1,000 courses")
 	}
 	tooManyLessons := base
-	tooManyLessonItems := []portableCourse{{ID: "course", Title: "Course", Visibility: "private", Lessons: make([]portableCourseLesson, maxPortableCourseLessons+1)}}
+	tooManyLessonItems := []portableCourse{{ID: "course", CreatorName: new(string), Title: "Course", Visibility: "private", Lessons: make([]portableCourseLesson, maxPortableCourseLessons+1)}}
 	tooManyLessons.Courses = &tooManyLessonItems
 	for index := range (*tooManyLessons.Courses)[0].Lessons {
 		(*tooManyLessons.Courses)[0].Lessons[index] = portableCourseLesson{ID: fmt.Sprintf("lesson-%05d", index), Title: "Lesson"}
@@ -245,15 +232,15 @@ func TestPortableV7CourseAndLessonCapsApplyToExportAndImport(t *testing.T) {
 	}
 }
 
-func TestPortableV7LateCourseFailureRollsBackAllCopiedContent(t *testing.T) {
+func TestPortableLateCourseFailureRollsBackAllCopiedContent(t *testing.T) {
 	db := testDatabase(t)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('importer','i@example.test','Importer','now');
 CREATE TRIGGER reject_course_lesson_import BEFORE INSERT ON course_lessons BEGIN SELECT RAISE(ABORT,'forced course lesson failure'); END`); err != nil {
 		t.Fatal(err)
 	}
 	zero := 0
-	courseItems := []portableCourse{{ID: "course", Title: "Course", Visibility: "private", Lessons: []portableCourseLesson{{ID: "lesson", Title: "Lesson", Content: "Body", Position: 0, RecipeID: "recipe"}}}}
-	bundle := portableBundle{Format: portableFormatV7, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{{ID: "recipe", CreatorName: "Recipe creator", Title: "Recipe", Ingredients: []ingredient{}, Steps: []recipeStep{}, Servings: 1, Tags: []string{}, Visibility: "private", EditPolicy: "owner_only", CookbookIDs: []string{}}}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &courseItems, OmittedCourseRecipeLinks: &zero}
+	courseItems := []portableCourse{{ID: "course", CreatorName: new(string), Title: "Course", Visibility: "private", Lessons: []portableCourseLesson{{ID: "lesson", Title: "Lesson", Content: "Body", Position: 0, RecipeID: "recipe"}}}}
+	bundle := completePortableBundle(portableBundle{Recipes: []portableRecipe{{ID: "recipe", CreatorName: "Recipe creator", Title: "Recipe", Ingredients: []ingredient{}, Steps: []recipeStep{}, Servings: 1, Tags: []string{}, Visibility: "private", EditPolicy: "owner_only", CookbookIDs: []string{}}}, Courses: &courseItems, OmittedCourseRecipeLinks: &zero})
 	response := importPortableBookmarkArchive(t, apiHandler{db: db}, "importer", portableBookmarkArchive(t, bundle, nil))
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("forced lesson failure status=%d body=%s", response.Code, response.Body)

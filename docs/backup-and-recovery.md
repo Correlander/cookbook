@@ -1,6 +1,6 @@
 # Backup and recovery
 
-A backup is one archive of the whole server: database and photos. It is different from a personal [export](../README.md#personal-data-export-and-import), which holds one person's recipes and can't restore a server.
+A backup is one archive of the whole server: database and photos. It is different from a personal [export](export-format.md), which holds one person's recipes and can't restore a server.
 
 **The archive isn't encrypted.** It contains everyone's private recipes and account data. The scripts make it readable only by you. Keep it somewhere private, and encrypt it before it leaves the machine.
 

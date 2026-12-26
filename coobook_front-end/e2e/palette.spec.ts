@@ -175,6 +175,8 @@ test('keyboard focus reaches search, active and selected controls, and passkey e
   await page.goto('/discover')
   const activeBrowse = page.getByRole('link', { name: 'Browse', exact: true })
   await expect(activeBrowse).toHaveAttribute('aria-current', 'page')
+  // The site's name moves the header links when it arrives, and the ring is read from a screenshot by position.
+  await expect(page.getByRole('banner').getByText('Palette Kitchen')).toBeVisible()
   await tabTo(page, activeBrowse)
   await expect(activeBrowse).toBeVisible()
   const activeStyle = await activeBrowse.evaluate((element) => {

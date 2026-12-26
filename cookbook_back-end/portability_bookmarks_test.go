@@ -8,12 +8,69 @@ import (
 	"image"
 	"image/png"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 )
+
+// completePortableBundle fills in the empty lists that every archive carries, so
+// a test can name only the parts it is about.
+func completePortableBundle(bundle portableBundle) portableBundle {
+	bundle.Format = portableFormat
+	if bundle.Cookbooks == nil {
+		bundle.Cookbooks = []portableCookbook{}
+	}
+	if bundle.Recipes == nil {
+		bundle.Recipes = []portableRecipe{}
+	}
+	if bundle.Bookmarks == nil {
+		bundle.Bookmarks = []portableBookmark{}
+	}
+	if bundle.Attributions == nil {
+		bundle.Attributions = []portableAttribution{}
+	}
+	if bundle.CookbookBookmarks == nil {
+		bundle.CookbookBookmarks = json.RawMessage("[]")
+	}
+	if bundle.CourseBookmarks == nil {
+		bundle.CourseBookmarks = json.RawMessage("[]")
+	}
+	if bundle.Courses == nil {
+		bundle.Courses = &[]portableCourse{}
+	}
+	if bundle.OmittedCourseRecipeLinks == nil {
+		bundle.OmittedCourseRecipeLinks = new(int)
+	}
+	if bundle.Menus == nil {
+		bundle.Menus = &[]portableMenu{}
+	}
+	if bundle.OmittedMenuRecipeLinks == nil {
+		bundle.OmittedMenuRecipeLinks = new(int)
+	}
+	return bundle
+}
+
+func marshalPortableBundle(t *testing.T, bundle portableBundle) string {
+	t.Helper()
+	manifest, err := json.Marshal(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(manifest)
+}
+
+// readPortableManifest applies every check an import makes before it writes.
+func readPortableManifest(t *testing.T, manifest string) (portableBundle, error) {
+	t.Helper()
+	bundle, _, err := decodePortableArchive(bytes.NewReader(portableManifestArchive(t, []byte(manifest))))
+	if err == nil {
+		err = validatePortableBundle(bundle)
+	}
+	return bundle, err
+}
 
 func portableBookmarkArchive(t *testing.T, bundle portableBundle, media map[string][]byte) []byte {
 	t.Helper()
@@ -110,8 +167,8 @@ func TestPortableBookmarkExportImportRoundTripsIdentityOnly(t *testing.T) {
 	}
 	h := apiHandler{db: db}
 	manifest, bundle := exportPortableBookmarkManifest(t, h, "reader")
-	if bundle.Format != portableFormatV11 || bundle.Bookmarks == nil || len(bundle.Bookmarks) != 1 || len(bundle.Recipes) != 0 || len(bundle.Cookbooks) != 0 {
-		t.Fatalf("portable v5 export content: format=%q bookmarks=%+v recipes=%d books=%d", bundle.Format, bundle.Bookmarks, len(bundle.Recipes), len(bundle.Cookbooks))
+	if bundle.Format != portableFormat || bundle.Bookmarks == nil || len(bundle.Bookmarks) != 1 || len(bundle.Recipes) != 0 || len(bundle.Cookbooks) != 0 {
+		t.Fatalf("portable export content: format=%q bookmarks=%+v recipes=%d books=%d", bundle.Format, bundle.Bookmarks, len(bundle.Recipes), len(bundle.Cookbooks))
 	}
 	archiveBytes := mustPortableArchive(t, h, "reader")
 	local := bundle.Bookmarks[0]
@@ -195,8 +252,7 @@ func TestPortableBookmarkImportsPreserveUnavailableTargetsAndDeduplicate(t *test
 	foreignID := strings.Repeat("b", 32)
 	firstCreated := "2026-11-03T12:00:01Z"
 	secondCreated := "2026-11-03T12:00:02Z"
-	bundle := portableBundle{
-		Format: portableFormatV3, Cookbooks: []portableCookbook{},
+	bundle := completePortableBundle(portableBundle{
 		Recipes: []portableRecipe{{ID: "source-copy-id", CreatorName: "Source", Title: "Imported private copy", Ingredients: []ingredient{}, Steps: []recipeStep{}, Tags: []string{}, Visibility: "public", CookbookIDs: []string{}}},
 		Bookmarks: []portableBookmark{
 			{TargetKind: "local", LocalInstanceID: currentID, LocalRecipeID: "source-copy-id", CreatedAt: firstCreated},
@@ -205,11 +261,10 @@ func TestPortableBookmarkImportsPreserveUnavailableTargetsAndDeduplicate(t *test
 			{TargetKind: "local", LocalInstanceID: foreignID, LocalRecipeID: "repeated", CreatedAt: firstCreated},
 			{TargetKind: "local", LocalInstanceID: foreignID, LocalRecipeID: "repeated", CreatedAt: secondCreated},
 		},
-	}
-	archive := portableBookmarkArchive(t, bundle, nil)
+	})
 	h := apiHandler{db: db}
 	for attempt := 1; attempt <= 2; attempt++ {
-		response := importPortableBookmarkArchive(t, h, "reader", archive)
+		response := importPortableBookmarkArchive(t, h, "reader", portableBookmarkArchive(t, bundle, nil))
 		if response.Code != http.StatusCreated {
 			t.Fatalf("import attempt %d status=%d body=%s", attempt, response.Code, response.Body)
 		}
@@ -261,14 +316,13 @@ func TestPortableBookmarkImportEnforcesCombinedAccountLimit(t *testing.T) {
 		SELECT printf('existing-%05d',i),'reader',?,printf('target-%05d',i),'2026-11-03T12:00:00Z' FROM n`, instanceID); err != nil {
 		t.Fatal(err)
 	}
-	bundle := portableBundle{
-		Format: portableFormatV3, Cookbooks: []portableCookbook{},
+	bundle := completePortableBundle(portableBundle{
 		Recipes: []portableRecipe{{ID: "would-copy", CreatorName: "Reader", Title: "One copy", Ingredients: []ingredient{}, Steps: []recipeStep{}, Tags: []string{}, Visibility: "private", CookbookIDs: []string{}}},
 		Bookmarks: []portableBookmark{
 			{TargetKind: "local", LocalInstanceID: instanceID, LocalRecipeID: "cap-one", CreatedAt: "2026-11-03T12:00:00Z"},
 			{TargetKind: "local", LocalInstanceID: instanceID, LocalRecipeID: "cap-two", CreatedAt: "2026-11-03T12:00:00Z"},
 		},
-	}
+	})
 	h := apiHandler{db: db}
 	response := importPortableBookmarkArchive(t, h, "reader", portableBookmarkArchive(t, bundle, nil))
 	if response.Code != http.StatusCreated {
@@ -307,12 +361,10 @@ func TestPortableBookmarkImportRollbackRemovesMediaAndRecipeRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	mediaName := strings.Repeat("a", 32) + ".png"
-	bundle := portableBundle{
-		Format:    portableFormatV3,
-		Cookbooks: []portableCookbook{},
+	bundle := completePortableBundle(portableBundle{
 		Recipes:   []portableRecipe{{ID: "will-rollback", CreatorName: "Reader", Title: "Must roll back", Ingredients: []ingredient{}, Steps: []recipeStep{}, Tags: []string{}, Visibility: "private", CookbookIDs: []string{}, ImageFile: mediaName}},
 		Bookmarks: []portableBookmark{{TargetKind: "local", LocalInstanceID: strings.Repeat("c", 32), LocalRecipeID: "source", CreatedAt: "2026-11-03T12:00:00Z"}},
-	}
+	})
 	mediaDir := t.TempDir()
 	h := apiHandler{db: db, mediaDir: mediaDir}
 	response := importPortableBookmarkArchive(t, h, "reader", portableBookmarkArchive(t, bundle, map[string][]byte{mediaName: imageBytes.Bytes()}))
@@ -338,67 +390,35 @@ func TestPortableBookmarkImportRollbackRemovesMediaAndRecipeRows(t *testing.T) {
 	}
 }
 
-func TestPortableBookmarkValidationAndLegacyFormats(t *testing.T) {
-	for _, format := range []string{legacyPortableFormat, portableFormat} {
-		bundle := portableBundle{Format: format, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}}
-		if err := validatePortableBundle(bundle); err != nil {
-			t.Errorf("legacy format %s without bookmarks rejected: %v", format, err)
+func TestPortableArchiveNeedsEveryField(t *testing.T) {
+	manifest := marshalPortableBundle(t, completePortableBundle(portableBundle{}))
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(manifest), &fields); err != nil {
+		t.Fatal(err)
+	}
+	for name := range fields {
+		if name == "exported_at" {
+			continue
+		}
+		incomplete := maps.Clone(fields)
+		for _, change := range []string{"missing", "null"} {
+			if change == "missing" {
+				delete(incomplete, name)
+			} else {
+				incomplete[name] = json.RawMessage("null")
+			}
+			encoded, err := json.Marshal(incomplete)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readPortableManifest(t, string(encoded)); err == nil {
+				t.Errorf("archive accepted with %s %s", change, name)
+			}
 		}
 	}
-	legacyJSON := []byte(`{"format":"cookbook-export-v1","cookbooks":[],"recipes":[]}`)
-	bundle, media, err := decodePortableArchive(legacyJSON)
-	if err != nil || bundle.Format != legacyPortableFormat || bundle.Bookmarks != nil || len(media) != 0 {
-		t.Fatalf("legacy JSON import bundle=%+v media=%d err=%v", bundle, len(media), err)
-	}
-	if err := validatePortableBundle(bundle); err != nil {
-		t.Fatalf("legacy v1 bundle validation: %v", err)
-	}
-	oldV2Manifest, err := json.Marshal(struct {
-		Format    string             `json:"format"`
-		Exported  string             `json:"exported_at"`
-		Cookbooks []portableCookbook `json:"cookbooks"`
-		Recipes   []portableRecipe   `json:"recipes"`
-	}{Format: portableFormat, Exported: "2026-11-03T12:00:00Z", Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var oldV2 bytes.Buffer
-	oldV2Archive := zip.NewWriter(&oldV2)
-	oldV2Entry, err := oldV2Archive.Create("manifest.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := oldV2Entry.Write(oldV2Manifest); err != nil {
-		t.Fatal(err)
-	}
-	if err := oldV2Archive.Close(); err != nil {
-		t.Fatal(err)
-	}
-	v2Bundle, _, err := decodePortableArchive(oldV2.Bytes())
-	if err != nil || v2Bundle.Format != portableFormat || v2Bundle.Bookmarks != nil {
-		t.Fatalf("old v2 archive bundle=%+v err=%v", v2Bundle, err)
-	}
-	if err := validatePortableBundle(v2Bundle); err != nil {
-		t.Fatalf("old v2 bundle validation: %v", err)
-	}
-	db := testDatabase(t)
-	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('reader','reader@example.test','Reader','now')`); err != nil {
-		t.Fatal(err)
-	}
-	h := apiHandler{db: db}
-	for name, archive := range map[string][]byte{"v1": legacyJSON, "v2": oldV2.Bytes()} {
-		response := importPortableBookmarkArchive(t, h, "reader", archive)
-		if response.Code != http.StatusCreated {
-			t.Errorf("old %s import status=%d body=%s", name, response.Code, response.Body)
-		}
-	}
-	var importedBookmarks int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_bookmarks WHERE user_id='reader'`).Scan(&importedBookmarks); err != nil || importedBookmarks != 0 {
-		t.Fatalf("old-format imports created bookmarks=%d err=%v", importedBookmarks, err)
-	}
-	if err := validatePortableBundle(portableBundle{Format: portableFormatV3, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}}); err == nil {
-		t.Fatal("v3 without its bookmarks array was accepted")
-	}
+}
+
+func TestPortableBookmarkValidation(t *testing.T) {
 	validDate := "2026-11-03T12:00:00Z"
 	invalidCases := []portableBookmark{
 		{TargetKind: "local", LocalInstanceID: "bad", LocalRecipeID: "recipe", CreatedAt: validDate},
@@ -407,26 +427,22 @@ func TestPortableBookmarkValidationAndLegacyFormats(t *testing.T) {
 		{TargetKind: "local", LocalInstanceID: strings.Repeat("a", 32), LocalRecipeID: "recipe", CreatedAt: "not-a-time"},
 	}
 	for _, item := range invalidCases {
-		if err := validatePortableBundle(portableBundle{Format: portableFormatV3, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{item}}); err == nil {
+		if err := validatePortableBundle(completePortableBundle(portableBundle{Bookmarks: []portableBookmark{item}})); err == nil {
 			t.Errorf("invalid portable bookmark accepted: %+v", item)
 		}
 	}
-	if err := validatePortableBundle(portableBundle{Format: portableFormatV3, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: make([]portableBookmark, maxRecipeBookmarksPerAccount+1)}); err == nil {
+	if err := validatePortableBundle(completePortableBundle(portableBundle{Bookmarks: make([]portableBookmark, maxRecipeBookmarksPerAccount+1)})); err == nil {
 		t.Fatal("oversized bookmark array was accepted")
 	}
-	var zipped bytes.Buffer
-	archive := zip.NewWriter(&zipped)
-	entry, err := archive.Create("manifest.json")
-	if err != nil {
-		t.Fatal(err)
+	saved := portableBookmark{TargetKind: "local", LocalInstanceID: strings.Repeat("a", 32), LocalRecipeID: "recipe", CreatedAt: validDate}
+	if err := validatePortableBundle(completePortableBundle(portableBundle{Bookmarks: []portableBookmark{saved}})); err != nil {
+		t.Fatalf("valid bookmark rejected: %v", err)
 	}
-	if _, err := entry.Write([]byte(`{"format":"cookbook-export-v3","cookbooks":[],"recipes":[],"bookmarks":[],"extra":true}`)); err != nil {
-		t.Fatal(err)
+	manifest := marshalPortableBundle(t, completePortableBundle(portableBundle{}))
+	if _, err := readPortableManifest(t, manifest); err != nil {
+		t.Fatalf("empty archive rejected: %v", err)
 	}
-	if err := archive.Close(); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := decodePortableArchive(zipped.Bytes()); err == nil {
-		t.Fatal("unknown v3 manifest field was accepted")
+	if _, err := readPortableManifest(t, strings.Replace(manifest, "{", `{"extra":true,`, 1)); err == nil {
+		t.Fatal("unknown manifest field was accepted")
 	}
 }

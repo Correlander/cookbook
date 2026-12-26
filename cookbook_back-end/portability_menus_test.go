@@ -13,7 +13,7 @@ import (
 	"Cookbook_Database_Backend/internal/menus"
 )
 
-func TestPortableV10OwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T) {
+func TestPortableOwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T) {
 	db := testDatabase(t)
 	instanceID, err := currentLibraryInstanceID(context.Background(), db)
 	if err != nil {
@@ -62,14 +62,14 @@ func TestPortableV10OwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, requestForUser(http.MethodGet, "/api/export", "owner"))
 	if response.Code != http.StatusOK {
-		t.Fatalf("v10 export status=%d body=%s", response.Code, response.Body)
+		t.Fatalf("export status=%d body=%s", response.Code, response.Body)
 	}
 	bundle := portableManifestFromResponse(t, response.Body.Bytes())
-	if bundle.Format != portableFormatV11 || bundle.Menus == nil || len(*bundle.Menus) != 2 || bundle.OmittedMenuRecipeLinks == nil || *bundle.OmittedMenuRecipeLinks != 2 {
-		t.Fatalf("v10 menu export format/data=%q menus=%+v omitted=%v", bundle.Format, bundle.Menus, bundle.OmittedMenuRecipeLinks)
+	if bundle.Format != portableFormat || bundle.Menus == nil || len(*bundle.Menus) != 2 || bundle.OmittedMenuRecipeLinks == nil || *bundle.OmittedMenuRecipeLinks != 2 {
+		t.Fatalf("menu export format/data=%q menus=%+v omitted=%v", bundle.Format, bundle.Menus, bundle.OmittedMenuRecipeLinks)
 	}
 	menu := (*bundle.Menus)[1]
-	if menu.ID != menuID || menu.Title != "Weekend" || menu.Note != "Keep these notes" || menu.CreatorName != "Explicit menu claim" || len(menu.Entries) != len(entries) {
+	if menu.ID != menuID || menu.Title != "Weekend" || menu.Note != "Keep these notes" || menu.CreatorName == nil || *menu.CreatorName != "Explicit menu claim" || len(menu.Entries) != len(entries) {
 		t.Fatalf("menu fields/order lost: %+v", menu)
 	}
 	if menu.Entries[0].RecipeID != includedRecipeID || menu.Entries[1].RecipeID != includedRecipeID || menu.Entries[2].RecipeID != "" || !menu.Entries[2].RecipeLinkOmitted || menu.Entries[3].RecipeID != "" || !menu.Entries[3].RecipeLinkOmitted || menu.Entries[4].RecipeLinkOmitted {
@@ -102,7 +102,7 @@ func TestPortableV10OwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T
 		t.Fatalf("menu creator claim privacy/remapping source failed: owner=%v external=%v hidden=%v attributions=%+v", ownerClaim, externalClaim, hiddenClaim, bundle.Attributions)
 	}
 	archive := append([]byte(nil), response.Body.Bytes()...)
-	invalidBundle, _, err := decodePortableArchive(archive)
+	invalidBundle, _, err := decodePortableArchive(bytes.NewReader(archive))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +125,7 @@ func TestPortableV10OwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T
 	}
 	imported := importPortableBookmarkArchive(t, h, "importer", archive)
 	if imported.Code != http.StatusCreated || !strings.Contains(imported.Body.String(), `"menus":2`) || !strings.Contains(imported.Body.String(), `"omitted_menu_recipe_links":2`) {
-		t.Fatalf("v10 import status/counts=%d %s", imported.Code, imported.Body)
+		t.Fatalf("import status/counts=%d %s", imported.Code, imported.Body)
 	}
 	var importedMenuID, creatorName string
 	if err := db.QueryRow(`SELECT id,creator_name FROM meal_menus WHERE owner_id='importer' AND title='Weekend'`).Scan(&importedMenuID, &creatorName); err != nil || importedMenuID == menuID || creatorName != "Explicit menu claim" {
@@ -194,64 +194,5 @@ func TestPortableV10OwnedMenusPreserveSlotsAndImportAsPrivateCopies(t *testing.T
 	}
 	if _, _, _, err := exportPortableMenusWithLimit(context.Background(), db, "owner", map[string]bool{includedRecipeID: true}, new(int), 1); !errors.Is(err, errPortableExportTooLarge) {
 		t.Fatalf("small injected menu manifest budget was not enforced: %v", err)
-	}
-}
-
-func TestPortableMenuFieldPresenceAndAliasesFollowJSONDecoder(t *testing.T) {
-	for _, raw := range []string{
-		`{"menus":[]}`,
-		`{"Menus":[]}`,
-		`{"menus":null}`,
-		`{"menus":[],"Menus":[]}`,
-	} {
-		if err := validatePortableMenuFieldVersion([]byte(raw), portableFormatV9); err == nil {
-			t.Errorf("legacy archive accepted v10 menu field %s", raw)
-		}
-	}
-	for _, raw := range []string{
-		`{"menus":[{"creator_name":"first","CREATOR_NAME":"last"}]}`,
-	} {
-		if err := validatePortableMenuFieldVersion([]byte(raw), portableFormatV10); err != nil {
-			t.Errorf("v10 creator alias/duplicate did not use decoder's final string: %s: %v", raw, err)
-		}
-	}
-	for _, raw := range []string{
-		`{"menus":[{}]}`,
-		`{"menus":[{"creator_name":"ok","Creator_Name":null}]}`,
-	} {
-		if err := validatePortableMenuFieldVersion([]byte(raw), portableFormatV10); err == nil {
-			t.Errorf("v10 menu accepted missing or final-null creator_name: %s", raw)
-		}
-	}
-}
-
-func TestPortableV9ArchiveWithoutMenusRemainsImportable(t *testing.T) {
-	db := testDatabase(t)
-	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('source','source@example.test','Source','now'),('destination','destination@example.test','Destination','now')`); err != nil {
-		t.Fatal(err)
-	}
-	creatorName := "v9 unverified course claim"
-	courses := []portableCourse{{ID: "course-source", Title: "Source course", Visibility: "private", CreatorName: &creatorName, Lessons: []portableCourseLesson{}}}
-	omittedCourses := 0
-	bundle := portableBundle{Format: portableFormatV9, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &courses, OmittedCourseRecipeLinks: &omittedCourses}
-	manifest, err := json.Marshal(bundle)
-	if err != nil {
-		t.Fatal(err)
-	}
-	archive, err := buildPortableExportArchive(manifest, "", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	decoded, _, err := decodePortableArchive(archive)
-	if err != nil || validatePortableBundle(decoded) != nil {
-		t.Fatalf("genuine v9 archive failed decoding: %v", err)
-	}
-	response := importPortableBookmarkArchive(t, apiHandler{db: db}, "destination", archive)
-	if response.Code != http.StatusCreated || !strings.Contains(response.Body.String(), `"courses":1`) || strings.Contains(response.Body.String(), `"menus"`) {
-		t.Fatalf("v9 course meanings were not preserved by importer: %d %s", response.Code, response.Body)
-	}
-	var importedName string
-	if err := db.QueryRow(`SELECT creator_name FROM courses WHERE owner_id='destination'`).Scan(&importedName); err != nil || importedName != creatorName {
-		t.Fatalf("v9 course claim changed: %q err=%v", importedName, err)
 	}
 }

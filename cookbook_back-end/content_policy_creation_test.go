@@ -165,11 +165,10 @@ func TestImportWritesDefaultPolicyAndKeepsImportedContentPrivate(t *testing.T) {
 		t.Fatal(err)
 	}
 	mediaDir := t.TempDir()
-	archive := policyCreationArchive(t, portableBundle{
-		Format:    portableFormat,
+	archive := policyCreationArchive(t, completePortableBundle(portableBundle{
 		Cookbooks: []portableCookbook{{ID: "source-book", Title: "Imported book", Visibility: "public", RecipeIDs: []string{"source-recipe"}}},
 		Recipes:   []portableRecipe{{ID: "source-recipe", CreatorName: "Claimed creator", SourceRecipeID: "claimed-source", Title: "Imported dish", Ingredients: []ingredient{{Name: "beans"}}, Steps: []recipeStep{{Text: "Cook"}}, Visibility: "public", CookbookIDs: []string{"source-book"}, ImageFile: policyCreationImageName}},
-	}, map[string][]byte{policyCreationImageName: policyCreationPNG(t)})
+	}), map[string][]byte{policyCreationImageName: policyCreationPNG(t)})
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/import", bytes.NewReader(archive))
 	request = request.WithContext(context.WithValue(request.Context(), userContextKey{}, "owner"))
@@ -211,11 +210,10 @@ func TestImportPolicyFailureRollsBackRowsAndRemovesStagedMedia(t *testing.T) {
 		t.Fatal(err)
 	}
 	mediaDir := t.TempDir()
-	archive := policyCreationArchive(t, portableBundle{
-		Format:    portableFormat,
+	archive := policyCreationArchive(t, completePortableBundle(portableBundle{
 		Cookbooks: []portableCookbook{{ID: "source-book", Title: "Imported book", Visibility: "private", RecipeIDs: []string{"source-recipe"}}},
 		Recipes:   []portableRecipe{{ID: "source-recipe", CreatorName: "Creator", SourceRecipeID: "claimed-source", Title: "Imported dish", Ingredients: []ingredient{{Name: "beans"}}, Steps: []recipeStep{{Text: "Cook"}}, Visibility: "private", CookbookIDs: []string{"source-book"}, ImageFile: policyCreationImageName}},
-	}, map[string][]byte{policyCreationImageName: policyCreationPNG(t)})
+	}), map[string][]byte{policyCreationImageName: policyCreationPNG(t)})
 	response := httptest.NewRecorder()
 	request := httptest.NewRequest(http.MethodPost, "/api/import", bytes.NewReader(archive))
 	request = request.WithContext(context.WithValue(request.Context(), userContextKey{}, "owner"))

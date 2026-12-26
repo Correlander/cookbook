@@ -12,16 +12,16 @@ import (
 	"testing"
 )
 
-func portableV4Archive(t *testing.T, bundle portableBundle) []byte {
+func portableArchive(t *testing.T, bundle portableBundle) []byte {
 	t.Helper()
 	manifest, err := json.Marshal(bundle)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return portableV4ArchiveManifest(t, manifest)
+	return portableManifestArchive(t, manifest)
 }
 
-func portableV4ArchiveManifest(t *testing.T, manifest []byte) []byte {
+func portableManifestArchive(t *testing.T, manifest []byte) []byte {
 	t.Helper()
 	var output bytes.Buffer
 	writer := zip.NewWriter(&output)
@@ -67,7 +67,7 @@ func portableManifestFromResponse(t *testing.T, data []byte) portableBundle {
 	return portableBundle{}
 }
 
-func importPortableV4(t *testing.T, h http.Handler, archive []byte, userID string) *httptest.ResponseRecorder {
+func importPortableArchive(t *testing.T, h http.Handler, archive []byte, userID string) *httptest.ResponseRecorder {
 	t.Helper()
 	request := httptest.NewRequest(http.MethodPost, "/api/import", bytes.NewReader(archive))
 	request = request.WithContext(context.WithValue(request.Context(), userContextKey{}, userID))
@@ -76,7 +76,7 @@ func importPortableV4(t *testing.T, h http.Handler, archive []byte, userID strin
 	return response
 }
 
-func TestPortableV4RedactsUnreadablePrivateRelationsAndRoundTripsClaims(t *testing.T) {
+func TestPortableRedactsUnreadablePrivateRelationsAndRoundTripsClaims(t *testing.T) {
 	db := testDatabase(t)
 	ownerProfile := strings.Repeat("a", 32)
 	hiddenProfile := strings.Repeat("b", 32)
@@ -110,11 +110,11 @@ func TestPortableV4RedactsUnreadablePrivateRelationsAndRoundTripsClaims(t *testi
 	export := httptest.NewRecorder()
 	h.ServeHTTP(export, requestForUser(http.MethodGet, "/api/export", "owner"))
 	if export.Code != http.StatusOK {
-		t.Fatalf("v4 export status=%d body=%s", export.Code, export.Body)
+		t.Fatalf("export status=%d body=%s", export.Code, export.Body)
 	}
 	bundle := portableManifestFromResponse(t, export.Body.Bytes())
-	if bundle.Format != portableFormatV11 || len(bundle.Attributions) != 3 {
-		t.Fatalf("v5 export format/attributions=%q/%+v", bundle.Format, bundle.Attributions)
+	if bundle.Format != portableFormat || len(bundle.Attributions) != 3 {
+		t.Fatalf("export format/attributions=%q/%+v", bundle.Format, bundle.Attributions)
 	}
 	claims := make(map[string]portableAttribution, len(bundle.Attributions))
 	for _, item := range bundle.Attributions {
@@ -144,10 +144,10 @@ func TestPortableV4RedactsUnreadablePrivateRelationsAndRoundTripsClaims(t *testi
 		t.Fatalf("private relation omission changed legacy text: byline=%q err=%v", hiddenLegacy, err)
 	}
 
-	archive := portableV4Archive(t, bundle)
-	imported := importPortableV4(t, h, archive, "importer")
+	archive := portableArchive(t, bundle)
+	imported := importPortableArchive(t, h, archive, "importer")
 	if imported.Code != http.StatusCreated {
-		t.Fatalf("v4 import status=%d body=%s", imported.Code, imported.Body)
+		t.Fatalf("import status=%d body=%s", imported.Code, imported.Body)
 	}
 	var importedClaims int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM content_attributions a JOIN recipes r ON r.id=a.recipe_id WHERE r.owner_id='importer' AND a.subject_kind='external_claim'`).Scan(&importedClaims); err != nil || importedClaims != 3 {
@@ -167,7 +167,7 @@ func TestPortableV4RedactsUnreadablePrivateRelationsAndRoundTripsClaims(t *testi
 		t.Fatalf("re-export status=%d body=%s", reExport.Code, reExport.Body)
 	}
 	reExported := portableManifestFromResponse(t, reExport.Body.Bytes())
-	if reExported.Format != portableFormatV11 || len(reExported.Attributions) != 3 {
+	if reExported.Format != portableFormat || len(reExported.Attributions) != 3 {
 		t.Fatalf("re-export format/count=%q/%d", reExported.Format, len(reExported.Attributions))
 	}
 	originalByTitle := make(map[string]portableAttribution, len(claims))
@@ -197,13 +197,13 @@ func TestPortableV4RedactsUnreadablePrivateRelationsAndRoundTripsClaims(t *testi
 	}
 }
 
-func TestPortableV4ValidatesClaimBoundsTargetsAndCompatibility(t *testing.T) {
-	base := portableBundle{
-		Format: portableFormatV4, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{{ID: "recipe", Title: "Dish", Visibility: "private"}},
-		Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{{TargetKind: "recipe", TargetID: "recipe", SourceInstanceID: strings.Repeat("a", 32), CreatorID: strings.Repeat("b", 32), Role: "creator", Provenance: "original"}},
-	}
+func TestPortableValidatesClaimBoundsAndTargets(t *testing.T) {
+	base := completePortableBundle(portableBundle{
+		Recipes:      []portableRecipe{{ID: "recipe", Title: "Dish", Visibility: "private"}},
+		Attributions: []portableAttribution{{TargetKind: "recipe", TargetID: "recipe", SourceInstanceID: strings.Repeat("a", 32), CreatorID: strings.Repeat("b", 32), Role: "creator", Provenance: "original"}},
+	})
 	if err := validatePortableBundle(base); err != nil {
-		t.Fatalf("valid v4 claim rejected: %v", err)
+		t.Fatalf("valid claim rejected: %v", err)
 	}
 	maxName := base
 	maxName.Attributions = append([]portableAttribution(nil), base.Attributions...)
@@ -231,7 +231,7 @@ func TestPortableV4ValidatesClaimBoundsTargetsAndCompatibility(t *testing.T) {
 			candidate.Attributions = append([]portableAttribution(nil), base.Attributions...)
 			test.edit(&candidate)
 			if err := validatePortableBundle(candidate); err == nil {
-				t.Fatal("invalid v4 claim accepted")
+				t.Fatal("invalid claim accepted")
 			}
 		})
 	}
@@ -243,28 +243,10 @@ func TestPortableV4ValidatesClaimBoundsTargetsAndCompatibility(t *testing.T) {
 	missingClaims := base
 	missingClaims.Attributions = nil
 	if err := validatePortableBundle(missingClaims); err == nil {
-		t.Fatal("v4 with missing attributions field accepted")
+		t.Fatal("archive with missing attributions field accepted")
 	}
-	for _, old := range []portableBundle{
-		{Format: legacyPortableFormat, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}},
-		{Format: portableFormat, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}},
-		{Format: portableFormatV3, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}},
-	} {
-		if err := validatePortableBundle(old); err != nil {
-			t.Errorf("legacy format %q rejected: %v", old.Format, err)
-		}
-	}
-	oldWithClaim := portableBundle{Format: portableFormatV3, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: base.Attributions}
-	if err := validatePortableBundle(oldWithClaim); err == nil {
-		t.Fatal("v3 archive accepted v4 attribution payload")
-	}
-	validManifest, err := json.Marshal(base)
-	if err != nil {
-		t.Fatal(err)
-	}
-	unknownManifest := portableV4ArchiveManifest(t, bytes.Replace(validManifest, []byte(`"attributions":[`), []byte(`"future_claim":true,"attributions":[`), 1))
-	if _, _, err := decodePortableArchive(unknownManifest); err == nil {
-		t.Fatal("v4 unknown manifest field accepted")
+	if _, err := readPortableManifest(t, strings.Replace(marshalPortableBundle(t, base), `"attributions":[`, `"future_claim":true,"attributions":[`, 1)); err == nil {
+		t.Fatal("unknown manifest field accepted")
 	}
 }
 
@@ -273,15 +255,13 @@ func TestPortableImportRejectsMalformedUTF8BeforeWritingClaims(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('importer','importer@example.test','Importer','now')`); err != nil {
 		t.Fatal(err)
 	}
-	bundle := portableBundle{
-		Format: portableFormatV4, Cookbooks: []portableCookbook{},
-		Recipes:   []portableRecipe{{ID: "source-recipe", Title: "Dish", Visibility: "private"}},
-		Bookmarks: []portableBookmark{},
+	bundle := completePortableBundle(portableBundle{
+		Recipes: []portableRecipe{{ID: "source-recipe", Title: "Dish", Visibility: "private"}},
 		Attributions: []portableAttribution{{
 			TargetKind: "recipe", TargetID: "source-recipe", SourceInstanceID: strings.Repeat("a", 32),
 			CreatorID: strings.Repeat("b", 32), NameClaim: "claimed name", Role: "creator", Provenance: "original",
 		}},
-	}
+	})
 	validManifest, err := json.Marshal(bundle)
 	if err != nil {
 		t.Fatal(err)
@@ -309,7 +289,7 @@ func TestPortableImportRejectsMalformedUTF8BeforeWritingClaims(t *testing.T) {
 			if bytes.Equal(invalidManifest, validManifest) {
 				t.Fatal("malformed-byte fixture field was not replaced")
 			}
-			response := importPortableV4(t, h, portableV4ArchiveManifest(t, invalidManifest), "importer")
+			response := importPortableArchive(t, h, portableManifestArchive(t, invalidManifest), "importer")
 			if response.Code != http.StatusBadRequest {
 				t.Fatalf("malformed UTF-8 import status=%d body=%s", response.Code, response.Body)
 			}
@@ -325,21 +305,17 @@ func TestPortableImportRejectsMalformedUTF8BeforeWritingClaims(t *testing.T) {
 			}
 		})
 	}
-	legacyJSON := append([]byte(`{"format":"cookbook-export-v1","cookbooks":[],"recipes":[],"claim":"`), append([]byte{0xff}, '"', '}')...)
-	if _, _, err := decodePortableArchive(legacyJSON); err == nil {
-		t.Fatal("legacy JSON path accepted malformed UTF-8")
-	}
 }
 
-func TestPortableV4ImportAttributionFailureRollsBackResources(t *testing.T) {
+func TestPortableImportAttributionFailureRollsBackResources(t *testing.T) {
 	db := testDatabase(t)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('importer','importer@example.test','Importer','now');
 		CREATE TRIGGER fail_external_claim BEFORE INSERT ON content_attributions WHEN NEW.subject_kind='external_claim' BEGIN SELECT RAISE(ABORT,'injected claim conflict'); END`); err != nil {
 		t.Fatal(err)
 	}
-	bundle := portableBundle{Format: portableFormatV4, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{{ID: "source-recipe", Title: "Imported dish", Visibility: "private"}}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{{TargetKind: "recipe", TargetID: "source-recipe", SourceInstanceID: strings.Repeat("a", 32), CreatorID: strings.Repeat("b", 32), Role: "creator", Provenance: "source"}}}
-	archive := portableV4Archive(t, bundle)
-	response := importPortableV4(t, apiHandler{db: db}, archive, "importer")
+	bundle := completePortableBundle(portableBundle{Recipes: []portableRecipe{{ID: "source-recipe", Title: "Imported dish", Visibility: "private"}}, Attributions: []portableAttribution{{TargetKind: "recipe", TargetID: "source-recipe", SourceInstanceID: strings.Repeat("a", 32), CreatorID: strings.Repeat("b", 32), Role: "creator", Provenance: "source"}}})
+	archive := portableArchive(t, bundle)
+	response := importPortableArchive(t, apiHandler{db: db}, archive, "importer")
 	if response.Code != http.StatusInternalServerError {
 		t.Fatalf("injected attribution conflict status=%d body=%s", response.Code, response.Body)
 	}
@@ -348,6 +324,6 @@ func TestPortableV4ImportAttributionFailureRollsBackResources(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM content_attributions`).Scan(&attributions); err != nil || recipes != 0 || attributions != 0 {
-		t.Fatalf("failed v4 import was not atomic: recipes=%d attributions=%d err=%v", recipes, attributions, err)
+		t.Fatalf("failed import was not atomic: recipes=%d attributions=%d err=%v", recipes, attributions, err)
 	}
 }

@@ -1,13 +1,10 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"image"
-	"image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -63,12 +60,8 @@ func newFollowSites(t *testing.T) *followSites {
 	t.Helper()
 	chef, family := testDatabase(t), testDatabase(t)
 	chefMedia := t.TempDir()
-	photo := newID() + ".png"
-	var encoded bytes.Buffer
-	if err := png.Encode(&encoded, image.NewRGBA(image.Rect(0, 0, 2, 2))); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(chefMedia, photo), encoded.Bytes(), 0600); err != nil {
+	photo := newID() + ".webp"
+	if err := os.WriteFile(filepath.Join(chefMedia, photo), fromBase64(t, smallWebP), 0600); err != nil {
 		t.Fatal(err)
 	}
 	mustExec(t, chef, `UPDATE instance_settings SET public_instance=1,site_name='Chef Ana' WHERE id=1;
@@ -216,7 +209,7 @@ func TestFollowingBringsOnlyPublishedRecipesAndNamesTheirSource(t *testing.T) {
 		t.Fatalf("followed recipe lost content: %+v", item)
 	}
 	photo := sites.request(followerMember, http.MethodGet, item.Image, "")
-	if photo.Code != http.StatusOK || photo.Header().Get("Content-Type") != "image/png" {
+	if photo.Code != http.StatusOK || photo.Header().Get("Content-Type") != "image/webp" {
 		t.Fatalf("followed photo = %d %v", photo.Code, photo.Header())
 	}
 	var local int

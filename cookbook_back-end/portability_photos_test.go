@@ -4,7 +4,6 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"math/rand"
@@ -34,10 +33,6 @@ func buildPortableExportArchiveWithLimits(manifest []byte, mediaDir string, medi
 func TestExportAndImportCarryEveryPhotoOfALargeCookbook(t *testing.T) {
 	t.Setenv("TMPDIR", t.TempDir())
 	const photoCount = 120
-	pixel, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
-	if err != nil {
-		t.Fatal(err)
-	}
 	random := rand.New(rand.NewSource(1))
 	padding := make([]byte, 900<<10)
 	random.Read(padding)
@@ -47,13 +42,13 @@ func TestExportAndImportCarryEveryPhotoOfALargeCookbook(t *testing.T) {
 	}
 	photos := map[string][]byte{}
 	for i := range photoCount {
-		name := fmt.Sprintf("%032x.png", i+1)
+		name := fmt.Sprintf("%032x.webp", i+1)
 		title := fmt.Sprintf("Dish %d", i)
-		// The bulk is picture data, because anything else is removed on import.
-		end := len(pixel) - 12
-		bulk := binary.BigEndian.AppendUint32(bytes.Clone(pixel[:end]), uint32(len(padding)+1))
-		bulk = append(append(append(bulk, "IDAT"...), padding...), byte(i), 0, 0, 0, 0)
-		photos[title] = append(bulk, pixel[end:]...)
+		// Bytes after a WebP's picture data are ignored, so this is a valid photo.
+		photo := append(append(fromBase64(t, smallWebP), padding...), byte(i), 0)
+		binary.LittleEndian.PutUint32(photo[4:], uint32(len(photo)-8))
+		binary.LittleEndian.PutUint32(photo[16:], uint32(len(photo)-20))
+		photos[title] = photo
 		if err := os.WriteFile(filepath.Join(mediaDir, name), photos[title], 0600); err != nil {
 			t.Fatal(err)
 		}

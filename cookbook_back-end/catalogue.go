@@ -61,7 +61,7 @@ type catalogueItem struct {
 	Image     string              `json:"image,omitempty"`
 	Published string              `json:"date_published"`
 	Modified  string              `json:"date_modified"`
-	Authors   []catalogueAuthor   `json:"authors"`
+	Authors   []catalogueAuthor   `json:"authors,omitempty"`
 	Tags      []string            `json:"tags"`
 	Cookbook  catalogueItemExtras `json:"_cookbook"`
 }
@@ -203,10 +203,14 @@ func catalogueItemFrom(item publicRecipeDetail, bookIDs []string, origin string)
 	if text == "" {
 		text = item.Title
 	}
+	var authors []catalogueAuthor
+	if item.CreatorName != "" {
+		authors = []catalogueAuthor{{Name: item.CreatorName}}
+	}
 	return catalogueItem{
 		ID: described.URL, URL: described.URL, Title: item.Title, Text: text, Image: described.Image,
 		Published: item.CreatedAt, Modified: item.UpdatedAt,
-		Authors: []catalogueAuthor{{Name: item.CreatorName}}, Tags: item.Tags,
+		Authors: authors, Tags: item.Tags,
 		Cookbook: catalogueItemExtras{RecipeID: item.ID, Version: item.Version, CookbookIDs: bookIDs, Recipe: described},
 	}
 }

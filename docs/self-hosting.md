@@ -8,7 +8,7 @@ How to install Cookbook on a server and look after it. The examples use `docker 
 2. Set `COOKBOOK_PUBLIC_URL` to the address people will use, such as `https://cookbook.example.com`. It must be HTTPS, except on `localhost`.
 3. Set `COOKBOOK_ADMIN_EMAIL` to your address. This creates the first administrator, and only works while the server has no accounts.
 4. Run `docker compose up --build -d`.
-5. Point an HTTPS reverse proxy at `127.0.0.1:8080`. It must pass the original `Host` header through, because the app refuses changes whose host doesn't match its public address.
+5. Point an HTTPS reverse proxy at `127.0.0.1:8080`. It must pass the original `Host` header through, because the app refuses changes whose host doesn't match its public address, and add the visitor's address to `X-Forwarded-For`.
 6. Sign in. If you haven't set up email, follow [Sign in without email](#sign-in-without-email).
 7. Clear `COOKBOOK_ADMIN_EMAIL`, then [claim instance ownership](#instance-ownership).
 
@@ -52,7 +52,9 @@ The link signs someone in, so don't log it.
 
 People sign in with an emailed one-time link or a passkey. There are no passwords. Without email, links are unavailable and everything else works, except that cookbook and account **invitations need email**, because the invited person proves their address by opening a sign-in link. An invitation is tied to one address and lasts seven days.
 
-Sign-in attempts are limited per address and per visitor. Behind a reverse proxy every visitor shares one limit unless `COOKBOOK_TRUSTED_PROXIES` is set.
+Sign-in attempts are limited per address and per visitor. `.env.example` already trusts private addresses, so each visitor gets their own limit as long as your reverse proxy sends `X-Forwarded-For`, which must end with the visitor's address. Without that header, or with `COOKBOOK_TRUSTED_PROXIES` blank, all visitors share one limit, and one of them can use it up for everyone. If your proxy sits behind another service with public addresses, such as a CDN, add its ranges too.
+
+If a sign-in email can't be sent, the server's log says why: `docker compose logs cookbook`.
 
 Sensitive actions, such as adding a passkey, changing administrators or settings, and transferring a recipe, need a sign-in from the last ten minutes.
 

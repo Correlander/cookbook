@@ -1,5 +1,10 @@
 {
 	auto_https off
+	# Believe the visitor's address when the HTTPS proxy in front of this one
+	# passes it on. Only the server itself and its private network can connect.
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 
 :8080 {

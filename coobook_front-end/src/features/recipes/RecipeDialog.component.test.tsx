@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { PublicRecipeDetail, Recipe } from "../../apiModels.ts";
 import RecipeDialog from "./RecipeDialog.tsx";
@@ -105,4 +105,34 @@ it("links a copy saved from another site to its original, but not a copy made he
   unmount();
   renderRecipeDialog({ ...recipe, source_recipe_id: "recipe-0" }, "owner-1");
   expect(screen.queryByRole("link", { name: /See the original/ })).toBeNull();
+});
+
+it("says that restoring a version makes the recipe public, and only then confirms it", async () => {
+  const current: Recipe = { ...recipe, can_edit: true, version: 3 };
+  const revision = (version: number, visibility: string) => ({ id: `revision-${version}`, version, title: "Tomato soup", editor_name: "Avery", visibility, created_at: "2026-01-01T00:00:00Z" });
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith("/revisions")) return Promise.resolve(Response.json([revision(3, "private"), revision(2, "public"), revision(1, "private")]));
+    if (init?.method === "POST") return Promise.resolve(Response.json({ error: "visibility_owner_only" }, { status: 403 }));
+    return Promise.resolve(Response.json({}, { status: 404 }));
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(
+    <RecipeDialog recipe={current} currentUserID="owner-1" onClose={vi.fn()} onEdit={vi.fn()} onRestored={vi.fn()} onDelete={vi.fn()} onTransfer={vi.fn()} canEdit canDelete={false} canFork={false} />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Version history", hidden: true }));
+  const [publicVersion, privateVersion] = await screen.findAllByRole("button", { name: "Restore", hidden: true });
+  const sent = () => fetchMock.mock.calls.filter(([, init]) => init?.method === "POST").map(([, init]) => JSON.parse(String(init?.body)) as unknown);
+
+  fireEvent.click(publicVersion);
+  await screen.findByText(/Only the recipe’s owner can restore this version/);
+  expect(confirm.mock.lastCall?.[0]).toContain("makes the recipe public again");
+  expect(sent()).toEqual([{ expected_version: 3, confirm_public_access: true }]);
+
+  await waitFor(() => expect(privateVersion.hasAttribute("disabled")).toBe(false));
+  fireEvent.click(privateVersion);
+  await waitFor(() => expect(sent()).toHaveLength(2));
+  expect(confirm.mock.lastCall?.[0]).toBe("Restore version 1 as a new revision?");
+  expect(sent()[1]).toEqual({ expected_version: 3 });
 });

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/http"
 	"net/mail"
@@ -99,11 +100,12 @@ func (h authHandler) requestEmail(w http.ResponseWriter, r *http.Request) {
 			if parsedExpiry, parseErr := time.Parse(time.RFC3339Nano, invitationExpiry); parseErr == nil && time.Now().Before(parsedExpiry) {
 				invitationValid = true
 			}
-		}
-		if !invitationValid {
-			writeJSON(w, 200, map[string]string{"status": "if_account_can_sign_in_link_sent"})
+		} else if !errors.Is(err, sql.ErrNoRows) {
+			writeError(w, 500, "storage_error")
 			return
 		}
+		// An invitation that is used or expired counts as none, so someone who
+		// already has an account can still sign in from its link.
 	}
 	err = h.db.QueryRow(`SELECT id FROM users WHERE email=?`, email).Scan(&uid)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -163,6 +165,7 @@ func (h authHandler) requestEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	link := strings.TrimRight(h.baseURL, "/") + "/auth/confirm?token=" + url.QueryEscape(token)
 	if err := h.sender.SendLoginLink(email, link); err != nil {
+		log.Printf("sign-in email could not be sent: %v", err)
 		writeError(w, 503, "email_unavailable")
 		return
 	}
@@ -447,7 +450,8 @@ func (s smtpEmailSender) SendLoginLink(to, link string) error {
 	if err != nil {
 		return errors.New("SMTP message rejected")
 	}
-	message := fmt.Sprintf("To: %s\r\nFrom: %s\r\nSubject: Your Cookbook sign-in link\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nUse this one-time link to sign in. It expires in 15 minutes.\r\n\r\n%s\r\n", toAddress.String(), fromAddress.String(), link)
+	domain := fromAddress.Address[strings.LastIndex(fromAddress.Address, "@")+1:]
+	message := fmt.Sprintf("Date: %s\r\nMessage-ID: <%s@%s>\r\nTo: %s\r\nFrom: %s\r\nSubject: Your Cookbook sign-in link\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\nUse this one-time link to sign in. It expires in 15 minutes.\r\n\r\n%s\r\n", time.Now().Format(time.RFC1123Z), newID(), domain, toAddress.String(), fromAddress.String(), link)
 	if _, err = writer.Write([]byte(message)); err != nil {
 		_ = writer.Close()
 		return errors.New("SMTP message write failed")

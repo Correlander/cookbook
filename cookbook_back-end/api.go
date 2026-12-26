@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 type apiHandler struct {
@@ -577,7 +578,7 @@ func (h apiHandler) cookbooks(w http.ResponseWriter, r *http.Request) {
 		}
 		input.Title = strings.TrimSpace(input.Title)
 		input.OwnerID = authenticatedUser(r)
-		if input.Title == "" || input.OwnerID == "" {
+		if !validCookbookText(input.Title, input.Description) || input.OwnerID == "" {
 			writeError(w, http.StatusBadRequest, "invalid_cookbook")
 			return
 		}
@@ -737,7 +738,8 @@ func (h apiHandler) cookbookByID(w http.ResponseWriter, r *http.Request) {
 	}
 	defer tx.Rollback()
 	var owner string
-	if err := tx.QueryRowContext(r.Context(), `SELECT owner_id FROM cookbooks WHERE id=?`, id).Scan(&owner); err != nil {
+	var currentVisibility visibility
+	if err := tx.QueryRowContext(r.Context(), `SELECT owner_id,visibility FROM cookbooks WHERE id=?`, id).Scan(&owner, &currentVisibility); err != nil {
 		writeError(w, 404, "not_found")
 		return
 	}
@@ -746,8 +748,12 @@ func (h apiHandler) cookbookByID(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
 	}
-	if owner != input.UserID || input.Title == "" || !validVisibility(input.Visibility) || (input.Visibility != visibilityPrivate && public != 1) {
+	if owner != input.UserID || !validVisibility(input.Visibility) || (input.Visibility != currentVisibility && input.Visibility != visibilityPrivate && public != 1) {
 		writeError(w, 403, "forbidden")
+		return
+	}
+	if !validCookbookText(input.Title, input.Description) {
+		writeError(w, http.StatusBadRequest, "invalid_cookbook")
 		return
 	}
 	if input.Visibility == visibilityPublic {
@@ -782,7 +788,7 @@ const recipeRowsQuery = `SELECT r.id,r.owner_id,r.creator_name,r.source_recipe_i
 	AND ` + recipeSearchPredicate + `
 	AND (?='' OR EXISTS(SELECT 1 FROM cookbooks scope_book JOIN instance_settings scope_settings ON scope_settings.id=1 WHERE scope_book.id=? AND (scope_book.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships scope_member WHERE scope_member.cookbook_id=scope_book.id AND scope_member.user_id=?) OR (scope_settings.public_instance=1 AND scope_book.visibility='public'))))
 	AND (?='' OR EXISTS(SELECT 1 FROM cookbook_recipes scope WHERE scope.recipe_id=r.id AND scope.cookbook_id=?))
-	AND (?='' OR instr(lower(r.tags_json),lower(?))>0)
+	AND (?='' OR instr(fold(r.tags_json),fold(?))>0)
 	ORDER BY `
 
 func (h apiHandler) recipes(w http.ResponseWriter, r *http.Request) {
@@ -1050,6 +1056,17 @@ type recipeInput struct {
 	Version     int          `json:"version"`
 }
 
+// Text limits count characters, as the forms do, so a recipe in any alphabet
+// gets the same room.
+const (
+	maxTitleCharacters       = 200
+	maxDescriptionCharacters = 5000
+)
+
+func validCookbookText(title, description string) bool {
+	return title != "" && utf8.RuneCountInString(title) <= maxTitleCharacters && utf8.RuneCountInString(description) <= maxDescriptionCharacters
+}
+
 func (in recipeInput) cookbookIDs() []string {
 	if in.CookbookIDs == nil {
 		return nil
@@ -1059,11 +1076,11 @@ func (in recipeInput) cookbookIDs() []string {
 
 func (in *recipeInput) validate() error {
 	in.Title = strings.TrimSpace(in.Title)
-	if in.Title == "" || len(in.Title) > 200 {
+	if in.Title == "" || utf8.RuneCountInString(in.Title) > maxTitleCharacters {
 		return errors.New("invalid title")
 	}
 	in.Description = strings.TrimSpace(in.Description)
-	if len(in.Description) > 5000 {
+	if utf8.RuneCountInString(in.Description) > maxDescriptionCharacters {
 		return errors.New("description too long")
 	}
 	if in.Visibility == "" {
@@ -1091,7 +1108,7 @@ func (in *recipeInput) validate() error {
 		if tag == "" {
 			continue
 		}
-		if len(tag) > 40 {
+		if utf8.RuneCountInString(tag) > 40 {
 			return errors.New("recipe tag too long")
 		}
 		if _, exists := seenTags[tag]; exists {
@@ -1106,13 +1123,13 @@ func (in *recipeInput) validate() error {
 	}
 	for i := range in.Ingredients {
 		in.Ingredients[i].Name = strings.TrimSpace(in.Ingredients[i].Name)
-		if in.Ingredients[i].Name == "" || len(in.Ingredients[i].Name) > 300 || len(in.Ingredients[i].Quantity) > 100 || len(in.Ingredients[i].Notes) > 500 {
+		if in.Ingredients[i].Name == "" || utf8.RuneCountInString(in.Ingredients[i].Name) > 300 || utf8.RuneCountInString(in.Ingredients[i].Quantity) > 100 || utf8.RuneCountInString(in.Ingredients[i].Notes) > 500 {
 			return errors.New("invalid ingredient")
 		}
 	}
 	for i := range in.Steps {
 		in.Steps[i].Text = strings.TrimSpace(in.Steps[i].Text)
-		if in.Steps[i].Text == "" || len(in.Steps[i].Text) > 5000 || in.Steps[i].Minutes < 0 || in.Steps[i].Minutes > 1440 {
+		if in.Steps[i].Text == "" || utf8.RuneCountInString(in.Steps[i].Text) > 5000 || in.Steps[i].Minutes < 0 || in.Steps[i].Minutes > 1440 {
 			return errors.New("invalid recipe step")
 		}
 	}

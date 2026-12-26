@@ -213,6 +213,7 @@ export const recipeRevisionSchema = z.object({
   version: count,
   title: z.string(),
   editor_name: z.string(),
+  visibility: recipeSchema.shape.visibility,
   created_at: z.string(),
 });
 export type RecipeRevision = z.infer<typeof recipeRevisionSchema>;

@@ -26,7 +26,7 @@ const publicCookbookProjectionQuery = `SELECT c.id,c.title,c.description,
 	FROM cookbooks c JOIN instance_settings s ON s.id=1`
 
 const publicCookbookRowsQuery = publicCookbookProjectionQuery + `
-	WHERE s.public_instance=1 AND c.visibility='public' AND (?='' OR instr(lower(c.title||' '||c.description),lower(?))>0)
+	WHERE s.public_instance=1 AND c.visibility='public' AND (?='' OR instr(fold(c.title||' '||c.description),fold(?))>0)
 	ORDER BY c.updated_at DESC,c.id LIMIT ? OFFSET ?`
 
 const publicCookbookByIDQuery = publicCookbookProjectionQuery + `
@@ -36,7 +36,7 @@ const publicCookbookRecipeRowsQuery = `SELECT r.id,r.owner_id,r.creator_name,r.t
 	FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id AND c.visibility='public' JOIN recipes r ON r.id=cr.recipe_id JOIN recipe_publication_policy p ON p.recipe_id=r.id JOIN instance_settings s ON s.id=1
 	WHERE s.public_instance=1 AND cr.cookbook_id=? AND r.deleted_at IS NULL AND r.visibility='public' AND p.publication_state='published'
 	AND ` + recipeSearchPredicate + `
-	AND (?='' OR instr(lower(r.tags_json),lower(?))>0)
+	AND (?='' OR instr(fold(r.tags_json),fold(?))>0)
 	ORDER BY `
 
 func (h publicCookbooksHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {

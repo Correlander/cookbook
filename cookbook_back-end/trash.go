@@ -84,6 +84,9 @@ func startTrashCleanup(ctx context.Context, db *sql.DB, retentionDays int, media
 	return done
 }
 
+// unusedPhotoGrace is longer than any upload or import can take.
+const unusedPhotoGrace = 24 * time.Hour
+
 func cleanupOrphanedMedia(db *sql.DB, mediaDir string) error {
 	if mediaDir == "" {
 		return nil
@@ -98,6 +101,18 @@ func cleanupOrphanedMedia(db *sql.DB, mediaDir string) error {
 	for _, entry := range entries {
 		name := entry.Name()
 		if !entry.Type().IsRegular() || !validStoredImageName(name) {
+			continue
+		}
+		// A photo is written before the recipe that uses it is saved, so a new
+		// file without a recipe may still be about to get one.
+		info, err := entry.Info()
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if time.Since(info.ModTime()) < unusedPhotoGrace {
 			continue
 		}
 		var referenced int

@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestPortableV6CourseBookmarksPreserveOnlyReferenceIdentity(t *testing.T) {
+func TestPortableCourseBookmarksPreserveOnlyReferenceIdentity(t *testing.T) {
 	db := testDatabase(t)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('source','s@example.test','Source','now'),('destination','d@example.test','Destination','now'); INSERT INTO courses(id,owner_id,title,visibility,created_at,updated_at) VALUES('course-copy','source','Private course','private','now','now');`); err != nil {
 		t.Fatal(err)
@@ -24,7 +24,7 @@ func TestPortableV6CourseBookmarksPreserveOnlyReferenceIdentity(t *testing.T) {
 	}
 	h := apiHandler{db: db}
 	manifest, bundle := exportPortableBookmarkManifest(t, h, "source")
-	if bundle.Format != portableFormatV11 {
+	if bundle.Format != portableFormat {
 		t.Fatalf("format=%q", bundle.Format)
 	}
 	items, err := portableCourseBookmarksFromBundle(bundle)
@@ -86,39 +86,21 @@ func TestPortableV6CourseBookmarksPreserveOnlyReferenceIdentity(t *testing.T) {
 	}
 }
 
-func TestPortableCourseBookmarkFormatRulesAndLegacyCompatibility(t *testing.T) {
+func TestPortableCourseBookmarkValidation(t *testing.T) {
 	valid := portableCourseBookmark{LocalInstanceID: strings.Repeat("a", 32), LocalCourseID: "course", CreatedAt: "2026-11-04T00:00:00Z"}
 	encoded, _ := json.Marshal([]portableCourseBookmark{valid})
-	base := portableBundle{Format: portableFormatV6, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{}, Attributions: []portableAttribution{}, CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: encoded}
+	base := completePortableBundle(portableBundle{CourseBookmarks: encoded})
 	if err := validatePortableBundle(base); err != nil {
-		t.Fatalf("valid v6 rejected: %v", err)
+		t.Fatalf("valid rejected: %v", err)
 	}
 	for _, raw := range []json.RawMessage{nil, json.RawMessage("null"), json.RawMessage("{}"), json.RawMessage(`[{"local_instance_id":"bad","local_course_id":"course","created_at":"2026-11-04T00:00:00Z"}]`), json.RawMessage(`[{"local_instance_id":"` + strings.Repeat("a", 32) + `","local_course_id":"course","created_at":"bad"}]`), json.RawMessage(`[{"local_instance_id":"` + strings.Repeat("a", 32) + `","local_course_id":"course","created_at":"2026-11-04T00:00:00Z","title":"stale"}]`)} {
 		candidate := base
 		candidate.CourseBookmarks = raw
 		if err := validatePortableBundle(candidate); err == nil {
-			t.Errorf("invalid v6 course_bookmarks accepted: %s", raw)
+			t.Errorf("invalid course_bookmarks accepted: %s", raw)
 		}
 	}
-	for _, format := range []string{portableFormatV5, portableFormatV4, portableFormatV3, portableFormat, legacyPortableFormat} {
-		candidate := base
-		candidate.Format = format
-		candidate.CourseBookmarks = nil
-		if format != portableFormatV5 {
-			candidate.CookbookBookmarks = nil
-		}
-		if format == portableFormatV3 || format == portableFormatV4 {
-			candidate.Bookmarks = []portableBookmark{}
-		}
-		if format == portableFormatV4 {
-			candidate.Attributions = []portableAttribution{}
-		}
-		if err := validatePortableBundle(candidate); err != nil {
-			t.Errorf("legacy format %s rejected: %v", format, err)
-		}
-	}
-	unknown := []byte(`{"format":"cookbook-export-v6","cookbooks":[],"recipes":[],"bookmarks":[],"attributions":[],"cookbook_bookmarks":[],"course_bookmarks":[{"local_instance_id":"` + strings.Repeat("a", 32) + `","local_course_id":"course","created_at":"2026-11-04T00:00:00Z","visibility":"public"}]}`)
-	if _, _, err := decodePortableArchive(unknown); err == nil {
-		t.Fatal("v6 archive accepted unsupported course metadata")
+	if _, err := readPortableManifest(t, strings.Replace(marshalPortableBundle(t, base), `"local_course_id"`, `"visibility":"public","local_course_id"`, 1)); err == nil {
+		t.Fatal("archive accepted unsupported course metadata")
 	}
 }

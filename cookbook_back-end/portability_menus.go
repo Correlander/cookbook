@@ -16,7 +16,7 @@ type portableMenu struct {
 	ID          string              `json:"id"`
 	Title       string              `json:"title"`
 	Note        string              `json:"note"`
-	CreatorName string              `json:"creator_name"`
+	CreatorName *string             `json:"creator_name"`
 	Entries     []portableMenuEntry `json:"entries"`
 }
 
@@ -58,7 +58,7 @@ func exportPortableMenusWithLimit(ctx context.Context, db *sql.DB, owner string,
 			return nil, nil, 0, errPortableExportTooLarge
 		}
 		for _, item := range items {
-			portable := portableMenu{ID: item.ID, Title: item.Title, Note: item.Note, CreatorName: item.CreatorName, Entries: make([]portableMenuEntry, 0, len(item.Entries))}
+			portable := portableMenu{ID: item.ID, Title: item.Title, Note: item.Note, CreatorName: &item.CreatorName, Entries: make([]portableMenuEntry, 0, len(item.Entries))}
 			for _, entry := range item.Entries {
 				out := portableMenuEntry{ID: entry.ID, Position: entry.Position, Label: entry.Label, Note: entry.Note, ServingNote: entry.ServingNote}
 				if entry.LocalRecipeID != "" {

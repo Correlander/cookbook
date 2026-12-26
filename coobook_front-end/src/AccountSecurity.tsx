@@ -9,12 +9,12 @@ const importCount = z.int().nonnegative();
 const importSummarySchema = z.object({
   recipes: importCount,
   cookbooks: importCount,
-  courses: importCount.optional(),
-  course_lessons: importCount.optional(),
-  omitted_course_recipe_links: importCount.optional(),
-  course_bookmarks: importCount.optional(),
-  menus: importCount.optional(),
-  omitted_menu_recipe_links: importCount.optional(),
+  courses: importCount,
+  course_lessons: importCount,
+  omitted_course_recipe_links: importCount,
+  course_bookmarks: importCount,
+  menus: importCount,
+  omitted_menu_recipe_links: importCount,
 });
 
 async function failureMessage(
@@ -185,18 +185,18 @@ export default function AccountSecurity() {
       <div className="account-portability">
         <h3>Your content and saved references</h3>
         <p>
-          Exports include owned recipes, cookbooks, courses, and lesson text, plus saved reference identities. Backends that support menu portability also include your owned private menus. Recipe links are included only when their recipes are in the same export; other links are omitted and can be relinked after import. Imports create private copies and do not include revision history. Saved course references remain references and are not mapped to copied courses.
+          Exports include owned recipes, cookbooks, courses, lesson text, and menus, plus saved reference identities. Recipe links are included only when their recipes are in the same export; other links are omitted and can be relinked after import. Imports create private copies and do not include revision history. Saved course references remain references and are not mapped to copied courses.
         </p>
         <a className="button button--green" href="/api/export">
           Download export
         </a>
         <label htmlFor="cookbook-import">
-          Import a Cookbook export (ZIP or legacy JSON)
+          Import a Cookbook export (ZIP)
         </label>
         <input
           id="cookbook-import"
           type="file"
-          accept="application/zip,.zip,application/json,.json"
+          accept="application/zip,.zip"
           disabled={importBusy}
           onChange={async (event: React.ChangeEvent<HTMLInputElement>) => {
             const file = event.target.files?.[0];
@@ -204,8 +204,8 @@ export default function AccountSecurity() {
             setImportBusy(true);
             setError("");
             try {
-              if (file.size > 100 * 1024 * 1024)
-                throw new Error("Export files must be 100 MiB or smaller.");
+              if (file.size > 2 * 1024 ** 3)
+                throw new Error("Export files must be 2 GB or smaller.");
               const response = await fetch("/api/import", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
@@ -228,19 +228,10 @@ export default function AccountSecurity() {
                 );
                 return;
               }
-              const result = summary;
-              const menuSummary =
-                result.menus === undefined
-                  ? ""
-                  : `, ${result.menus} private ${result.menus === 1 ? "menu" : "menus"} imported`;
-              const omittedMenuLinksSummary =
-                result.omitted_menu_recipe_links === undefined
-                  ? ""
-                  : result.omitted_menu_recipe_links === 0
-                    ? "; no menu recipe links were omitted"
-                    : `; ${result.omitted_menu_recipe_links} menu recipe ${result.omitted_menu_recipe_links === 1 ? "link was" : "links were"} omitted and need relinking`;
+              const omittedLinks = (count: number, kind: string) =>
+                count === 0 ? "" : `; ${count} ${kind} recipe ${count === 1 ? "link was omitted and needs" : "links were omitted and need"} relinking`;
               window.alert(
-                `Imported ${result.recipes} recipes and ${result.cookbooks} cookbooks as private copies${typeof result.courses === "number" ? `, ${result.courses} courses and ${result.course_lessons ?? 0} lessons` : ""}${typeof result.omitted_course_recipe_links === "number" && result.omitted_course_recipe_links > 0 ? `; ${result.omitted_course_recipe_links} course recipe links were omitted and need relinking` : ""}${typeof result.course_bookmarks === "number" ? `, plus ${result.course_bookmarks} saved course references` : ""}${menuSummary}${omittedMenuLinksSummary}.`,
+                `Imported ${summary.recipes} recipes and ${summary.cookbooks} cookbooks as private copies, ${summary.courses} courses and ${summary.course_lessons} lessons${omittedLinks(summary.omitted_course_recipe_links, "course")}, ${summary.menus} private ${summary.menus === 1 ? "menu" : "menus"}${omittedLinks(summary.omitted_menu_recipe_links, "menu")}, plus ${summary.course_bookmarks} saved course references.`,
               );
             } catch (err: unknown) {
               setError(errorMessage(err, "This export could not be imported."));

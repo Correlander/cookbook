@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func TestPortableV9CourseClaimsExportAndImportAsExternalClaims(t *testing.T) {
+func TestPortableCourseClaimsExportAndImportAsExternalClaims(t *testing.T) {
 	db := testDatabase(t)
 	ownerProfile, foreignProfile, instanceProfile, importerProfile := strings.Repeat("a", 32), strings.Repeat("b", 32), strings.Repeat("c", 32), strings.Repeat("d", 32)
 	foreignInstance, externalCreator := strings.Repeat("e", 32), strings.Repeat("f", 32)
@@ -35,15 +35,15 @@ func TestPortableV9CourseClaimsExportAndImportAsExternalClaims(t *testing.T) {
 		VALUES('44444444444444444444444444444444','source-self','external_claim',?,?,'External claim','contributor','imported_source','now')`, foreignInstance, externalCreator)
 	h := apiHandler{db: db}
 	manifest, bundle := exportPortableBookmarkManifest(t, h, "owner")
-	if bundle.Format != portableFormatV11 || bundle.Courses == nil || len(*bundle.Courses) != 3 {
-		t.Fatalf("v9 course export=%+v format=%q", bundle.Courses, bundle.Format)
+	if bundle.Format != portableFormat || bundle.Courses == nil || len(*bundle.Courses) != 3 {
+		t.Fatalf("course export=%+v format=%q", bundle.Courses, bundle.Format)
 	}
 	courseNames := map[string]*string{}
 	for _, course := range *bundle.Courses {
 		courseNames[course.ID] = course.CreatorName
 	}
 	if courseNames["source-self"] == nil || *courseNames["source-self"] != "Explicit unverified name" {
-		t.Fatalf("v9 explicit course name=%v", courseNames["source-self"])
+		t.Fatalf("explicit course name=%v", courseNames["source-self"])
 	}
 	if len(bundle.Attributions) != 3 {
 		t.Fatalf("exported course attributions=%+v", bundle.Attributions)
@@ -87,12 +87,12 @@ func TestPortableV9CourseClaimsExportAndImportAsExternalClaims(t *testing.T) {
 		}
 	}
 	if !foundEncodedName {
-		t.Fatalf("creator_name field missing from v9 course: %v", rawCourses)
+		t.Fatalf("creator_name field missing from course: %v", rawCourses)
 	}
 
 	response := importPortableBookmarkArchive(t, h, "importer", portableBookmarkArchive(t, bundle, nil))
 	if response.Code != http.StatusCreated || !strings.Contains(response.Body.String(), `"courses":3`) {
-		t.Fatalf("v9 import status=%d body=%s", response.Code, response.Body)
+		t.Fatalf("import status=%d body=%s", response.Code, response.Body)
 	}
 	var importedCourseID, creatorName, visibility string
 	if err := db.QueryRow(`SELECT id,creator_name,visibility FROM courses WHERE owner_id='importer' AND title='Owner claim course'`).Scan(&importedCourseID, &creatorName, &visibility); err != nil || importedCourseID == "source-self" || creatorName != "Explicit unverified name" || visibility != "private" {
@@ -110,81 +110,41 @@ func TestPortableV9CourseClaimsExportAndImportAsExternalClaims(t *testing.T) {
 	}
 }
 
-func TestPortableV9CourseCreatorNameVersionPresenceAndBounds(t *testing.T) {
-	valid := `{"format":"cookbook-export-v9","cookbooks":[],"recipes":[],"bookmarks":[],"attributions":[],"cookbook_bookmarks":[],"course_bookmarks":[],"courses":[{"id":"course","title":"Course","description":"","creator_name":"","visibility":"private","lessons":[]}],"omitted_course_recipe_links":0}`
-	archive := func(manifest string) []byte {
-		t.Helper()
-		return portableV4ArchiveManifest(t, []byte(manifest))
-	}
-	if _, _, err := decodePortableArchive(archive(valid)); err != nil {
-		t.Fatalf("v9 explicit empty creator_name rejected: %v", err)
-	}
-	for _, manifest := range []string{
-		strings.Replace(valid, `,"creator_name":""`, "", 1),
-		strings.Replace(valid, `"creator_name":""`, `"creator_name":null`, 1),
+func TestPortableCreatorNamePresenceAndBounds(t *testing.T) {
+	for kind, valid := range map[string]string{
+		"course": marshalPortableBundle(t, completePortableBundle(portableBundle{Courses: &[]portableCourse{{ID: "course", Title: "Course", CreatorName: new(string), Visibility: "private", Lessons: []portableCourseLesson{}}}})),
+		"menu":   marshalPortableBundle(t, completePortableBundle(portableBundle{Menus: &[]portableMenu{{ID: strings.Repeat("a", 32), Title: "Menu", CreatorName: new(string), Entries: []portableMenuEntry{}}}})),
 	} {
-		if _, _, err := decodePortableArchive(archive(manifest)); err == nil {
-			t.Errorf("v9 missing or null creator_name accepted: %s", manifest)
+		if _, err := readPortableManifest(t, valid); err != nil {
+			t.Fatalf("%s with an empty creator_name rejected: %v", kind, err)
 		}
-	}
-	v8WithName := strings.Replace(valid, "cookbook-export-v9", "cookbook-export-v8", 1)
-	if _, _, err := decodePortableArchive(archive(v8WithName)); err == nil {
-		t.Fatal("v8 course accepted v9 creator_name, including its empty value")
-	}
-	v8WithoutName := strings.Replace(v8WithName, `,"creator_name":""`, "", 1)
-	v8AliasRoot := strings.Replace(v8WithName, `"courses"`, `"Courses"`, 1)
-	v8AliasNested := strings.Replace(v8WithoutName, `"visibility"`, `"Creator_Name":"","visibility"`, 1)
-	v8AliasNestedNull := strings.Replace(v8WithoutName, `"visibility"`, `"Creator_Name":null,"visibility"`, 1)
-	v8DuplicateAlias := strings.Replace(v8WithName, `"creator_name":""`, `"creator_name":"","Creator_Name":null`, 1)
-	for _, manifest := range []string{v8AliasRoot, v8AliasNested, v8AliasNestedNull, v8DuplicateAlias} {
-		if _, _, err := decodePortableArchive(archive(manifest)); err == nil {
-			t.Errorf("v8 accepted case-variant course name field: %s", manifest)
+		if strings.Count(valid, `"creator_name":"",`) != 1 {
+			t.Fatalf("%s fixture has no single creator_name: %s", kind, valid)
 		}
-	}
-	v6NullCourses := strings.Replace(valid, "cookbook-export-v9", "cookbook-export-v6", 1)
-	v6NullCourses = strings.Replace(v6NullCourses, `"courses":[{"id":"course","title":"Course","description":"","creator_name":"","visibility":"private","lessons":[]}],"omitted_course_recipe_links":0`, `"Courses":null`, 1)
-	if _, _, err := decodePortableArchive(archive(v6NullCourses)); err == nil {
-		t.Fatal("v6 accepted a null v7+ courses container through a case-insensitive root alias")
-	}
-	v9CaseFolded := strings.Replace(strings.Replace(valid, `"courses"`, `"Courses"`, 1), `"creator_name"`, `"Creator_Name"`, 1)
-	if bundle, _, err := decodePortableArchive(archive(v9CaseFolded)); err != nil || bundle.Courses == nil || len(*bundle.Courses) != 1 || (*bundle.Courses)[0].CreatorName == nil || *(*bundle.Courses)[0].CreatorName != "" {
-		t.Fatalf("v9 accepted decoder aliases inconsistently: bundle=%+v err=%v", bundle.Courses, err)
-	}
-	v9DuplicateAliasLastNull := strings.Replace(valid, `"creator_name":""`, `"creator_name":"first","Creator_Name":null`, 1)
-	if _, _, err := decodePortableArchive(archive(v9DuplicateAliasLastNull)); err == nil {
-		t.Fatal("v9 accepted null in the last case-insensitive creator_name alias")
-	}
-	v9DuplicateAliasLastString := strings.Replace(valid, `"creator_name":""`, `"creator_name":null,"Creator_Name":"last"`, 1)
-	if bundle, _, err := decodePortableArchive(archive(v9DuplicateAliasLastString)); err != nil || bundle.Courses == nil || (*bundle.Courses)[0].CreatorName == nil || *(*bundle.Courses)[0].CreatorName != "last" {
-		t.Fatalf("v9 duplicate alias did not follow decoder last-value behavior: bundle=%+v err=%v", bundle.Courses, err)
-	}
-	rootDuplicate := strings.TrimSuffix(valid, "}") + `,"Courses":[{"id":"last-course","title":"Last","description":"","creator_name":"last","visibility":"private","lessons":[]}]} `
-	if bundle, _, err := decodePortableArchive(archive(rootDuplicate)); err != nil || bundle.Courses == nil || len(*bundle.Courses) != 1 || (*bundle.Courses)[0].ID != "last-course" {
-		t.Fatalf("v9 root alias duplicate did not follow decoder last-value behavior: bundle=%+v err=%v", bundle.Courses, err)
-	}
-	tooLong := strings.Replace(valid, `"creator_name":""`, `"creator_name":"`+strings.Repeat("x", 321)+`"`, 1)
-	bundle, _, err := decodePortableArchive(archive(tooLong))
-	if err == nil && validatePortableBundle(bundle) == nil {
-		t.Fatal("v9 creator_name above byte limit accepted")
-	}
-	tooManyRunes := strings.Replace(valid, `"creator_name":""`, `"creator_name":"`+strings.Repeat("é", 81)+`"`, 1)
-	bundle, _, err = decodePortableArchive(archive(tooManyRunes))
-	if err == nil && validatePortableBundle(bundle) == nil {
-		t.Fatal("v9 creator_name above Unicode scalar limit accepted")
+		for name, replacement := range map[string]string{
+			"missing":         "",
+			"null":            `"creator_name":null,`,
+			"last alias null": `"creator_name":"first","Creator_Name":null,`,
+			"over 320 bytes":  `"creator_name":"` + strings.Repeat("x", 321) + `",`,
+			"over 80 letters": `"creator_name":"` + strings.Repeat("é", 81) + `",`,
+		} {
+			if _, err := readPortableManifest(t, strings.Replace(valid, `"creator_name":"",`, replacement, 1)); err == nil {
+				t.Errorf("%s accepted with creator_name %s", kind, name)
+			}
+		}
 	}
 }
 
-func TestPortableV9CourseAttributionValidationAndAtomicImport(t *testing.T) {
+func TestPortableCourseAttributionValidationAndAtomicImport(t *testing.T) {
 	name := ""
 	courses := []portableCourse{{ID: "source-course", Title: "Course", Visibility: "private", CreatorName: &name, Lessons: []portableCourseLesson{}}}
-	base := portableBundle{
-		Format: portableFormatV9, Cookbooks: []portableCookbook{}, Recipes: []portableRecipe{}, Bookmarks: []portableBookmark{},
-		Attributions:      []portableAttribution{{TargetKind: "course", TargetID: "source-course", SourceInstanceID: strings.Repeat("a", 32), CreatorID: strings.Repeat("b", 32), Role: "creator", Provenance: "claim"}},
-		CookbookBookmarks: json.RawMessage("[]"), CourseBookmarks: json.RawMessage("[]"), Courses: &courses,
+	base := completePortableBundle(portableBundle{
+		Attributions:             []portableAttribution{{TargetKind: "course", TargetID: "source-course", SourceInstanceID: strings.Repeat("a", 32), CreatorID: strings.Repeat("b", 32), Role: "creator", Provenance: "claim"}},
+		Courses:                  &courses,
 		OmittedCourseRecipeLinks: new(int),
-	}
+	})
 	if err := validatePortableBundle(base); err != nil {
-		t.Fatalf("valid v9 course attribution rejected: %v", err)
+		t.Fatalf("valid course attribution rejected: %v", err)
 	}
 	unknownCourse := base
 	unknownCourse.Attributions = append([]portableAttribution(nil), base.Attributions...)
@@ -197,16 +157,6 @@ func TestPortableV9CourseAttributionValidationAndAtomicImport(t *testing.T) {
 	if err := validatePortableBundle(duplicate); err == nil {
 		t.Fatal("duplicate course attribution accepted")
 	}
-	legacy := base
-	legacy.Format = portableFormatV8
-	legacyCourses := append([]portableCourse(nil), courses...)
-	legacyCourses[0].CreatorName = nil
-	legacy.Courses = &legacyCourses
-	legacy.Attributions = append([]portableAttribution(nil), base.Attributions...)
-	if err := validatePortableBundle(legacy); err == nil {
-		t.Fatal("v8 archive accepted a v9 course attribution target")
-	}
-
 	db := testDatabase(t)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('importer','importer@example.test','Importer','now');
 		CREATE TRIGGER reject_portable_course_claim BEFORE INSERT ON content_attributions WHEN NEW.course_id IS NOT NULL AND NEW.subject_kind='external_claim' BEGIN SELECT RAISE(ABORT,'injected course claim failure'); END`); err != nil {
@@ -224,6 +174,6 @@ func TestPortableV9CourseAttributionValidationAndAtomicImport(t *testing.T) {
 		t.Fatal(err)
 	}
 	if coursesAfterFailure != 0 || claimsAfterFailure != 0 {
-		t.Fatalf("failed v9 course attribution left partial import: courses=%d claims=%d", coursesAfterFailure, claimsAfterFailure)
+		t.Fatalf("failed course attribution left partial import: courses=%d claims=%d", coursesAfterFailure, claimsAfterFailure)
 	}
 }

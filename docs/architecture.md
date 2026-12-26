@@ -48,7 +48,7 @@ The tables are defined once, in `schema.sql`. An empty database is filled from i
 
 ### Background work
 
-Started in `main.go`: sign-in cleanup (hourly), trash and history cleanup (daily), and checking followed cookbooks (hourly).
+Started in `main.go`: sign-in cleanup (hourly), trash and history cleanup (daily), and checking followed sites (hourly).
 
 ### Requests to other sites
 

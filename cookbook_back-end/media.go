@@ -87,6 +87,11 @@ func (h mediaHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid_image_dimensions")
 		return
 	}
+	data, err = withoutHiddenDetails(data, format)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_image")
+		return
+	}
 	extension := map[string]string{"jpeg": ".jpg", "png": ".png", "webp": ".webp"}[format]
 	if err := os.MkdirAll(h.rootDir, 0700); err != nil {
 		writeError(w, http.StatusInternalServerError, "media_unavailable")

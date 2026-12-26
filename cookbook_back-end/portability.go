@@ -753,6 +753,14 @@ func (h apiHandler) importData(w http.ResponseWriter, r *http.Request) {
 		createdFiles = append(createdFiles, path)
 		content, err := readPortableEntry(entry, maxRecipeImageBytes)
 		if err == nil {
+			// The archive's reader checked that the extension matches the format.
+			content, err = withoutHiddenDetails(content, map[string]string{".jpg": "jpeg", ".png": "png", ".webp": "webp"}[ext])
+		}
+		if errors.Is(err, errPhotoStructure) {
+			writeError(w, http.StatusBadRequest, "invalid_import")
+			return
+		}
+		if err == nil {
 			err = os.WriteFile(path, content, 0600)
 		}
 		if err != nil {

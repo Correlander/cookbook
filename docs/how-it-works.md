@@ -54,6 +54,8 @@ Most confusion about this app comes from these.
 
 A photo is uploaded separately, after the recipe is saved. That is why a new recipe with a photo starts at version 2, and why a photo can fail while the recipe is safe. When that happens the form stays open and says so, and trying again adds the photo to the same recipe.
 
+Phones hide details in photo files, such as where and when a photo was taken. The program removes them before it stores a photo, also when importing an export. The picture itself isn't changed.
+
 ## Cooking a whole meal
 
 A **menu** is your own private list of recipes for one meal. **Cook this meal** takes a serving time and counts back to say when to start each dish, then shows every dish on one screen.

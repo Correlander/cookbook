@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"math/rand"
 	"net/http"
@@ -48,7 +49,11 @@ func TestExportAndImportCarryEveryPhotoOfALargeCookbook(t *testing.T) {
 	for i := range photoCount {
 		name := fmt.Sprintf("%032x.png", i+1)
 		title := fmt.Sprintf("Dish %d", i)
-		photos[title] = append(append(append([]byte{}, pixel...), padding...), byte(i))
+		// The bulk is picture data, because anything else is removed on import.
+		end := len(pixel) - 12
+		bulk := binary.BigEndian.AppendUint32(bytes.Clone(pixel[:end]), uint32(len(padding)+1))
+		bulk = append(append(append(bulk, "IDAT"...), padding...), byte(i), 0, 0, 0, 0)
+		photos[title] = append(bulk, pixel[end:]...)
 		if err := os.WriteFile(filepath.Join(mediaDir, name), photos[title], 0600); err != nil {
 			t.Fatal(err)
 		}

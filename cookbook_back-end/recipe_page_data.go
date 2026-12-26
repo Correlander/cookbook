@@ -104,16 +104,20 @@ func schemaRecipeFrom(item publicRecipeDetail, origin string) schemaRecipe {
 		result.Yield = strconv.Itoa(item.Servings)
 	}
 	for _, part := range item.Ingredients {
-		line := strings.TrimSpace(part.Quantity + " " + part.Name)
-		if part.Notes != "" {
-			line += ", " + part.Notes
-		}
-		result.Ingredients = append(result.Ingredients, line)
+		result.Ingredients = append(result.Ingredients, ingredientLine(part))
 	}
 	for _, step := range item.Steps {
 		result.Instructions = append(result.Instructions, schemaStep{Type: "HowToStep", Text: step.Text, Minutes: step.Minutes, HandsOff: step.HandsOff})
 	}
 	return result
+}
+
+func ingredientLine(part ingredient) string {
+	line := strings.TrimSpace(part.Quantity + " " + part.Name)
+	if part.Notes != "" {
+		line += ", " + part.Notes
+	}
+	return line
 }
 
 // schemaMinutes writes minutes the way schema.org expects, such as PT90M.

@@ -36,7 +36,7 @@ These go in `cookbook_back-end/.env` and take effect on restart.
 | `COOKBOOK_DATABASE` | `cookbook.db` | Database file. Its folder must exist. Compose sets this |
 | `COOKBOOK_MEDIA_DIR` | `media` beside the database | Photos. Compose sets this |
 
-Everything else is changed in the app under instance settings: public browsing, registration, courses, site name, colors, the signed-out home page, and how long version history and the audit log are kept (365 days by default). Public browsing is off by default. Turning it on while public recipes or cookbooks already exist asks for a second confirmation.
+Everything else is changed in the app under instance settings: public browsing, showing recipes on other websites, registration, courses, site name, colors, the signed-out home page, and how long version history and the audit log are kept (365 days by default). Public browsing is off by default. Turning it on while public recipes or cookbooks already exist asks for a second confirmation.
 
 ### Sending email with your own program
 

@@ -10,6 +10,9 @@ const admin = {
 };
 
 const settings = {
+  anonymous_home_preset: "library_first",
+  site_name: "Cookbook",
+  palette: "garden",
   public_instance: false,
   courses_enabled: false,
   registration_policy: "invite_only",
@@ -205,29 +208,6 @@ it("does not infer settings access from is_admin when the server capability deni
   render(<AdminSettingsRoot />);
 
   expect(await screen.findByRole("heading", { name: "Instance settings access required" })).toBeTruthy();
-  expect(fetchMock.mock.calls.some(([url]) => String(url) === "/api/admin/settings")).toBe(false);
-});
-
-it("fails closed with a retryable unsupported state when the server omits the capability", async () => {
-  const fetchMock = vi.fn((input: RequestInfo | URL) => {
-    const url = String(input);
-    if (url === "/api/auth/me") return Promise.resolve(jsonResponse({ ...admin, is_admin: false }));
-    if (url === "/api/instance/authority")
-      return Promise.resolve(jsonResponse({
-        is_instance_owner: true,
-        is_admin: false,
-        owner_claimed: true,
-        can_manage_instance_roles: true,
-      }));
-    return Promise.resolve(jsonResponse({}, 404));
-  });
-  vi.stubGlobal("fetch", fetchMock);
-
-  render(<AdminSettingsRoot />);
-
-  expect(await screen.findByRole("heading", { name: "Instance settings access unavailable" })).toBeTruthy();
-  expect(screen.getByText(/This server did not report the instance settings capability/)).toBeTruthy();
-  expect(screen.getByRole("button", { name: "Retry permissions" })).toBeTruthy();
   expect(fetchMock.mock.calls.some(([url]) => String(url) === "/api/admin/settings")).toBe(false);
 });
 

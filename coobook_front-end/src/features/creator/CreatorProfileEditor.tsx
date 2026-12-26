@@ -46,13 +46,6 @@ export default function CreatorProfileEditor({
         if (!active) return;
         if (cause instanceof CreatorProfileApiError && cause.status === 401)
           setSessionExpired(true);
-        else if (
-          cause instanceof CreatorProfileApiError &&
-          cause.status === 404
-        )
-          setError(
-            "This Cookbook server does not support creator profiles yet.",
-          );
         else setError("Could not load your creator profile. Try again.");
       })
       .finally(() => {

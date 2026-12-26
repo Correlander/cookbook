@@ -164,12 +164,9 @@ function HomeApp({ pathname }: { pathname: string }) {
               >
                 Add a recipe <Icon name="arrow" size={16} />
               </button>
-              {publicConfigState.status === "ready" &&
-                publicConfigState.config.menu_api && (
-                  <a className="text-link" href="/create?type=menus">
-                    Plan a meal
-                  </a>
-                )}
+              <a className="text-link" href="/create?type=menus">
+                Plan a meal
+              </a>
             </div>
           </section>
         ) : publicConfigState.status === "ready" ? (

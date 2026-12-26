@@ -10,7 +10,7 @@ import {
 import { afterEach, expect, it, vi } from "vitest";
 import App from "./App.tsx";
 import { AppSessionProvider } from "./app/AppSession.tsx";
-import { sampleRecipe } from "./test/samples.ts";
+import { sampleRecipe, samplePublicConfig } from "./test/samples.ts";
 
 function renderApp(pathname = window.location.pathname) {
   return render(
@@ -34,6 +34,7 @@ function publicConfig(
   anonymousHomePreset: "library_first" | "discovery_first" = "library_first",
 ) {
   return {
+    ...samplePublicConfig(),
     auth_methods: { email_link: emailLink, passkey },
     registration_policy: registrationPolicy,
     public_instance: publicInstance,
@@ -108,6 +109,7 @@ it("shows authenticated typed credits in Home cards as plain text and links them
           is_admin: false,
           owner_claimed: true,
           can_manage_instance_roles: false,
+          can_manage_instance_settings: false,
         }),
       );
     if (url === "/api/instance/owner-transfers")
@@ -986,6 +988,7 @@ it("keeps instance account management off Home", async () => {
           is_admin: false,
           owner_claimed: true,
           can_manage_instance_roles: false,
+          can_manage_instance_settings: false,
         }),
       );
     if (url === "/api/instance/owner-transfers")
@@ -1286,6 +1289,7 @@ it("closes auth-bound dialogs on sign-out so public sign-in can open", async () 
     visibility: "private",
     can_edit: true,
     can_delete: false,
+    can_manage_sharing: false,
     version: 1,
     created_at: "2026-01-01T00:00:00Z",
     updated_at: "2026-01-01T00:00:00Z",
@@ -1325,13 +1329,6 @@ it("closes auth-bound dialogs on sign-out so public sign-in can open", async () 
     await screen.findByRole("dialog", { name: "Edit recipe" }),
   ).toBeTruthy();
   expect(screen.queryByRole("group", { name: "Add to cookbooks" })).toBeNull();
-  expect(
-    (screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement)
-      .disabled,
-  ).toBe(true);
-  expect(
-    screen.getByText(/does not confirm safe cookbook sharing permissions/i),
-  ).toBeTruthy();
 
   fireEvent.click(screen.getByRole("button", { name: /account menu$/i }));
   fireEvent.click(await screen.findByRole("button", { name: "Sign out" }));
@@ -1475,6 +1472,7 @@ it("keeps both legacy cookbook anchors on the same useful section through sessio
           is_admin: false,
           owner_claimed: false,
           can_manage_instance_roles: false,
+          can_manage_instance_settings: false,
         }),
       );
     return Promise.resolve(jsonResponse({}, 404));

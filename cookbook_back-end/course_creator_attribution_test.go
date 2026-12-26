@@ -160,17 +160,8 @@ func TestCourseCreatorAttributionValidationRollbackAndUnknownChoice(t *testing.T
 	if unknown.Code != http.StatusCreated || json.Unmarshal(unknown.Body.Bytes(), &created) != nil || created.CreatorName != "" || len(created.CreatorAttributions) != 0 {
 		t.Fatalf("unknown choice should create no credit: status=%d body=%s", unknown.Code, unknown.Body)
 	}
-	omitted := callAPI(handler, http.MethodPost, "/api/courses", map[string]any{"title": "Legacy request", "visibility": "private"}, cookie)
+	omitted := callAPI(handler, http.MethodPost, "/api/courses", map[string]any{"title": "No choice", "visibility": "private"}, cookie)
 	if omitted.Code != http.StatusCreated || json.Unmarshal(omitted.Body.Bytes(), &created) != nil || created.CreatorName != "" || len(created.CreatorAttributions) != 0 {
-		t.Fatalf("omitted legacy choice should create no credit: status=%d body=%s", omitted.Code, omitted.Body)
-	}
-	if _, err := db.Exec(`UPDATE instance_settings SET courses_enabled=0 WHERE id=1`); err != nil {
-		t.Fatal(err)
-	}
-	config := publicConfigFor(db, testAuth(db))
-	response := callAPI(config, http.MethodGet, "/api/public/config", nil, nil)
-	var configBody map[string]any
-	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &configBody) != nil || configBody["courses_enabled"] != false || configBody["course_creator_attribution"] != true {
-		t.Fatalf("API capability must remain independent of courses_enabled: status=%d body=%s", response.Code, response.Body)
+		t.Fatalf("omitted choice should create no credit: status=%d body=%s", omitted.Code, omitted.Body)
 	}
 }

@@ -54,10 +54,10 @@ export default function AppNavigation({
   const { state: fetchedPublicConfig } = usePublicAuthConfig({ enabled: publicConfigState === undefined });
   const resolvedPublicConfigState = publicConfigState ?? fetchedPublicConfig;
   const name = resolvedPublicConfigState.status === "ready"
-    ? resolvedPublicConfigState.config.branding?.site_name ?? "Cookbook"
+    ? resolvedPublicConfigState.config.branding.site_name
     : "Cookbook";
   const palette = resolvedPublicConfigState.status === "ready"
-    ? resolvedPublicConfigState.config.branding?.palette ?? "garden"
+    ? resolvedPublicConfigState.config.branding.palette
     : "garden";
   useEffect(() => {
     document.documentElement.dataset.palette = palette;

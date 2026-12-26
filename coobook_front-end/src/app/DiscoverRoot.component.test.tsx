@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { renderToString } from "react-dom/server";
 import { afterEach, expect, it, vi } from "vitest";
 import DiscoverRoot from "./DiscoverRoot.tsx";
+import { samplePublicConfig } from "../test/samples.ts";
 
 function response(value: unknown, status = 200) {
   return new Response(JSON.stringify(value), { status, headers: { "Content-Type": "application/json" } });
@@ -9,6 +10,7 @@ function response(value: unknown, status = 200) {
 
 function publicConfig(overrides: Record<string, unknown> = {}) {
   return {
+    ...samplePublicConfig(),
     auth_methods: { email_link: true, passkey: false }, registration_policy: "invite_only",
     public_instance: false, courses_enabled: false, ...overrides,
   };
@@ -40,7 +42,7 @@ it("reads, writes and restores the selected type through the route query", async
     const url = String(input);
     if (url === "/api/auth/me") return Promise.resolve(response({ id: "u1", email: "u@example.test", display_name: "User", is_admin: false }));
     if (url === "/api/public/config") return Promise.resolve(response(publicConfig({ courses_enabled: true, public_instance: true })));
-    if (url === "/api/instance/authority") return Promise.resolve(response({ is_admin: false, is_instance_owner: false, owner_claimed: true, can_manage_instance_roles: false }));
+    if (url === "/api/instance/authority") return Promise.resolve(response({ is_admin: false, is_instance_owner: false, owner_claimed: true, can_manage_instance_roles: false, can_manage_instance_settings: false }));
     if (url === "/api/instance/owner-transfers") return Promise.resolve(response({ transfers: [] }));
     if (url.startsWith("/api/cookbooks?")) return Promise.resolve(response([]));
     if (url.startsWith("/api/public/cookbooks")) return Promise.resolve(response([]));

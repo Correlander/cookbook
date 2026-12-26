@@ -49,8 +49,8 @@ func TestAnonymousHomePresetSettingsUseOwnerAdminCapabilityAndRejectInvalidValue
 	if publicConfig.Code != http.StatusOK || publicConfig.Header().Get("Cache-Control") != "no-store" || json.Unmarshal(publicConfig.Body.Bytes(), &public) != nil || json.Unmarshal(publicConfig.Body.Bytes(), &projected) != nil {
 		t.Fatalf("public config status=%d cache=%q body=%s", publicConfig.Code, publicConfig.Header().Get("Cache-Control"), publicConfig.Body)
 	}
-	if len(public) != 8 || projected.AnonymousHomePreset != anonymousHomePresetDiscoveryFirst || !projected.MenuAPI || !projected.CourseCreatorAttribution || projected.Branding.SiteName != defaultSiteName || projected.Branding.Palette != defaultPalette {
-		t.Fatalf("public config preset/capabilities or safe field set are wrong: %+v body=%s", projected, publicConfig.Body)
+	if len(public) != 6 || projected.AnonymousHomePreset != anonymousHomePresetDiscoveryFirst || projected.Branding.SiteName != defaultSiteName || projected.Branding.Palette != defaultPalette {
+		t.Fatalf("public config preset or safe field set are wrong: %+v body=%s", projected, publicConfig.Body)
 	}
 	for _, forbidden := range []string{"public_recipes", "public_cookbooks", "public_courses"} {
 		if _, exists := public[forbidden]; exists {

@@ -46,11 +46,9 @@ function Probe({
           : "Cannot manage roles"}
       </p>
       <p>
-        {state.authority.can_manage_instance_settings === true
+        {state.authority.can_manage_instance_settings
           ? "Can manage settings"
-          : state.authority.can_manage_instance_settings === false
-            ? "Cannot manage settings"
-            : "Settings permission unavailable"}
+          : "Cannot manage settings"}
       </p>
     </>
   );
@@ -87,21 +85,6 @@ it("loads the exact server authority after authentication and retries failures",
     cache: "no-store",
   });
   expect(fetchMock).toHaveBeenCalledTimes(2);
-});
-
-it("does not infer settings access from owner status when the server omits the capability", async () => {
-  const fetchMock = vi.fn().mockResolvedValue(response({
-    is_instance_owner: true,
-    is_admin: false,
-    owner_claimed: true,
-    can_manage_instance_roles: true,
-  }));
-  vi.stubGlobal("fetch", fetchMock);
-
-  render(<Probe userID="owner" />);
-
-  expect(await screen.findByText("Can manage roles")).toBeTruthy();
-  expect(screen.getByText("Settings permission unavailable")).toBeTruthy();
 });
 
 it("does not fetch while unauthenticated and clears authority on logout", async () => {

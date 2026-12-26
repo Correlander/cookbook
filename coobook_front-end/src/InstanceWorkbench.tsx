@@ -172,7 +172,7 @@ export default function InstanceWorkbench() {
       canViewAccounts || incoming || authorityValue.is_instance_owner ||
       (!authorityValue.owner_claimed && authorityValue.is_admin) ||
       authorityValue.is_admin || authorityValue.can_manage_instance_roles ||
-      authorityValue.can_manage_instance_settings === true
+      authorityValue.can_manage_instance_settings
     ),
   );
 
@@ -198,7 +198,7 @@ export default function InstanceWorkbench() {
             {(authorityValue.is_instance_owner || incoming || (!authorityValue.owner_claimed && authorityValue.is_admin)) && <a href="#ownership">Ownership</a>}
             {authorityValue.is_admin && <a href="#invitations">Invitations</a>}
             {authorityValue.is_admin && <a href="#activity">Activity</a>}
-            {authorityValue.can_manage_instance_settings === true && <a href="/admin/settings#visibility">Settings</a>}
+            {authorityValue.can_manage_instance_settings && <a href="/admin/settings#visibility">Settings</a>}
           </nav>
         )}
         {notice && <p className="form-message" role="status">{notice}</p>}
@@ -337,19 +337,6 @@ export default function InstanceWorkbench() {
               />
               </div>
             )}
-            {authorityValue.can_manage_instance_settings === undefined && (
-              <section className="cookbook-dashboard" aria-labelledby="settings-capability-unavailable">
-                <h2 id="settings-capability-unavailable">Instance settings access unavailable</h2>
-                <p role="alert">
-                  This server did not report whether this account can manage instance settings.
-                  Update server support, then check permissions again.
-                </p>
-                <button className="text-link" type="button" onClick={authority.retry}>
-                  Retry permissions
-                </button>
-              </section>
-            )}
-
             {authorityValue.is_admin && (
               <>
                 <div id="invitations" className="instance-section-target">

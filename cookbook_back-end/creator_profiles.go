@@ -9,6 +9,8 @@ import (
 	"unicode/utf8"
 )
 
+const maxCreatorNameBytes = 320
+
 type creatorProfile struct {
 	ID         string `json:"id"`
 	PublicName string `json:"public_name"`
@@ -24,7 +26,7 @@ type creatorProfileEnvelope struct {
 
 func normalizeCreatorProfileInput(publicName, bio, visibility string) (string, string, string, error) {
 	publicName = strings.TrimSpace(publicName)
-	if (visibility != string(visibilityPrivate) && visibility != "instance") || !utf8.ValidString(publicName) || strings.ContainsRune(publicName, '\x00') || utf8.RuneCountInString(publicName) > 80 || len(publicName) > 320 {
+	if (visibility != string(visibilityPrivate) && visibility != "instance") || !utf8.ValidString(publicName) || strings.ContainsRune(publicName, '\x00') || utf8.RuneCountInString(publicName) > 80 || len(publicName) > maxCreatorNameBytes {
 		return "", "", "", errors.New("invalid public name")
 	}
 	if visibility == "instance" && utf8.RuneCountInString(publicName) < 1 {

@@ -101,7 +101,7 @@ Publishing also requires you to have a creator profile with a name.
 
 The other side needs no keys, approval or accounts.
 
-A catalogue lists at most 2,000 recipes, or 8 MB. On a larger site only the most recently changed ones can be followed, and the choosing screen says so.
+A long catalogue comes in pages, and your site always reads all of them. So following a whole site or cookbook brings every public recipe in it, and one that is missing really was taken back. If any page can't be read, nothing changes until the next check. A page holds up to 2,000 recipes or 8 MB, and your site reads up to 10 pages. A larger site can't be followed.
 
 ### Things that may surprise you
 

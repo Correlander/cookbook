@@ -339,7 +339,7 @@ func TestFollowedRecipesSurviveTheOtherSiteBeingBroken(t *testing.T) {
 		"redirect":       answer(http.StatusFound, ""),
 		"other JSON":     answer(http.StatusOK, `{"recipes":[]}`),
 		"a blog's feed":  answer(http.StatusOK, `{"version":"https://jsonfeed.org/version/1.1","title":"Blog","items":[]}`),
-		"future version": answer(http.StatusOK, `{"version":"https://jsonfeed.org/version/2","title":"Chef Ana","_cookbook":{"cookbooks":[],"recipe_count":0},"items":[]}`),
+		"future version": answer(http.StatusOK, `{"version":"https://jsonfeed.org/version/2","title":"Chef Ana","_cookbook":{"cookbooks":[]},"items":[]}`),
 		"too large":      answer(http.StatusOK, strings.Repeat(" ", maxCatalogueRead+1)),
 	} {
 		sites.network.broken = broken
@@ -440,7 +440,7 @@ func TestUnusableRecipeInACatalogueDoesNotBlockTheOthers(t *testing.T) {
 		return `{"_cookbook":{"recipe_id":"` + id + `","cookbook_ids":[],"recipe":` + recipe + `}}`
 	}
 	good := entry("good", `{"name":"Good"}`)
-	body := `{"version":"https://jsonfeed.org/version/1.1","title":"S","_cookbook":{"cookbooks":[{"id":"../b","title":"Bad id"},{"id":"b","title":"B"}],"recipe_count":7},"items":[` + strings.Join([]string{
+	body := `{"version":"https://jsonfeed.org/version/1.1","title":"S","_cookbook":{"cookbooks":[{"id":"../b","title":"Bad id"},{"id":"b","title":"B"}]},"items":[` + strings.Join([]string{
 		entry("../x", `{"name":"Bad id"}`), entry("no-title", `{}`), `{"id":"plain blog post"}`,
 		entry("slow", `{"name":"Slow","recipeInstructions":[{"text":"Wait","cookbookMinutes":-5}]}`),
 		entry("odd-time", `{"name":"Odd","cookTime":"P1D"}`), good, good,
@@ -616,5 +616,126 @@ func TestSavedCopyOfAFollowedRecipeIsTheReadersOwnAndCreditsTheCook(t *testing.T
 	var source string
 	if err := sites.family.QueryRow(`SELECT source_recipe_id FROM recipes WHERE owner_id='admin'`).Scan(&source); err != nil || source != longSource {
 		t.Fatalf("imported copy source=%q err=%v import=%d %s", source, err, imported.Code, imported.Body)
+	}
+}
+
+// shareBigArchive gives the chef more newer public recipes than one page of the
+// catalogue holds. They are in no cookbook.
+func shareBigArchive(t *testing.T, sites *followSites, count int) {
+	t.Helper()
+	mustExec(t, sites.chef, `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<?)
+		INSERT INTO recipes(id,owner_id,creator_name,title,visibility,edit_policy,created_at,updated_at)
+		SELECT printf('archive-%05d',i),'ana','Chef Ana',printf('Archive %05d',i),'public','owner_only',printf('now+%05d',i/3),'2026-03-01' FROM n`, count)
+	mustExec(t, sites.chef, `INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) SELECT id,'published','now' FROM recipes WHERE id LIKE 'archive-%'`)
+}
+
+func TestFollowedRecipesStayWhenTheSiteOutgrowsOnePage(t *testing.T) {
+	sites := newFollowSites(t)
+	shareMoreRecipes(t, sites)
+	start := time.Now()
+	site := sites.choose(`"cookbook_ids":["chef-book"],"recipe_ids":["rye"]`)
+	shareBigArchive(t, sites, 2*catalogueMaxRecipes)
+
+	sites.check(start.Add(2 * time.Hour))
+	if got := recipeNews(sites.read(site.ID)); got != "Carbonara,Pesto,Rye" {
+		t.Fatalf("after the site grew = %q", got)
+	}
+	mustExec(t, sites.chef, `UPDATE recipes SET title='Seeded rye' WHERE id='rye'; UPDATE recipes SET visibility='private' WHERE id='pesto'`)
+	sites.check(start.Add(4 * time.Hour))
+	if got := recipeNews(sites.read(site.ID)); got != "Carbonara,Seeded rye:changed" {
+		t.Fatalf("after one recipe changed and one was taken back = %q", got)
+	}
+
+	offer := sites.look(chefSite + "/recipe?id=focaccia")
+	if want := 2*catalogueMaxRecipes + 4; len(offer.Recipes) != want || !slices.Equal(offer.Choices.RecipeIDs, []string{"rye", "focaccia"}) {
+		t.Fatalf("offer = %d recipes, ticked %v, want %d", len(offer.Recipes), offer.Choices.RecipeIDs, want)
+	}
+	if everything := sites.choose(`"everything":true,"cookbook_ids":[],"recipe_ids":[]`); everything.RecipeCount != len(offer.Recipes) {
+		t.Fatalf("following everything brought %d of %d recipes", everything.RecipeCount, len(offer.Recipes))
+	}
+}
+
+func TestAnInterruptedOrOddCatalogueTakesNothingAway(t *testing.T) {
+	sites := newFollowSites(t)
+	site := sites.follow()
+	shareBigArchive(t, sites, catalogueMaxRecipes)
+	normal := &siteTransport{site: sites.network.site}
+	onLaterPages := func(answer func(*http.Request) (*http.Response, error)) func(*http.Request) (*http.Response, error) {
+		return func(r *http.Request) (*http.Response, error) {
+			if r.URL.Query().Has("after") {
+				return answer(r)
+			}
+			return normal.RoundTrip(r)
+		}
+	}
+	page := func(next string) func(*http.Request) (*http.Response, error) {
+		return func(r *http.Request) (*http.Response, error) {
+			if "https://"+r.URL.Host != chefSite {
+				t.Errorf("a next page led to %s", r.URL)
+			}
+			response := httptest.NewRecorder()
+			_ = json.NewEncoder(response).Encode(catalogue{Version: catalogueVersion, Title: "Chef Ana", NextURL: next, Cookbook: catalogueSite{Cookbooks: []catalogueBook{}}})
+			return response.Result(), nil
+		}
+	}
+	for name, broken := range map[string]func(*http.Request) (*http.Response, error){
+		"connection lost":   func(*http.Request) (*http.Response, error) { return nil, errors.New("connection lost") },
+		"endless pages":     page("https://elsewhere.cookbook-fixture.com" + catalogueAddress + "?after=x"),
+		"no place to go on": page(chefSite + catalogueAddress),
+	} {
+		sites.network.broken = onLaterPages(broken)
+		sites.request(followerAdmin, http.MethodPost, "/api/following/"+site.ID+"/check", "")
+		if after := sites.read(site.ID); after.State != "unreachable" || recipeNews(after) != "Carbonara,Pesto" {
+			t.Errorf("%s: state=%s recipes=%q", name, after.State, recipeNews(after))
+		}
+	}
+
+	// The cook saves a recipe from the second page while the first is being read.
+	sites.network.broken = onLaterPages(func(r *http.Request) (*http.Response, error) {
+		mustExec(t, sites.chef, `UPDATE recipes SET title='Pesto with peas',updated_at='2027-01-01' WHERE id='pesto'`)
+		return normal.RoundTrip(r)
+	})
+	sites.request(followerAdmin, http.MethodPost, "/api/following/"+site.ID+"/check", "")
+	if after := sites.read(site.ID); after.State != "ok" || recipeNews(after) != "Pesto with peas:changed,Carbonara" {
+		t.Errorf("edited halfway: state=%s recipes=%q", after.State, recipeNews(after))
+	}
+}
+
+func TestEveryPageOfTheCatalogueKeepsItsLimitsAndHidesWhatIsPrivate(t *testing.T) {
+	sites := newFollowSites(t)
+	shareBigArchive(t, sites, 40)
+	mustExec(t, sites.chef, `UPDATE recipes SET ingredients_json=json_array(json_object('name',printf('%.*c',500000,'x'))) WHERE id LIKE 'archive-%'`)
+	seen, pages := map[string]int{}, 0
+	for address := catalogueAddress; address != ""; pages++ {
+		response := httptest.NewRecorder()
+		sites.network.site.ServeHTTP(response, httptest.NewRequest(http.MethodGet, address, nil))
+		var list catalogue
+		if response.Code != http.StatusOK || response.Body.Len() > maxCatalogueRead || json.Unmarshal(response.Body.Bytes(), &list) != nil || len(list.Items) == 0 || pages > 40 {
+			t.Fatalf("page %d = %d, %d bytes", pages, response.Code, response.Body.Len())
+		}
+		for _, raw := range list.Items {
+			var item catalogueItem
+			if err := json.Unmarshal(raw, &item); err != nil {
+				t.Fatal(err)
+			}
+			seen[item.Cookbook.RecipeID]++
+		}
+		address = strings.TrimPrefix(list.NextURL, testAuth(sites.chef).origin)
+	}
+	if pages < 3 || len(seen) != 42 {
+		t.Fatalf("%d pages held %d recipes, want 42 on several pages", pages, len(seen))
+	}
+	for id, times := range seen {
+		if times != 1 || strings.HasSuffix(id, "-sauce") {
+			t.Errorf("%s was listed %d times", id, times)
+		}
+	}
+}
+
+func TestFollowedCookMayHaveTheLongestNameThisAppAllows(t *testing.T) {
+	sites := newFollowSites(t)
+	mustExec(t, sites.chef, `UPDATE recipes SET creator_name=? WHERE id='pesto'`, strings.Repeat("𠮷", 80))
+	if got := recipeNews(sites.follow()); got != "Carbonara,Pesto" {
+		t.Fatalf("followed recipes = %q", got)
 	}
 }

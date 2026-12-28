@@ -257,6 +257,13 @@ CREATE TABLE recipe_share_links (
   created_at TEXT NOT NULL
 );
 
+-- However a recipe gets a new owner or goes to the trash, its link stops.
+-- Whoever owns it next decides afresh who can read it.
+CREATE TRIGGER recipe_share_link_stops
+AFTER UPDATE OF owner_id,deleted_at ON recipes
+WHEN NEW.owner_id<>OLD.owner_id OR NEW.deleted_at IS NOT NULL
+BEGIN DELETE FROM recipe_share_links WHERE recipe_id=NEW.id; END;
+
 CREATE TABLE cookbook_recipes (
   cookbook_id TEXT NOT NULL REFERENCES cookbooks(id) ON DELETE CASCADE,
   recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,

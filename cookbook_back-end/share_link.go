@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/hex"
@@ -66,7 +65,7 @@ func (h apiHandler) recipeShareLink(w http.ResponseWriter, r *http.Request) {
 			ON CONFLICT(recipe_id) DO UPDATE SET token_hash=excluded.token_hash,created_at=excluded.created_at`, recipeID, shareTokenHash(link.Token), link.CreatedAt)
 	case http.MethodDelete:
 		link.CreatedAt = ""
-		err = deleteRecipeShareLink(r.Context(), tx, recipeID)
+		_, err = tx.ExecContext(r.Context(), `DELETE FROM recipe_share_links WHERE recipe_id=?`, recipeID)
 	}
 	if err == nil {
 		err = tx.Commit()
@@ -76,11 +75,6 @@ func (h apiHandler) recipeShareLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, link)
-}
-
-func deleteRecipeShareLink(ctx context.Context, tx *sql.Tx, recipeID string) error {
-	_, err := tx.ExecContext(ctx, `DELETE FROM recipe_share_links WHERE recipe_id=?`, recipeID)
-	return err
 }
 
 func shareTokenHash(token string) string {

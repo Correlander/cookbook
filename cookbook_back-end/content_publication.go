@@ -483,9 +483,6 @@ func boolInt(value bool) int {
 	return 0
 }
 
-// advanceLifecyclePolicy withdraws a recipe that moves to the trash, comes back
-// from it or changes owner, and stops its private link. Whoever owns it next
-// decides afresh who can read it.
 func advanceLifecyclePolicy(ctx context.Context, tx *sql.Tx, record recipePublicationRecord, actorID string) error {
 	updatedAt, err := nextPublicationTime(record.RawUpdatedAt)
 	if err != nil {
@@ -509,5 +506,5 @@ func advanceLifecyclePolicy(ctx context.Context, tx *sql.Tx, record recipePublic
 	if changed != 1 {
 		return errors.New("recipe publication policy changed during lifecycle action")
 	}
-	return deleteRecipeShareLink(ctx, tx, record.Policy.RecipeID)
+	return nil
 }

@@ -204,6 +204,10 @@ func TestPrivateLinkStopsWhenItShould(t *testing.T) {
 		"given to someone else": func(s *shareTestSite) *httptest.ResponseRecorder {
 			return s.call("owner", http.MethodPost, "/api/recipes/stew/transfer", map[string]string{"email": "viewer@example.test"})
 		},
+		"given away in bulk": func(s *shareTestSite) *httptest.ResponseRecorder {
+			mustExec(s.t, s.db, `UPDATE recipes SET owner_id='viewer' WHERE owner_id='owner'`)
+			return httptest.NewRecorder()
+		},
 		"moved to the trash": func(s *shareTestSite) *httptest.ResponseRecorder {
 			return s.call("owner", http.MethodDelete, "/api/recipes/stew", nil)
 		},

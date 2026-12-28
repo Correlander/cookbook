@@ -93,6 +93,7 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 	passkeys := passkeyHandler{db: db, webauthn: auth.webauthn, secureCookies: auth.secureCookies, trustedProxies: cfg.trustedProxies}
 	sessions := sessionHandler{db: db, secureCookies: auth.secureCookies}
 	media := mediaHandler{db: db, rootDir: cfg.mediaDir}
+	shared := sharedRecipeHandler{db: db, mediaDir: cfg.mediaDir}
 	courses := func(next http.HandlerFunc) http.HandlerFunc { return whenCoursesEnabled(db, next) }
 
 	return []route{
@@ -120,6 +121,8 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"GET /api/public/recipe-page-data", anyone, recipePageDataHandler{db: db, origin: auth.origin}.ServeHTTP},
 		{"GET " + embedAddress, anyone, embedHandler{db: db, origin: auth.origin}.ServeHTTP},
 		{"GET " + embedPhotoAddress, anyone, (&embedPhotoHandler{db: db, mediaDir: cfg.mediaDir}).ServeHTTP},
+		{"GET " + sharedRecipeAddress, anyone, shared.recipe},
+		{"GET " + sharedPhotoAddress, anyone, shared.photo},
 		{"GET /api/public/cookbooks", anyone, publicCookbooksHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks/{id}", anyone, publicCookbookByIDHandler{db: db}.ServeHTTP},
 		{"GET /api/public/cookbooks/{id}/recipes", anyone, publicCookbookRecipesHandler{db: db}.ServeHTTP},
@@ -137,6 +140,9 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"POST /api/recipes/{id}/restore", signedIn, api.restoreTrashedRecipe},
 		{"GET /api/recipes/{id}/publication", signedIn, api.recipePublication},
 		{"PUT /api/recipes/{id}/publication", signedIn, api.recipePublication},
+		{"GET /api/recipes/{id}/share-link", signedIn, api.recipeShareLink},
+		{"POST /api/recipes/{id}/share-link", signedIn, api.recipeShareLink},
+		{"DELETE /api/recipes/{id}/share-link", signedIn, api.recipeShareLink},
 		{"POST /api/recipes/{id}/fork", signedIn, api.forkRecipe},
 		{"POST /api/recipes/{id}/transfer", recentlySignedIn, api.transferRecipe},
 		{"GET /api/recipes/{id}/revisions", signedIn, api.recipeRevisions},

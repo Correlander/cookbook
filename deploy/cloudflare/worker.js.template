@@ -19,6 +19,7 @@ const staticDocuments = new Map([
   ['/discover', '/discover.html'],
   ['/create', '/create.html'],
   ['/following', '/following.html'],
+  ['/shared', '/shared.html'],
 ])
 
 export default {

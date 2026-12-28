@@ -8,9 +8,8 @@ import (
 type visibility string
 
 const (
-	visibilityPrivate  visibility = "private"
-	visibilityPublic   visibility = "public"
-	visibilityUnlisted visibility = "unlisted"
+	visibilityPrivate visibility = "private"
+	visibilityPublic  visibility = "public"
 )
 
 type role string

@@ -16,12 +16,11 @@ func TestPublicCookbooksExposeOnlyPublicResources(t *testing.T) {
 		('private-book','owner','Private book','Keep this private','private','now','2026-01-03');
 		INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES
 		('public-recipe','owner','Owner','Public soup','','[]','[]','[]','public','owner_only','now','2026-01-02'),
-		('private-recipe','owner','Owner','Secret soup','','[]','[]','[]','private','owner_only','now','2026-01-03'),
-		('unlisted-recipe','owner','Owner','Unlisted soup','','[]','[]','[]','unlisted','owner_only','now','2026-01-01');
+		('private-recipe','owner','Owner','Secret soup','','[]','[]','[]','private','owner_only','now','2026-01-03');
 		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
-		('public-recipe','published','now'),('private-recipe','unpublished','now'),('unlisted-recipe','unpublished','now');
+		('public-recipe','published','now'),('private-recipe','unpublished','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES
-		('public-book','public-recipe','owner','now'),('public-book','private-recipe','owner','now'),('public-book','unlisted-recipe','owner','now'),('private-book','public-recipe','owner','now')`)
+		('public-book','public-recipe','owner','now'),('public-book','private-recipe','owner','now'),('private-book','public-recipe','owner','now')`)
 	if err != nil {
 		t.Fatal(err)
 	}

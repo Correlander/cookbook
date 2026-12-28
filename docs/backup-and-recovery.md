@@ -21,6 +21,8 @@ This stops Cookbook, copies everything, and starts it again if it was running. T
 
 This checks the archive, stops Cookbook, and **replaces** the current database and photos. It doesn't back up what it replaces, so make a backup first if you might want it. Then it checks the copied files, and starts Cookbook again if it was running.
 
+Restoring also brings back private links to recipes that were stopped after the backup was made. Turn off private links in instance settings if that matters.
+
 If something fails after the replacement has started, Cookbook stays stopped so you can look.
 
 Practice a restore on a spare machine before you need one.

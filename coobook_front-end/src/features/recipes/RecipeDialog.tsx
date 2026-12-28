@@ -208,6 +208,8 @@ interface RecipeDialogProps {
   canFork: boolean;
   presentation?: "dialog" | "page";
   publicRead?: boolean;
+  /** Set when someone opened the recipe with its private link, which only allows reading. */
+  sharedByLink?: boolean;
   /** Set when the recipe lives on another Cookbook site that this one follows. */
   followedFrom?: { source: string; host: string; url: string; onCopy: () => Promise<void> };
   bookmark?: RecipeBookmarkView;
@@ -232,6 +234,7 @@ function RecipeDialog({
   canFork,
   presentation = "dialog",
   publicRead = false,
+  sharedByLink = false,
   followedFrom,
   bookmark,
   onBookmarkChange,
@@ -339,6 +342,8 @@ function RecipeDialog({
             </p>
           ) : followedFrom ? (
             <p className="dialog-note">From {followedFrom.source}</p>
+          ) : sharedByLink ? (
+            <p className="dialog-note">Shared with you by private link</p>
           ) : publicRead ? (
             <p className="dialog-note">Public on this instance</p>
           ) : (
@@ -427,7 +432,7 @@ function RecipeDialog({
               </ol>
             </div>
           </div>
-          <div className="recipe-actions">
+          {!sharedByLink && <div className="recipe-actions">
             {canEdit && localRecipe && (
               <button className="text-link" onClick={() => onEdit(currentRecipe)}>
                 Edit recipe
@@ -496,7 +501,7 @@ function RecipeDialog({
                 onBookmarkChange?.(nextBookmark, created, removed);
               }}
             />}
-            {!followedFrom && <ShareRecipe key={recipe.id} recipeID={recipe.id} title={recipe.title} />}
+            {!followedFrom && <ShareRecipe key={recipe.id} recipeID={recipe.id} title={recipe.title} isOwner={localRecipe && currentRecipe.can_manage_sharing === true} />}
             {presentation === "dialog" && (
               <a
                 className="text-link"
@@ -505,7 +510,7 @@ function RecipeDialog({
                 Open recipe page
               </a>
             )}
-          </div>
+          </div>}
           {localRecipe && (canEdit || canDelete || (currentUserID && currentRecipe.owner_id === currentUserID)) && (
             <details className="recipe-manage">
               <summary>Manage recipe</summary>

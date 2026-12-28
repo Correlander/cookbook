@@ -70,7 +70,7 @@ To sign in, set `COOKBOOK_EMAIL_COMMAND` to a script that saves its input, which
 - Do the change asked for. Don't add a feature flag, capability check, compatibility path, or new state unless asked.
 - Look for an existing helper, then the standard library or an existing dependency, before writing your own. Ask before adding a dependency.
 - Following is the only way recipes move between sites. It reads other sites through `buildOutboundClient`, which refuses private network addresses; use that for any new outside request.
-- `unlisted` behaves like `private` for non-members. Don't turn it into link sharing unless asked.
+- A private link opens one recipe and its photo, through `share_link.go` only. Don't add it to the general read rules, or let it open history, cookbooks, copies or embeds.
 - Never weaken or delete a test to get a pass. Say what failed.
 
 ## Documentation

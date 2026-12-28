@@ -19,6 +19,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
   const [publicInstance, setPublicInstance] = useState(false);
   const [coursesEnabled, setCoursesEnabled] = useState(false);
   const [embedsEnabled, setEmbedsEnabled] = useState(false);
+  const [shareLinksEnabled, setShareLinksEnabled] = useState(false);
   const [registrationPolicy, setRegistrationPolicy] =
     useState<RegistrationPolicy>("invite_only");
   const [revisionRetention, setRevisionRetention] = useState(365);
@@ -58,6 +59,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
     setPublicInstance(next.public_instance);
     setCoursesEnabled(next.courses_enabled);
     setEmbedsEnabled(next.embeds_enabled);
+    setShareLinksEnabled(next.share_links_enabled);
     setRegistrationPolicy(next.registration_policy);
     setRevisionRetention(next.revision_retention_days);
     setAuditRetention(next.audit_retention_days);
@@ -124,6 +126,8 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
         payload.courses_enabled = coursesEnabled;
       if (embedsEnabled !== settings.embeds_enabled)
         payload.embeds_enabled = embedsEnabled;
+      if (shareLinksEnabled !== settings.share_links_enabled)
+        payload.share_links_enabled = shareLinksEnabled;
       if (registrationPolicy !== settings.registration_policy)
         payload.registration_policy = registrationPolicy;
       if (Number(revisionRetention) !== settings.revision_retention_days)
@@ -357,6 +361,23 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
               </span>
             </label>
           )}
+          <label className="admin-settings-option" htmlFor="share-links-enabled">
+            <input
+              id="share-links-enabled"
+              type="checkbox"
+              checked={shareLinksEnabled}
+              onChange={(event) => setShareLinksEnabled(event.target.checked)}
+            />
+            <span>
+              <strong>Let people share a recipe by private link</strong>
+              <small>
+                Anyone who has the link can read that one recipe without an
+                account, even if this site is private. Only the recipe’s owner
+                can make one. Turning this off stops every link, and turning it
+                on again brings them back.
+              </small>
+            </span>
+          </label>
           <label className="admin-settings-option" htmlFor="embeds-enabled">
             <input
               id="embeds-enabled"

@@ -65,7 +65,7 @@ func TestEmbedsAreOffUntilTheSiteAllowsThemAndOnlyShowPublicRecipes(t *testing.T
 	expect("before it is allowed", "public", http.StatusNotFound)
 	change(`UPDATE instance_settings SET embeds_enabled=1`)
 	expect("allowed", "public", http.StatusOK)
-	for _, id := range []string{"private", "unlisted", "unpublished", "withdrawn", "deleted", "missing", ""} {
+	for _, id := range []string{"private", "unpublished", "withdrawn", "deleted", "missing", ""} {
 		expect("allowed", id, http.StatusNotFound)
 	}
 	hidden := publicRecipeDetailRequest(handler, http.MethodGet, embedAddress+"?id=private&full", nil).Body.String()

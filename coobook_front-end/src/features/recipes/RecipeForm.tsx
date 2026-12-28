@@ -581,18 +581,11 @@ function RecipeFormInstance({
                 }}
               >
                 <option value="private">Only me and people in its cookbooks</option>
-                <option value="unlisted">Unlisted</option>
                 {!recipe && (
                   <option value="public_unpublished">Public, but hidden until I publish it</option>
                 )}
                 <option value="public">{recipe ? "Public" : "Anyone who visits this Cookbook"}</option>
               </select>
-              {audience === "unlisted" && (
-                <p className="field-hint">
-                  Unlisted recipes open only for you and people in its
-                  cookbooks. A link alone doesn’t open them.
-                </p>
-              )}
             </>
           )}
           <button

@@ -14,8 +14,10 @@ import CookbookForm from "./CookbookForm.tsx";
 import CookbookMembers from "./CookbookMembers.tsx";
 import {
   COOKBOOK_PAGE_SIZE,
+  deleteCookbook,
   listCookbookRecipes,
   listPublicCookbookRecipes,
+  removeCookbookMember,
   removeCookbookRecipe,
 } from "./cookbookApi.ts";
 
@@ -59,12 +61,14 @@ export default function CookbookDetail({
   const [error, setError] = useState("");
   const [editOpen, setEditOpen] = useState(false);
   const [membersOpen, setMembersOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const filterKeyRef = useRef("");
   const filterKey = query.trim() + ":" + sort + ":" + tag.trim();
   filterKeyRef.current = filterKey;
   const publicBook = isPublicCookbook(book) ? book : null;
   const ownerID = "owner_id" in book ? book.owner_id : null;
   const ownsBook = !isPublic && currentUserID !== null && ownerID === currentUserID;
+  const isMember = !isPublic && "is_member" in book && book.is_member === true;
   const canAddRecipes = !isPublic && "can_add_recipes" in book && book.can_add_recipes === true;
 
   useEffect(() => {
@@ -135,6 +139,35 @@ export default function CookbookDetail({
     }
   }
 
+  async function goAway(question: string, action: () => Promise<void>, failure: string) {
+    if (!window.confirm(question)) return;
+    setError("");
+    setLeaving(true);
+    try {
+      await action();
+      window.location.assign(backHref(returnQuery));
+    } catch (goError: unknown) {
+      setError(errorMessage(goError, failure));
+      setLeaving(false);
+    }
+  }
+
+  function deleteBook() {
+    return goAway(
+      `Delete ${book.title}? Its members lose the recipes they could only read here. No recipe is deleted: each stays with its owner. This can’t be undone.`,
+      () => deleteCookbook(book.id),
+      "Could not delete this cookbook.",
+    );
+  }
+
+  function leaveBook(userID: string) {
+    return goAway(
+      `Leave ${book.title}? You will no longer see it, and the recipes you added will leave it too. To come back, you need a new invitation.`,
+      () => removeCookbookMember(book.id, userID, "Could not leave this cookbook."),
+      "Could not leave this cookbook.",
+    );
+  }
+
   async function removeRecipe(recipe: CookbookRecipe) {
     if (
       !window.confirm(
@@ -186,7 +219,25 @@ export default function CookbookDetail({
             >
               Share and manage members
             </button>
+            <button
+              className="text-link"
+              type="button"
+              disabled={leaving}
+              onClick={() => void deleteBook()}
+            >
+              Delete cookbook
+            </button>
           </div>
+        )}
+        {isMember && currentUserID && (
+          <button
+            className="text-link"
+            type="button"
+            disabled={leaving}
+            onClick={() => void leaveBook(currentUserID)}
+          >
+            Leave cookbook
+          </button>
         )}
       </div>
       <CookbookBookmarkAction

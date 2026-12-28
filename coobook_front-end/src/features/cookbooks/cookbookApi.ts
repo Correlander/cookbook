@@ -215,10 +215,22 @@ export async function updateCookbookMember(
   );
 }
 
-export async function removeCookbookMember(cookbookID: string, userID: string) {
+export async function deleteCookbook(cookbookID: string) {
+  await send(
+    `/api/cookbooks/${encodeURIComponent(cookbookID)}`,
+    "Could not delete this cookbook.",
+    { method: "DELETE" },
+  );
+}
+
+export async function removeCookbookMember(
+  cookbookID: string,
+  userID: string,
+  failure = "Could not remove this member.",
+) {
   await send(
     `/api/cookbooks/${cookbookID}/members?user_id=${encodeURIComponent(userID)}`,
-    "Could not remove this member.",
+    failure,
     { method: "DELETE" },
   );
 }

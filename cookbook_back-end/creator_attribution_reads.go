@@ -183,8 +183,8 @@ func readCookbookDetails(ctx context.Context, queryer contentQueryer, actorID st
 		ids = append(ids, id)
 	}
 	var placeholders strings.Builder
-	args := make([]any, 0, len(ids)+4)
-	args = append(args, actorID, actorID)
+	args := make([]any, 0, len(ids)+5)
+	args = append(args, actorID, actorID, actorID)
 	for index, id := range ids {
 		if index > 0 {
 			placeholders.WriteByte(',')
@@ -193,7 +193,7 @@ func readCookbookDetails(ctx context.Context, queryer contentQueryer, actorID st
 		args = append(args, id)
 	}
 	args = append(args, actorID, actorID)
-	rows, err := queryer.QueryContext(ctx, `SELECT c.id,c.owner_id,c.title,c.description,c.visibility,c.created_at,c.updated_at,`+cookbookContributorPredicate+`
+	rows, err := queryer.QueryContext(ctx, `SELECT c.id,c.owner_id,c.title,c.description,c.visibility,c.created_at,c.updated_at,`+cookbookContributorPredicate+`,`+cookbookMemberPredicate+`
 		FROM cookbooks c JOIN instance_settings s ON s.id=1
 		WHERE c.id IN (`+placeholders.String()+`) AND `+cookbookActorReadPredicate+`
 		ORDER BY c.id`, args...)
@@ -203,7 +203,7 @@ func readCookbookDetails(ctx context.Context, queryer contentQueryer, actorID st
 	visibleIDs := make([]string, 0, len(ids))
 	for rows.Next() {
 		var item cookbook
-		if err := rows.Scan(&item.ID, &item.OwnerID, &item.Title, &item.Description, &item.Visibility, &item.CreatedAt, &item.UpdatedAt, &item.CanAddRecipes); err != nil {
+		if err := rows.Scan(&item.ID, &item.OwnerID, &item.Title, &item.Description, &item.Visibility, &item.CreatedAt, &item.UpdatedAt, &item.CanAddRecipes, &item.IsMember); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan cookbook details: %w", err)
 		}

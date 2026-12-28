@@ -96,6 +96,9 @@ const cookbookActorReadPredicate = `(c.owner_id=? OR EXISTS(SELECT 1 FROM cookbo
 // cookbook: its owner and its editors.
 const cookbookContributorPredicate = `(c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=? AND m.role='editor'))`
 
+// cookbookMemberPredicate says who was invited into a cookbook. Its owner wasn't.
+const cookbookMemberPredicate = `EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?)`
+
 func canAddRecipesToCookbook(ctx context.Context, queryer contentQueryer, cookbookID, accountID string) (bool, error) {
 	var allowed bool
 	err := queryer.QueryRowContext(ctx, `SELECT `+cookbookContributorPredicate+` FROM cookbooks c WHERE c.id=?`, accountID, accountID, cookbookID).Scan(&allowed)

@@ -304,3 +304,37 @@ it("lets the cookbook's owner take out a relative's recipe after confirming", as
   expect(removed).toEqual(["/api/cookbooks/cookbook-1/recipes/recipe-2"]);
   expect(screen.getByRole("link", { name: "Open Tomato soup" })).toBeTruthy();
 });
+
+it("asks before the owner deletes a cookbook, and says when it failed", async () => {
+  const removed = stubFamilyCookbook([recipe]);
+  const confirm = vi.fn(() => false);
+  vi.stubGlobal("confirm", confirm);
+  render(<CookbookDetail initialBook={cookbook} mode="authenticated" currentUserID="owner-1" />);
+  await screen.findByRole("link", { name: "Open Tomato soup" });
+  expect(screen.queryByRole("button", { name: "Leave cookbook" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete cookbook" }));
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("No recipe is deleted"));
+  expect(removed).toEqual([]);
+
+  confirm.mockReturnValue(true);
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response("{}", { status: 500 }))));
+  fireEvent.click(screen.getByRole("button", { name: "Delete cookbook" }));
+  expect(await screen.findByText("Could not delete this cookbook.")).toBeTruthy();
+});
+
+it("offers leaving only to someone who was invited", async () => {
+  stubFamilyCookbook([recipe]);
+  const { rerender } = render(
+    <CookbookDetail key="reader" initialBook={cookbook} mode="authenticated" currentUserID="reader-1" />,
+  );
+  await screen.findByRole("link", { name: "Open Tomato soup" });
+  expect(screen.queryByRole("button", { name: "Leave cookbook" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Delete cookbook" })).toBeNull();
+
+  rerender(
+    <CookbookDetail key="member" initialBook={{ ...cookbook, is_member: true }} mode="authenticated" currentUserID="reader-1" />,
+  );
+  expect(await screen.findByRole("button", { name: "Leave cookbook" })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Delete cookbook" })).toBeNull();
+});

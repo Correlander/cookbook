@@ -249,6 +249,7 @@ export const cookbookSchema = z.object({
   owner_id: id,
   owner_name: z.string().optional(),
   can_add_recipes: z.boolean().optional(),
+  is_member: z.boolean().optional(),
   creator_attributions: creatorAttributions,
   recipe_count: count.optional(),
   created_at: z.string().optional(),

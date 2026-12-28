@@ -1,11 +1,18 @@
 import { z } from "zod";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { adminUserSchema } from "./apiModels.ts";
 import type { AdminUser } from "./apiModels.ts";
 import type { InstanceAuthorityState } from "./features/auth/useInstanceAuthority";
 import { readErrorCode, readReply } from "./shared/reply.ts";
 
 const PAGE_SIZE = 100;
+
+const removalProblems: Record<string, string> = {
+  reauthentication_required: "Sign in again before removing someone.",
+  cannot_remove_instance_owner: "The instance owner can’t be removed. Transfer ownership first.",
+  invalid_recipient: "The person taking over is no longer on this site. Choose someone else.",
+  not_found: "This person is no longer on this site.",
+};
 
 interface AdminUsersProps {
   currentUser?: Pick<AdminUser, "id"> | null;
@@ -27,6 +34,7 @@ export default function AdminUsers({
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [savingID, setSavingID] = useState("");
+  const [removing, setRemoving] = useState<{ id: string; giveTo: string } | null>(null);
   const [error, setError] = useState("");
   const [usersForUserID, setUsersForUserID] = useState("");
   const [reloadVersion, setReloadVersion] = useState(0);
@@ -166,6 +174,31 @@ export default function AdminUsers({
     }
   }
 
+  async function removeAccount(account: AdminUser, giveTo: string) {
+    setSavingID(account.id);
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/admin/users/${encodeURIComponent(account.id)}?give_to=${encodeURIComponent(giveTo)}`,
+        { method: "DELETE" },
+      );
+      if (!response.ok) {
+        const code = (await readErrorCode(response)) ?? "";
+        throw new Error(removalProblems[code] ?? "Could not remove this person.");
+      }
+      setRemoving(null);
+      setReloadVersion((current) => current + 1);
+    } catch (removeError) {
+      setError(
+        removeError instanceof Error
+          ? removeError.message
+          : "Could not remove this person.",
+      );
+    } finally {
+      setSavingID("");
+    }
+  }
+
   if (
     authorized === false ||
     (!currentListReady && !error) ||
@@ -214,7 +247,8 @@ export default function AdminUsers({
         </p>
       )}
       {visibleUsers.map((account) => (
-        <div className="passkey-row" key={account.id}>
+        <Fragment key={account.id}>
+        <div className="passkey-row">
           <span>
             {account.display_name}
             {account.id === currentUser?.id ? " · You" : ""}
@@ -251,6 +285,16 @@ export default function AdminUsers({
                     : "Make administrator"}
               </button>
             ) : null}
+            {currentUser && account.id !== currentUser.id && canManageRoles && removing?.id !== account.id && (
+              <button
+                className="text-link"
+                type="button"
+                disabled={Boolean(savingID)}
+                onClick={() => setRemoving({ id: account.id, giveTo: currentUser.id })}
+              >
+                Remove {account.display_name} from the site
+              </button>
+            )}
             {account.id !== currentUser?.id &&
               canTransferOwnership &&
               onTransferTarget && (
@@ -264,6 +308,50 @@ export default function AdminUsers({
               )}
           </div>
         </div>
+          {removing?.id === account.id && canManageRoles && (
+            <form
+              className="inline-invite"
+              aria-label={`Remove ${account.display_name}`}
+              onSubmit={(event) => {
+                event.preventDefault();
+                void removeAccount(account, removing.giveTo);
+              }}
+            >
+              <p>
+                {account.display_name} is signed out and can’t come back
+                without a new invitation, unless this site lets anyone sign up.
+                Their recipes, cookbooks, menus and courses go to the person you
+                choose, private ones included. Public ones stop being public.
+                This can’t be undone.
+              </p>
+              <label htmlFor={`give-to-${account.id}`}>
+                Who takes over what they own?
+              </label>
+              <select
+                id={`give-to-${account.id}`}
+                value={removing.giveTo}
+                onChange={(event) =>
+                  setRemoving({ id: account.id, giveTo: event.target.value })
+                }
+              >
+                {visibleUsers
+                  .filter((other) => other.id !== account.id)
+                  .map((other) => (
+                    <option key={other.id} value={other.id}>
+                      {other.display_name} ({other.email})
+                      {other.id === currentUser?.id ? " · You" : ""}
+                    </option>
+                  ))}
+              </select>
+              <button className="button button--green" type="submit" disabled={Boolean(savingID)}>
+                {savingID === account.id ? "Removing…" : `Remove ${account.display_name}`}
+              </button>
+              <button className="text-link" type="button" onClick={() => setRemoving(null)}>
+                Cancel
+              </button>
+            </form>
+          )}
+        </Fragment>
       ))}
       {currentListReady && hasMore && (
         <button

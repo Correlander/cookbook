@@ -143,7 +143,7 @@ function RecipeHistory({ recipe, onRestored }: RecipeHistoryProps) {
             <span>
               Version {item.version}: {item.title}
               <small>
-                {item.editor_name} ·{" "}
+                {item.editor_name || "Someone who left"} ·{" "}
                 {new Date(item.created_at).toLocaleString()}
               </small>
             </span>

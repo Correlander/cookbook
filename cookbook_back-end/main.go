@@ -105,6 +105,7 @@ func run() error {
 		return fmt.Errorf("configure authentication: %w", err)
 	}
 	cfg.followClient = buildFollowClient()
+	cfg.importClient = buildImportClient()
 	server := newApplicationServer(cfg.address, handlerWithAuthConfig(db, auth, cfg))
 	listener, err := net.Listen("tcp", cfg.address)
 	if err != nil {

@@ -54,6 +54,46 @@ test("a photo straight from an iPhone shows on the recipe", async ({ page }) => 
   await expect.poll(() => photo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(64);
 });
 
+test("a recipe copied from a website keeps its credit after an edit", async ({ page }) => {
+  await signInWithSyntheticEmail(page, page.request, "copying-cook@example.test", "Copying Cook");
+  // The server refuses private addresses, so no test website can be read for
+  // real here. recipe_import_test.go covers reading one.
+  await page.route("**/api/recipes/import", (route) => route.fulfill({ json: {
+    source_address: "https://recipes.example.com/carrot-soup",
+    recipes: [{
+      title: "Website carrot soup", description: "Warming.", author: "Ana Reyes",
+      ingredients: [{ name: "2 cups carrots (sliced)" }, { name: "salt, to taste" }],
+      steps: [{ text: "Chop." }, { text: "Simmer." }],
+      servings: 12, prep_time_minutes: 10, cook_time_minutes: 30, tags: ["soup"],
+      warnings: [{ code: "servings_unclear", detail: "12 cups" }],
+    }],
+  } }));
+  await page.getByRole("button", { name: "Add a recipe" }).last().click();
+  const form = page.getByRole("dialog", { name: "Add a recipe" });
+  await form.getByLabel(/Copy a recipe from a website/).fill("recipes.example.com/carrot-soup");
+  await form.getByRole("button", { name: "Fill in" }).click();
+  await expect(form.getByText("Check the servings. The page says “12 cups”.")).toBeVisible();
+  await expect(form.getByLabel("Their name")).toHaveValue("Ana Reyes");
+  await form.getByLabel("Servings", { exact: true }).fill("4");
+  await form.getByRole("button", { name: "Save recipe" }).click();
+  await expect(form).toBeHidden();
+
+  await page.getByRole("button", { name: "Open Website carrot soup" }).first().click();
+  await page.getByRole("dialog", { name: "Website carrot soup" }).getByRole("button", { name: "Edit recipe" }).click();
+  const editor = page.getByRole("dialog", { name: "Edit recipe" });
+  await expect(editor.getByLabel(/Copy a recipe from a website/)).toHaveCount(0);
+  await editor.getByLabel("Title", { exact: true }).fill("Our carrot soup");
+  await editor.getByRole("button", { name: "Save changes" }).click();
+  await expect(editor).toBeHidden();
+  await page.getByRole("button", { name: "Open Our carrot soup" }).first().click();
+  const recipe = page.getByRole("dialog", { name: "Our carrot soup" });
+  await expect(recipe.getByText("By Ana Reyes", { exact: true })).toBeVisible();
+  await expect(recipe.getByRole("link", { name: "See the original on recipes.example.com" }))
+    .toHaveAttribute("href", "https://recipes.example.com/carrot-soup");
+  await expect(recipe.locator(".recipe-columns ul").getByRole("listitem"))
+    .toHaveText(["2 cups carrots — sliced", "salt — to taste"]);
+});
+
 test("a cook saves, finds, edits, restores, bins and recovers a recipe", async ({ page }) => {
   await signInWithSyntheticEmail(page, page.request, "everyday-cook@example.test", "Everyday Cook");
 

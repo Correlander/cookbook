@@ -236,7 +236,7 @@ func TestApplicationAPICanonicalPathGuardRejectsAliasesBeforeDispatch(t *testing
 // ServeHTTP lets tests call the API as a given user without the sign-in and
 // same-origin checks. The real server goes through handlerWithAuthConfig.
 func (h apiHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	cfg := config{mediaDir: h.mediaDir, followClient: h.followClient}
+	cfg := config{mediaDir: h.mediaDir, followClient: h.followClient, importClient: h.importClient}
 	newAPIMux(apiRoutes(h.db, authHandler{db: h.db}, cfg), func(_ routeAccess, handler http.Handler) http.Handler {
 		return handler
 	}).ServeHTTP(w, r)

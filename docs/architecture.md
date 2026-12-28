@@ -58,6 +58,8 @@ Started in `main.go`: sign-in cleanup (hourly), trash and history cleanup (daily
 
 Following uses the HTTP client from `buildOutboundClient`. It only connects over verified HTTPS to public internet addresses, checks the address at connection time, ignores proxy settings, and doesn't follow redirects. Use it for anything that contacts an address a person typed in.
 
+Copying a recipe from a website uses `buildImportClient`, which is the same client with one difference: it follows up to five redirects, and holds each new address to the same rules. `recipe_import.go` fetches the page, within limits on size, time and how often one person may ask. `recipe_page_read.go` finds the recipe in it. Neither saves anything.
+
 ## Pages
 
 - `src/pages/` has one file per URL. Each mounts a root from `src/app/`, and roots don't depend on each other. `scripts/static-routes.mjs` lists every page, and a test fails if one is missing.

@@ -40,6 +40,9 @@ type recipePublicationInput struct {
 
 type recipeCreateInput struct {
 	recipeInput
+	// SourceAddress is the web page that the recipe was copied from, if any. It
+	// is set once, so editing the recipe can't lose it.
+	SourceAddress       string                  `json:"source_address"`
 	ConfirmPublicAccess bool                    `json:"confirm_public_access"`
 	InitialPublication  *recipePublicationInput `json:"initial_publication"`
 }

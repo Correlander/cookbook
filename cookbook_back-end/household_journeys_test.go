@@ -184,6 +184,7 @@ func TestRecipeKeepsEverythingWrittenInIt(t *testing.T) {
 	}
 	var recipes []recipe
 	other.call(http.StatusOK, http.MethodGet, "/api/recipes", nil, &recipes)
+	recipes = slices.DeleteFunc(recipes, func(item recipe) bool { return item.OwnerID != "other" })
 	if len(recipes) != 1 {
 		t.Fatalf("import added %d recipes, want 1", len(recipes))
 	}
@@ -420,7 +421,8 @@ func TestOnlyTheCookbookOwnerManagesItsMembers(t *testing.T) {
 	edit(viewer, http.StatusOK, 2)
 
 	owner.call(http.StatusOK, http.MethodDelete, members+"?user_id=viewer", nil, nil)
-	viewer.call(http.StatusNotFound, http.MethodGet, "/api/recipes/"+shared.ID, nil, nil)
+	edit(viewer, http.StatusForbidden, 3)
+	viewer.call(http.StatusOK, http.MethodGet, "/api/recipes/"+shared.ID, nil, nil)
 }
 
 func TestOnlyTheCourseOwnerChangesItAndLessonsKeepTheirContent(t *testing.T) {

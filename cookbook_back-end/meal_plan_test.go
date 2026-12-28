@@ -23,8 +23,8 @@ type mealPlanSite struct {
 	count   func(query string) int
 }
 
-// newMealPlanSite has a menu with one dish the family cookbook shares and one
-// only the menu's owner can read.
+// newMealPlanSite has a menu with one dish from the family cookbook and one
+// that is in no cookbook.
 func newMealPlanSite(t *testing.T) mealPlanSite {
 	t.Helper()
 	db := testDatabase(t)
@@ -141,7 +141,7 @@ func TestEveryMemberSharesOneMealPlan(t *testing.T) {
 	}
 }
 
-func TestMealPlanHidesDishesTheReaderCannotOpen(t *testing.T) {
+func TestMealPlanLeavesOutTrashedDishes(t *testing.T) {
 	site := newMealPlanSite(t)
 	site.mustChange(t, "owner", map[string]any{"action": "set_step", "entry_id": secretDishEntry, "from": nil, "step": 1})
 	site.mustChange(t, "owner", map[string]any{"action": "set_bought", "items": []map[string]any{
@@ -149,11 +149,14 @@ func TestMealPlanHidesDishesTheReaderCannotOpen(t *testing.T) {
 		{"entry_id": secretDishEntry, "key": "butter", "amount": "200 g"},
 		{"entry_id": secretDishEntry, "key": "saffron", "amount": "1 pinch"},
 	}})
-	if plan, body := site.read(t, "viewer"); strings.Contains(body, "saffron") || strings.Contains(body, "200 g") || strings.Contains(body, secretDishEntry) || plan.Dishes[familyDishEntry].Bought["butter"] != "50 g" {
-		t.Fatalf("viewer sees the wrong dishes: %s", body)
+	for _, person := range []string{"owner", "viewer", "unrelated", "admin"} {
+		if plan, body := site.read(t, person); plan.Dishes[familyDishEntry].Bought["butter"] != "50 g" || plan.Dishes[secretDishEntry].Bought["saffron"] != "1 pinch" {
+			t.Fatalf("%s sees the wrong dishes: %s", person, body)
+		}
 	}
-	if _, body := site.read(t, "unrelated"); strings.Contains(body, "butter") {
-		t.Fatalf("unrelated member sees ingredients of recipes they can't read: %s", body)
+	site.exec(`UPDATE recipes SET deleted_at='now' WHERE id=?`, secretRecipeID)
+	if plan, body := site.read(t, "viewer"); strings.Contains(body, "saffron") || strings.Contains(body, "200 g") || strings.Contains(body, secretDishEntry) || plan.Dishes[familyDishEntry].Bought["butter"] != "50 g" {
+		t.Fatalf("the plan shows a dish in the trash: %s", body)
 	}
 	for _, change := range []map[string]any{
 		{"action": "set_step", "entry_id": secretDishEntry, "from": 1, "step": 2},
@@ -162,16 +165,13 @@ func TestMealPlanHidesDishesTheReaderCannotOpen(t *testing.T) {
 	} {
 		status, body := site.change("viewer", change)
 		if status != http.StatusNotFound || strings.Contains(body, "Secret") {
-			t.Fatalf("viewer changed a dish they can't open: status=%d body=%s", status, body)
+			t.Fatalf("viewer changed a dish in the trash: status=%d body=%s", status, body)
 		}
 	}
-	if plan, body := site.read(t, "owner"); *plan.Dishes[secretDishEntry].Step != 1 || plan.Dishes[secretDishEntry].Bought["saffron"] != "1 pinch" {
-		t.Fatalf("owner's dish was lost when others used the plan: %s", body)
-	}
-	// Leaving the cookbook takes the dish away at once.
-	site.exec(`DELETE FROM cookbook_memberships WHERE user_id='viewer'`)
-	if _, body := site.read(t, "viewer"); strings.Contains(body, "butter") {
-		t.Fatalf("removed viewer still sees the dish: %s", body)
+	// Taking the recipe out of the trash brings its progress back.
+	site.exec(`UPDATE recipes SET deleted_at=NULL WHERE id=?`, secretRecipeID)
+	if plan, body := site.read(t, "viewer"); *plan.Dishes[secretDishEntry].Step != 1 || plan.Dishes[secretDishEntry].Bought["saffron"] != "1 pinch" {
+		t.Fatalf("the dish was lost while its recipe was in the trash: %s", body)
 	}
 }
 

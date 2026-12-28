@@ -166,7 +166,7 @@ export default function MealPlan({ menuID, menuVersion, onMenuChanged, title, en
         </p>
       )}
       {unavailableCount > 0 && (
-        <p>{unavailableCount === 1 ? "One recipe is" : `${unavailableCount} recipes are`} not available to you, so the plan leaves {unavailableCount === 1 ? "it" : "them"} out.</p>
+        <p>{unavailableCount === 1 ? "One recipe is" : `${unavailableCount} recipes are`} no longer available, so the plan leaves {unavailableCount === 1 ? "it" : "them"} out.</p>
       )}
       {untimed.length > 0 && (
         <fieldset className="meal-plan__missing">
@@ -236,7 +236,7 @@ export default function MealPlan({ menuID, menuVersion, onMenuChanged, title, en
           dishes={plan.dishes}
           missing={[
             ...failed.map((entry) => entry.label || entry.recipe.title),
-            ...entries.filter((entry) => !entry.available).map((entry) => entry.label || "a recipe you can’t open"),
+            ...entries.filter((entry) => !entry.available).map((entry) => entry.label || "a recipe that is gone"),
           ]}
           unscaled={unscaled.map((dish) => dish.name)}
           onChange={change}

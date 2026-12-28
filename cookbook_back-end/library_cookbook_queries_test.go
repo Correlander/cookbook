@@ -85,7 +85,7 @@ func TestLibraryCookbooksRedactsUnavailableAndDeniesAnonymous(t *testing.T) {
 	if readable.Code != 200 || json.Unmarshal(readable.Body.Bytes(), &readablePage) != nil || len(readablePage.Items) != 1 || readablePage.Items[0].Cookbook == nil || len(readablePage.Items[0].Cookbook.CreatorAttributions) != 0 || strings.Contains(readable.Body.String(), "Private credit") || strings.Contains(readable.Body.String(), profileID) {
 		t.Fatalf("private creator attribution leaked: %d %s", readable.Code, readable.Body)
 	}
-	if _, err := db.Exec(`DELETE FROM cookbook_memberships WHERE cookbook_id='shared-book' AND user_id='member'; DELETE FROM cookbooks WHERE id='private-book'`); err != nil {
+	if _, err := db.Exec(`DELETE FROM cookbooks WHERE id IN ('shared-book','private-book')`); err != nil {
 		t.Fatal(err)
 	}
 	response := callCreatorProfileAPI(t, h, http.MethodGet, "/api/library/cookbooks", "member", nil)

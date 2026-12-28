@@ -242,7 +242,8 @@ func TestPortableBookmarkImportsPreserveUnavailableTargetsAndDeduplicate(t *test
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('reader','reader@example.test','Reader','now'),('other','other@example.test','Other','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,version,created_at,updated_at)
 		VALUES('foreign-target','reader','Reader','Private local recipe','[]','[]','[]','private',1,'now','now'),
-		('inaccessible-private','other','Other','Private source','[]','[]','[]','private',1,'now','now');`); err != nil {
+		('inaccessible-private','other','Other','Private source','[]','[]','[]','private',1,'now','now');
+		UPDATE recipes SET deleted_at='now' WHERE id='inaccessible-private';`); err != nil {
 		t.Fatal(err)
 	}
 	currentID, err := currentLibraryInstanceID(context.Background(), db)

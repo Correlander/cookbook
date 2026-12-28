@@ -249,7 +249,13 @@ test("a household shares a cookbook, cooks one meal on two phones, copies a reci
     await members.locator(".passkey-row", { hasText: "Cousin" }).getByRole("button", { name: "Remove" }).click();
     expect(await removal).toContain("the recipes they added will leave it too");
     await expect(members.getByLabel("Role for Cousin")).toHaveCount(0);
-    expect((await cousin.request.get(`/api/recipes/${recipeID}`)).status()).toBe(404);
+    // Everyone on the site can still read the recipe, but the cookbook is no longer the cousin's.
+    await cousin.goto(`/recipe?id=${recipeID}`);
+    await expect(cousin.getByRole("heading", { name: "Shared dal", exact: true })).toBeVisible();
+    await expect(cousin.getByRole("button", { name: "Edit recipe" })).toHaveCount(0);
+    await cousin.goto(`/cookbook?id=${book.id}`);
+    await expect(cousin.getByRole("heading", { name: "Family suppers", exact: true })).toBeVisible();
+    await expect(cousin.getByRole("link", { name: "Add a recipe" })).toHaveCount(0);
 
     // Handing a recipe over asks first.
     await page.goto(`/recipe?id=${recipeID}`);
@@ -259,12 +265,13 @@ test("a household shares a cookbook, cooks one meal on two phones, copies a reci
     const refused = answerConfirmation(page, false);
     await transfer.click();
     expect(await refused).toContain("household-cousin@example.test");
-    expect((await cousin.request.get(`/api/recipes/${recipeID}`)).status()).toBe(404);
+    const canEdit = async () => (await (await cousin.request.get(`/api/recipes/${recipeID}`)).json()).can_edit;
+    expect(await canEdit()).toBe(false);
     const agreed = answerConfirmation(page, true);
     await transfer.click();
     await agreed;
     await expect(page).toHaveURL(/\/library(\?|$)/);
-    expect((await cousin.request.get(`/api/recipes/${recipeID}`)).status()).toBe(200);
+    expect(await canEdit()).toBe(true);
   } finally {
     await cousinContext.close();
   }

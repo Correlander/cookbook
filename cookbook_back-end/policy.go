@@ -36,11 +36,10 @@ func recipeMemberRole(db *sql.DB, recipeID, userID string) role {
 	return memberRole
 }
 
+// canReadResource says who may read a recipe or cookbook: everyone with an
+// account on this site, and strangers when it is public on a public site.
 func canReadResource(userID string, resource access) bool {
-	if userID != "" && (userID == resource.ownerID || resource.memberRole != "") {
-		return true
-	}
-	return resource.visibility == visibilityPublic && resource.instancePublic
+	return userID != "" || (resource.visibility == visibilityPublic && resource.instancePublic)
 }
 
 func canEditResource(userID string, resource access) bool {

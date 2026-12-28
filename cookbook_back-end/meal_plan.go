@@ -279,7 +279,8 @@ func (p *mealPlan) clearBought() {
 	}
 }
 
-// forReader leaves out every dish whose recipe this person can't read.
+// forReader leaves out every dish whose recipe can't be opened, such as one in
+// the trash.
 func (p mealPlan) forReader(menu mealMenuResponse) mealPlanResponse {
 	dishes := map[string]mealPlanDish{}
 	for _, entry := range menu.Entries {

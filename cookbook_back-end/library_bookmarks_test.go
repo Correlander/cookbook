@@ -122,14 +122,8 @@ func TestRecipeBookmarkStatusUsesExactReadableTargets(t *testing.T) {
 	if response := status("viewer", "local_recipe_id", "shared"); response.Code != http.StatusOK || response.Body.String() != "{\"saved\":false}\n" {
 		t.Fatalf("foreign namespace status=%d body=%s", response.Code, response.Body)
 	}
-	if response := status("viewer", "local_recipe_id", "private"); response.Code != http.StatusNotFound {
+	if response := status("viewer", "local_recipe_id", "private"); response.Code != http.StatusOK || response.Body.String() != "{\"saved\":false}\n" {
 		t.Fatalf("private local status=%d body=%s", response.Code, response.Body)
-	}
-	if _, err := db.Exec(`DELETE FROM cookbook_memberships WHERE cookbook_id='book' AND user_id='viewer'`); err != nil {
-		t.Fatal(err)
-	}
-	if response := status("viewer", "local_recipe_id", "shared"); response.Code != http.StatusNotFound {
-		t.Fatalf("revoked local status=%d body=%s", response.Code, response.Body)
 	}
 	if response := status("viewer", "local_recipe_id", "missing"); response.Code != http.StatusNotFound {
 		t.Fatalf("missing local status=%d body=%s", response.Code, response.Body)
@@ -198,11 +192,8 @@ func TestRecipeBookmarksArePerAccountAndReauthorizeLocalReads(t *testing.T) {
 	if err := json.Unmarshal(duplicate.Body.Bytes(), &duplicateView); err != nil || duplicateView.ID != saved.ID {
 		t.Fatalf("duplicate response=%+v err=%v", duplicateView, err)
 	}
-	if got := doBookmarkRequest(t, h, "admin", http.MethodPost, "/api/library/bookmarks", `{"target":{"local_recipe_id":"private"}}`); got.Code != http.StatusNotFound {
-		t.Fatalf("admin private save status=%d body=%s, want 404", got.Code, got.Body)
-	}
-	if got := doBookmarkRequest(t, h, "viewer", http.MethodPost, "/api/library/bookmarks", `{"target":{"local_recipe_id":"private"}}`); got.Code != http.StatusNotFound {
-		t.Fatalf("unrelated private save status=%d body=%s, want 404", got.Code, got.Body)
+	if got := doBookmarkRequest(t, h, "admin", http.MethodPost, "/api/library/bookmarks", `{"target":{"local_recipe_id":"private"}}`); got.Code != http.StatusCreated {
+		t.Fatalf("admin private save status=%d body=%s, want 201", got.Code, got.Body)
 	}
 	otherList := doBookmarkRequest(t, h, "other", http.MethodGet, "/api/library/bookmarks", "")
 	var otherPage RecipeBookmarkPage
@@ -212,7 +203,7 @@ func TestRecipeBookmarksArePerAccountAndReauthorizeLocalReads(t *testing.T) {
 	if got := doBookmarkRequest(t, h, "other", http.MethodDelete, "/api/library/bookmarks/"+saved.ID, ""); got.Code != http.StatusNotFound {
 		t.Fatalf("cross-account delete status=%d body=%s, want 404", got.Code, got.Body)
 	}
-	if _, err := db.Exec(`DELETE FROM cookbook_memberships WHERE cookbook_id='book' AND user_id='viewer'`); err != nil {
+	if _, err := db.Exec(`UPDATE recipes SET deleted_at='now' WHERE id='shared'`); err != nil {
 		t.Fatal(err)
 	}
 	list := doBookmarkRequest(t, h, "viewer", http.MethodGet, "/api/library/bookmarks?limit=1&offset=0", "")
@@ -221,7 +212,7 @@ func TestRecipeBookmarksArePerAccountAndReauthorizeLocalReads(t *testing.T) {
 		t.Fatalf("list status=%d body=%s", list.Code, list.Body)
 	}
 	if page.Total != 1 || len(page.Items) != 1 || page.Items[0].Availability != "unavailable" || page.Items[0].Target != nil || page.Items[0].LocalRecipe != nil {
-		t.Fatalf("revoked reference was not redacted: %+v", page)
+		t.Fatalf("trashed recipe was not redacted: %+v", page)
 	}
 	if got := doBookmarkRequest(t, h, "viewer", http.MethodDelete, "/api/library/bookmarks/"+saved.ID, ""); got.Code != http.StatusNoContent {
 		t.Fatalf("owner delete status=%d body=%s", got.Code, got.Body)
@@ -238,7 +229,7 @@ func TestRecipeBookmarksArePerAccountAndReauthorizeLocalReads(t *testing.T) {
 	}
 }
 
-func TestSavedPublicRecipeBecomesUnavailableWhenSiteGoesPrivate(t *testing.T) {
+func TestSavedPublicRecipeStaysAvailableWhenSiteGoesPrivate(t *testing.T) {
 	db := testDatabase(t)
 	insertRecipeBookmarkFixture(t, db)
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1;
@@ -257,7 +248,7 @@ func TestSavedPublicRecipeBecomesUnavailableWhenSiteGoesPrivate(t *testing.T) {
 	}
 	list := doBookmarkRequest(t, h, "viewer", http.MethodGet, "/api/library/bookmarks?limit=1&offset=0", "")
 	var page RecipeBookmarkPage
-	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Total != 1 || page.Limit != 1 || page.Offset != 0 || len(page.Items) != 1 || page.Items[0].Availability != "unavailable" {
+	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Total != 1 || page.Limit != 1 || page.Offset != 0 || len(page.Items) != 1 || page.Items[0].Availability != "available" {
 		t.Fatalf("private-instance list status=%d body=%s", list.Code, list.Body)
 	}
 }

@@ -143,7 +143,7 @@ func TestCookbookBookmarkStatusIsAccountScopedAndDoesNotScanPages(t *testing.T) 
 	}
 }
 
-func TestCookbookBookmarkStatusUsesCurrentACLAndHidesPrivateExistence(t *testing.T) {
+func TestCookbookBookmarkStatusWorksForEveryAccount(t *testing.T) {
 	db := testDatabase(t)
 	seedCookbookBookmarkActors(t, db)
 	instanceID, err := currentLibraryInstanceID(context.Background(), db)
@@ -156,44 +156,33 @@ func TestCookbookBookmarkStatusUsesCurrentACLAndHidesPrivateExistence(t *testing
 		t.Fatal(err)
 	}
 	h := apiHandler{db: db}
-	private := getCookbookBookmarkStatus(t, h, "outsider", "private-book")
-	adminPrivate := getCookbookBookmarkStatus(t, h, "admin", "private-book")
-	missing := getCookbookBookmarkStatus(t, h, "outsider", "missing-book")
-	for name, response := range map[string]*httptest.ResponseRecorder{"private": private, "admin private": adminPrivate, "missing": missing} {
-		if response.Code != http.StatusNotFound || response.Body.String() != missing.Body.String() {
-			t.Errorf("%s target response differs from generic missing: status=%d body=%s", name, response.Code, response.Body)
+	for accountID, bookmarkID := range map[string]string{"outsider": "private-saved", "admin": "admin-private-saved"} {
+		response := getCookbookBookmarkStatus(t, h, accountID, "private-book")
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status=%d body=%s", accountID, response.Code, response.Body)
+		}
+		if saved, id := decodeCookbookBookmarkStatus(t, response); !saved || id != bookmarkID {
+			t.Errorf("%s saved=%t id=%q, want their own bookmark", accountID, saved, id)
 		}
 	}
-	if strings.Contains(private.Body.String(), "private-saved") || strings.Contains(adminPrivate.Body.String(), "admin-private-saved") {
-		t.Fatal("private saved state disclosed its bookmark identity")
-	}
-	if anonymous := getCookbookBookmarkStatus(t, h, "", "shared-book"); anonymous.Code != http.StatusUnauthorized {
-		t.Fatalf("anonymous status=%d body=%s", anonymous.Code, anonymous.Body)
-	}
-	public := getCookbookBookmarkStatus(t, h, "outsider", "public-book")
-	if public.Code != http.StatusOK {
-		t.Fatalf("public target status=%d body=%s", public.Code, public.Body)
-	}
-	if saved, _ := decodeCookbookBookmarkStatus(t, public); saved {
-		t.Fatal("unbookmarked public target was reported as saved")
-	}
+	// A site that stops public browsing changes nothing for its members.
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=0 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
-	publicDenied := getCookbookBookmarkStatus(t, h, "outsider", "public-book")
-	if publicDenied.Code != http.StatusNotFound || publicDenied.Body.String() != missing.Body.String() {
-		t.Fatalf("public-instance policy denial status=%d body=%s", publicDenied.Code, publicDenied.Body)
+	for _, cookbookID := range []string{"public-book", "shared-book"} {
+		response := getCookbookBookmarkStatus(t, h, "outsider", cookbookID)
+		if response.Code != http.StatusOK {
+			t.Fatalf("%s status=%d body=%s", cookbookID, response.Code, response.Body)
+		}
+		if saved, _ := decodeCookbookBookmarkStatus(t, response); saved {
+			t.Errorf("%s was reported as saved", cookbookID)
+		}
 	}
-	memberSaved := saveCookbookBookmark(t, h, "member", "shared-book")
-	if memberSaved.Code != http.StatusCreated {
-		t.Fatalf("member save status=%d body=%s", memberSaved.Code, memberSaved.Body)
+	if missing := getCookbookBookmarkStatus(t, h, "outsider", "missing-book"); missing.Code != http.StatusNotFound {
+		t.Fatalf("missing status=%d body=%s", missing.Code, missing.Body)
 	}
-	if _, err := db.Exec(`DELETE FROM cookbook_memberships WHERE cookbook_id='shared-book' AND user_id='member'`); err != nil {
-		t.Fatal(err)
-	}
-	revoked := getCookbookBookmarkStatus(t, h, "member", "shared-book")
-	if revoked.Code != http.StatusNotFound || revoked.Body.String() != missing.Body.String() {
-		t.Fatalf("revoked status=%d body=%s", revoked.Code, revoked.Body)
+	if anonymous := getCookbookBookmarkStatus(t, h, "", "shared-book"); anonymous.Code != http.StatusUnauthorized {
+		t.Fatalf("anonymous status=%d body=%s", anonymous.Code, anonymous.Body)
 	}
 }
 
@@ -224,7 +213,7 @@ func TestCookbookBookmarkStatusValidatesInputAndReportsStorageErrors(t *testing.
 	}
 }
 
-func TestCookbookBookmarkSaveDuplicateRevokeAndRemove(t *testing.T) {
+func TestCookbookBookmarkSaveDuplicateAndRemove(t *testing.T) {
 	db := testDatabase(t)
 	seedCookbookBookmarkActors(t, db)
 	profileID := strings.Repeat("a", 32)
@@ -254,38 +243,10 @@ func TestCookbookBookmarkSaveDuplicateRevokeAndRemove(t *testing.T) {
 	if _, err := db.Exec(`DELETE FROM cookbook_memberships WHERE cookbook_id='shared-book' AND user_id='member'; UPDATE cookbooks SET title='Current title',description='Current description' WHERE id='shared-book'`); err != nil {
 		t.Fatal(err)
 	}
-	deniedDetail := callCreatorProfileAPI(t, h, http.MethodGet, "/api/cookbooks/shared-book", "member", nil)
-	if deniedDetail.Code != http.StatusNotFound {
-		t.Fatalf("saved reference granted cookbook access: status=%d body=%s", deniedDetail.Code, deniedDetail.Body)
-	}
-	revokedDuplicate := saveCookbookBookmark(t, h, "member", "shared-book")
-	if revokedDuplicate.Code != http.StatusNotFound {
-		t.Fatalf("revoked duplicate save status=%d body=%s", revokedDuplicate.Code, revokedDuplicate.Body)
-	}
 	list := callCreatorProfileAPI(t, h, http.MethodGet, cookbookBookmarkRoute, "member", nil)
 	var page CookbookBookmarkPage
-	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Total != 1 || len(page.Items) != 1 {
-		t.Fatalf("revoked list status=%d body=%s", list.Code, list.Body)
-	}
-	if item := page.Items[0]; item.Availability != "unavailable" || item.Target != nil || item.Cookbook != nil || item.ID != view.ID {
-		t.Fatalf("revoked target projection was not redacted: %+v", item)
-	}
-	var unavailable map[string]any
-	if err := json.Unmarshal(list.Body.Bytes(), &unavailable); err != nil {
-		t.Fatal(err)
-	}
-	itemJSON, _ := json.Marshal(unavailable["items"])
-	for _, forbidden := range []string{"shared-book", "Shared title", "Current title", "Current description", "Household cook", profileID, "recipe_ids", "owner_id"} {
-		if strings.Contains(string(itemJSON), forbidden) {
-			t.Fatalf("revoked bookmark disclosed %q: %s", forbidden, itemJSON)
-		}
-	}
-	if _, err := db.Exec(`INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('shared-book','member','viewer','later')`); err != nil {
-		t.Fatal(err)
-	}
-	list = callCreatorProfileAPI(t, h, http.MethodGet, cookbookBookmarkRoute, "member", nil)
-	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Items[0].Availability != "available" || page.Items[0].Cookbook.Title != "Current title" {
-		t.Fatalf("restored access did not resolve live target: status=%d body=%s", list.Code, list.Body)
+	if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &page) != nil || page.Total != 1 || len(page.Items) != 1 || page.Items[0].Availability != "available" || page.Items[0].Cookbook.Title != "Current title" {
+		t.Fatalf("bookmark after leaving the cookbook status=%d body=%s", list.Code, list.Body)
 	}
 	otherDelete := callCreatorProfileAPI(t, h, http.MethodDelete, cookbookBookmarkRoute+"/"+view.ID, "outsider", nil)
 	if otherDelete.Code != http.StatusNotFound {
@@ -300,7 +261,7 @@ func TestCookbookBookmarkSaveDuplicateRevokeAndRemove(t *testing.T) {
 		t.Fatalf("removed reference count=%d err=%v", remaining, err)
 	}
 	var memberships, cookbooks int
-	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_memberships WHERE cookbook_id='shared-book' AND user_id='member'`).Scan(&memberships); err != nil || memberships != 1 {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_memberships WHERE cookbook_id='shared-book' AND user_id='member'`).Scan(&memberships); err != nil || memberships != 0 {
 		t.Fatalf("bookmark removal changed membership count=%d err=%v", memberships, err)
 	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbooks WHERE id='shared-book' AND title='Current title'`).Scan(&cookbooks); err != nil || cookbooks != 1 {
@@ -387,11 +348,14 @@ func TestCookbookBookmarkDeniedTargetsAndStrictInput(t *testing.T) {
 	db := testDatabase(t)
 	seedCookbookBookmarkActors(t, db)
 	h := apiHandler{db: db}
-	private := saveCookbookBookmark(t, h, "outsider", "private-book")
+	for _, accountID := range []string{"outsider", "admin"} {
+		if saved := saveCookbookBookmark(t, h, accountID, "private-book"); saved.Code != http.StatusCreated {
+			t.Fatalf("%s save status=%d body=%s", accountID, saved.Code, saved.Body)
+		}
+	}
 	missing := saveCookbookBookmark(t, h, "outsider", "missing-book")
-	admin := saveCookbookBookmark(t, h, "admin", "private-book")
-	if private.Code != http.StatusNotFound || missing.Code != private.Code || missing.Body.String() != private.Body.String() || admin.Code != private.Code || admin.Body.String() != private.Body.String() {
-		t.Fatalf("private/missing/admin responses differ: private=%d %s missing=%d %s admin=%d %s", private.Code, private.Body, missing.Code, missing.Body, admin.Code, admin.Body)
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("missing save status=%d body=%s", missing.Code, missing.Body)
 	}
 	public := saveCookbookBookmark(t, h, "outsider", "public-book")
 	if public.Code != http.StatusCreated {
@@ -400,13 +364,6 @@ func TestCookbookBookmarkDeniedTargetsAndStrictInput(t *testing.T) {
 	var publicMemberships int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_memberships WHERE user_id='outsider' AND cookbook_id='public-book'`).Scan(&publicMemberships); err != nil || publicMemberships != 0 {
 		t.Fatalf("saving public reference changed membership count=%d err=%v", publicMemberships, err)
-	}
-	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=0 WHERE id=1`); err != nil {
-		t.Fatal(err)
-	}
-	publicDenied := saveCookbookBookmark(t, h, "outsider", "public-book")
-	if publicDenied.Code != http.StatusNotFound || publicDenied.Body.String() != private.Body.String() {
-		t.Fatalf("disabled public target status=%d body=%s", publicDenied.Code, publicDenied.Body)
 	}
 	unknown := callCreatorProfileAPI(t, h, http.MethodPost, cookbookBookmarkRoute, "owner", map[string]any{"local_cookbook_id": "private-book", "title": "secret"})
 	if unknown.Code != http.StatusBadRequest {

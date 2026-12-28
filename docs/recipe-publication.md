@@ -6,7 +6,7 @@ Reference for who can see a recipe and how it leaves the server. [How Cookbook w
 
 | Setting | Values | What it controls |
 |---|---|---|
-| Visibility | `private`, `public` | Who may read the recipe on this server |
+| Visibility | `private`, `public` | `private`: everyone with an account on this server. `public`: also signed-out visitors, once it is published |
 | Publication | `unpublished`, `published`, `withdrawn` | Whether signed-out visitors see a public recipe |
 
 Changing one never changes the other in the reader's favor. The recipe form combines them into one "Who can see it?" question, and the recipe page has a panel for the owner.
@@ -80,7 +80,7 @@ Everyone but the owner gets `404 not_found` when managing a link. A missing, wro
 
 | Action | Effect |
 |---|---|
-| Make private | Hidden at once, and gone from sites that follow it at their next check. Publication is kept, so making it public again resumes it |
+| Make private | Hidden from signed-out visitors at once, and gone from sites that follow it at their next check. Publication is kept, so making it public again resumes it |
 | Restore an old version | Restores content and visibility, not publication |
 | Move to trash | Published becomes withdrawn. A private link stops |
 | Restore from trash | Stays withdrawn or unpublished |

@@ -154,7 +154,7 @@ func TestLibraryRecipesUnionsCanonicalRelationshipsAndPagesUniqueEntries(t *test
 	sharedPageResponse := doBookmarkRequest(t, h, "viewer", http.MethodGet, "/api/library/recipes", "")
 	var sharedPage LibraryRecipePage
 	if sharedPageResponse.Code != http.StatusOK || json.Unmarshal(sharedPageResponse.Body.Bytes(), &sharedPage) != nil || sharedPage.Total != 2 {
-		t.Fatalf("owned/member/saved union before revocation: %d %s", sharedPageResponse.Code, sharedPageResponse.Body)
+		t.Fatalf("owned/member/saved union before leaving the cookbook: %d %s", sharedPageResponse.Code, sharedPageResponse.Body)
 	}
 	var mergedShared bool
 	for _, item := range sharedPage.Items {
@@ -193,8 +193,8 @@ func TestLibraryRecipesUnionsCanonicalRelationshipsAndPagesUniqueEntries(t *test
 	for _, item := range page.Items {
 		if item.Availability == "available" {
 			available++
-			if item.Recipe == nil || item.Recipe.ID != "public-recipe" || len(item.Relationships) != 1 || item.Relationships[0] != "saved" || item.BookmarkID == "" {
-				t.Fatalf("canonical public saved item: %+v", item)
+			if item.Recipe == nil || (item.Recipe.ID != "public-recipe" && item.Recipe.ID != "shared") || len(item.Relationships) != 1 || item.Relationships[0] != "saved" || item.BookmarkID == "" {
+				t.Fatalf("saved item: %+v", item)
 			}
 		} else {
 			unavailable++
@@ -203,7 +203,7 @@ func TestLibraryRecipesUnionsCanonicalRelationshipsAndPagesUniqueEntries(t *test
 			}
 		}
 	}
-	if available != 1 || unavailable != 3 || containsAny(response.Body.String(), "private-recipe", `"title":"Deleted"`) {
+	if available != 2 || unavailable != 2 || containsAny(response.Body.String(), "private-recipe", `"title":"Deleted"`) {
 		t.Fatalf("wrong visibility/redaction: %s", response.Body)
 	}
 	bookOwner := doBookmarkRequest(t, h, "book_owner", http.MethodGet, "/api/library/recipes", "")

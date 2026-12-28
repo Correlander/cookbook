@@ -535,20 +535,15 @@ func (h apiHandler) canReadRecipe(ctx context.Context, recipeID, uid string) boo
 }
 
 func canReadRecipeWithQueryer(ctx context.Context, queryer contentQueryer, recipeID, uid string) bool {
-	var owner string
 	var itemVisibility visibility
 	var public int
-	if err := queryer.QueryRowContext(ctx, `SELECT r.owner_id,r.visibility,s.public_instance FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&owner, &itemVisibility, &public); err != nil {
+	if err := queryer.QueryRowContext(ctx, `SELECT r.visibility,s.public_instance FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&itemVisibility, &public); err != nil {
 		return false
 	}
-	member, err := recipeMemberRoleContext(ctx, queryer, recipeID, uid)
-	if err != nil {
+	if !canReadResource(uid, access{instancePublic: public == 1, visibility: itemVisibility}) {
 		return false
 	}
-	if !canReadResource(uid, access{instancePublic: public == 1, visibility: itemVisibility, ownerID: owner, memberRole: member}) {
-		return false
-	}
-	if hasLocalRecipeRead(uid, owner, member) {
+	if uid != "" {
 		return true
 	}
 	facts, err := readRecipePublicReadFacts(ctx, queryer, recipeID)

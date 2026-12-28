@@ -63,7 +63,7 @@ func (h apiHandler) libraryCookbooks(w http.ResponseWriter, r *http.Request) {
  FROM cookbook_bookmarks b LEFT JOIN cookbooks c ON c.id=b.local_cookbook_id JOIN instance_settings s ON s.id=1
  WHERE b.user_id=? AND (b.local_instance_id<>? OR c.id IS NULL OR NOT ` + cookbookActorReadPredicate + `)
 )`
-	args := []any{userID, userID, userID, instanceID, userID, userID, userID, instanceID, userID, userID, userID, userID, instanceID, userID, userID}
+	args := []any{userID, userID, userID, instanceID, userID, userID, userID, instanceID, userID, userID, userID, instanceID, userID}
 	var total int
 	if err := tx.QueryRowContext(r.Context(), candidates+` SELECT COUNT(*) FROM entries`, args...).Scan(&total); err != nil {
 		writeError(w, 500, "storage_error")

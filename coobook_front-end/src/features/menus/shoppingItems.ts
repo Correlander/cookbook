@@ -9,7 +9,7 @@ export interface ShoppingItem {
   amount: string;
   /** Which dishes use it, with the recipe's own note, as in "Roast chicken (skin on)". */
   uses: string[];
-  /** What each dish needs. Ticks are saved per dish, so everyone's list adds up even if they can't open every dish. */
+  /** What each dish needs. Ticks are saved per dish, so the list still adds up when a dish is changed or removed. */
   parts: { dishID: string; amount: string }[];
 }
 

@@ -71,9 +71,6 @@ func TestForkFollowsRecipeReadAccess(t *testing.T) {
 		}
 		for _, actor := range []string{"owner", "viewer", "editor", "outsider", "admin", ""} {
 			want := http.StatusCreated
-			if state != "published" && (actor == "outsider" || actor == "admin") {
-				want = http.StatusNotFound
-			}
 			if actor == "" {
 				want = http.StatusUnauthorized
 			}

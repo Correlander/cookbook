@@ -23,7 +23,8 @@ func TestMealMenusOwnerACLRedactionAndComposedRoutes(t *testing.T) {
 		('owner','owner@example.test','Owner',0,'now'),('other','other@example.test','Other',0,'now'),('admin','admin@example.test','Admin',1,'now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,version,created_at,updated_at)
 		VALUES(?, 'owner','Owner','Visible title','[]','[]','[]','private','owner_only',1,'now','now'),
-		(?, 'other','Other','Secret title','[]','[]','[]','private','owner_only',1,'now','now')`, ownerRecipeID, privateRecipeID); err != nil {
+		(?, 'other','Other','Secret title','[]','[]','[]','private','owner_only',1,'now','now');
+		UPDATE recipes SET deleted_at='now' WHERE owner_id='other'`, ownerRecipeID, privateRecipeID); err != nil {
 		t.Fatal(err)
 	}
 	tokens := map[string]*http.Cookie{}
@@ -48,7 +49,7 @@ func TestMealMenusOwnerACLRedactionAndComposedRoutes(t *testing.T) {
 	}
 	denied := callAPI(handler, http.MethodPost, "/api/menus/"+menu.ID+"/entries", map[string]any{"version": 1, "recipe_id": privateRecipeID}, tokens["owner"])
 	if denied.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("private recipe add status=%d body=%s", denied.Code, denied.Body)
+		t.Fatalf("trashed recipe add status=%d body=%s", denied.Code, denied.Body)
 	}
 	invalidBeforeACL := callAPI(handler, http.MethodPost, "/api/menus/"+menu.ID+"/entries", map[string]any{"version": 1, "recipe_id": privateRecipeID, "note": strings.Repeat("x", 2001)}, tokens["owner"])
 	if invalidBeforeACL.Code != http.StatusBadRequest || !strings.Contains(invalidBeforeACL.Body.String(), "invalid_menu") {
@@ -84,12 +85,12 @@ func TestMealMenusOwnerACLRedactionAndComposedRoutes(t *testing.T) {
 	if err := db.QueryRow(`SELECT version FROM meal_menus WHERE id=?`, menu.ID).Scan(&unchangedVersion); err != nil || unchangedVersion != 2 {
 		t.Fatalf("cross-menu entry attempt committed version=%d err=%v", unchangedVersion, err)
 	}
-	if _, err := db.Exec(`UPDATE recipes SET owner_id='other',title='Private secret' WHERE id=?`, ownerRecipeID); err != nil {
+	if _, err := db.Exec(`UPDATE recipes SET owner_id='other',title='Private secret',deleted_at='now' WHERE id=?`, ownerRecipeID); err != nil {
 		t.Fatal(err)
 	}
 	read := callAPI(handler, http.MethodGet, "/api/menus/"+menu.ID, nil, tokens["owner"])
 	if read.Code != http.StatusOK {
-		t.Fatalf("read after ACL loss status=%d body=%s", read.Code, read.Body)
+		t.Fatalf("read after the recipe was trashed status=%d body=%s", read.Code, read.Body)
 	}
 	var redacted mealMenuResponse
 	if err := json.Unmarshal(read.Body.Bytes(), &redacted); err != nil {
@@ -425,7 +426,7 @@ func TestMealMenuAccountQuotaRejectsProvisionalCreate(t *testing.T) {
 	}
 }
 
-func TestMealMenuRecipeTargetsUseSharedAndPublishedReadPolicy(t *testing.T) {
+func TestMealMenuTakesAnyRecipeOnTheSiteUntilItIsTrashed(t *testing.T) {
 	db := testDatabase(t)
 	sharedID := "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 	publicID := "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
@@ -464,25 +465,21 @@ func TestMealMenuRecipeTargetsUseSharedAndPublishedReadPolicy(t *testing.T) {
 	if created.Code != http.StatusCreated || json.Unmarshal(created.Body.Bytes(), &menu) != nil {
 		t.Fatalf("create status=%d body=%s", created.Code, created.Body)
 	}
-	for version, recipeID := range []string{sharedID, publicID} {
+	for version, recipeID := range []string{sharedID, publicID, privateID} {
 		response := callAPI(handler, http.MethodPost, "/api/menus/"+menu.ID+"/entries", map[string]any{"version": version + 1, "recipe_id": recipeID}, cookie)
 		if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &menu) != nil {
 			t.Fatalf("readable target %s status=%d body=%s", recipeID, response.Code, response.Body)
 		}
 	}
-	if len(menu.Entries) != 2 || !menu.Entries[0].Available || !menu.Entries[1].Available || menu.Entries[0].Recipe.Title != "Shared dish" || menu.Entries[1].Recipe.Title != "Public dish" {
-		t.Fatalf("shared/public recipe summaries missing: %+v", menu.Entries)
+	if len(menu.Entries) != 3 || !menu.Entries[0].Available || !menu.Entries[1].Available || !menu.Entries[2].Available || menu.Entries[2].Recipe.Title != "Private dish" {
+		t.Fatalf("recipe summaries missing: %+v", menu.Entries)
 	}
-	denied := callAPI(handler, http.MethodPost, "/api/menus/"+menu.ID+"/entries", map[string]any{"version": 3, "recipe_id": privateID}, cookie)
-	if denied.Code != http.StatusUnprocessableEntity {
-		t.Fatalf("unreadable private target status=%d body=%s", denied.Code, denied.Body)
-	}
-	if _, err := db.Exec(`DELETE FROM cookbook_memberships WHERE cookbook_id='shared-book' AND user_id='owner'`); err != nil {
+	if _, err := db.Exec(`UPDATE recipes SET deleted_at='now' WHERE id=?`, sharedID); err != nil {
 		t.Fatal(err)
 	}
 	read := callAPI(handler, http.MethodGet, "/api/menus/"+menu.ID, nil, cookie)
 	var afterRemoval mealMenuResponse
-	if read.Code != http.StatusOK || json.Unmarshal(read.Body.Bytes(), &afterRemoval) != nil || afterRemoval.Entries[0].Available || afterRemoval.Entries[0].Recipe != nil || !afterRemoval.Entries[1].Available {
-		t.Fatalf("menu target ACL did not follow membership/public policy: status=%d body=%s", read.Code, read.Body)
+	if read.Code != http.StatusOK || json.Unmarshal(read.Body.Bytes(), &afterRemoval) != nil || afterRemoval.Entries[0].Available || afterRemoval.Entries[0].Recipe != nil || !afterRemoval.Entries[1].Available || !afterRemoval.Entries[2].Available {
+		t.Fatalf("menu did not follow the trash: status=%d body=%s", read.Code, read.Body)
 	}
 }

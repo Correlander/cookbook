@@ -153,8 +153,9 @@ func TestInstanceOwnerRoleDelegationSwitchesAtClaimWithoutContentBypass(t *testi
 		t.Fatalf("non-admin owner could not delegate admin: status=%d body=%s", ownerPromotion.Code, ownerPromotion.Body)
 	}
 	ownerPrivateRead := callAPI(handler, http.MethodGet, "/api/recipes/private-recipe", nil, ownerCookie)
-	if ownerPrivateRead.Code == http.StatusOK {
-		t.Fatalf("instance owner read another user's private recipe: %s", ownerPrivateRead.Body)
+	var ownerView recipe
+	if ownerPrivateRead.Code != http.StatusOK || json.Unmarshal(ownerPrivateRead.Body.Bytes(), &ownerView) != nil || ownerView.CanEdit || ownerView.CanDelete || ownerView.CanManageSharing {
+		t.Fatalf("instance owner should read a member's recipe and no more: status=%d body=%s", ownerPrivateRead.Code, ownerPrivateRead.Body)
 	}
 	var ownerAdmin int
 	if err := db.QueryRow(`SELECT is_admin FROM users WHERE id='owner'`).Scan(&ownerAdmin); err != nil || ownerAdmin != 0 {

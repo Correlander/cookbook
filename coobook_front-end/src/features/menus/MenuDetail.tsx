@@ -292,7 +292,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
               <h3>{entry.label || (entry.available ? entry.recipe.title : "Unavailable recipe")}</h3>
               {entry.available
                 ? <a className="text-link" href={`/recipe?id=${encodeURIComponent(entry.recipe.id)}`}>{entry.recipe.title}</a>
-                : <p role="status">You can’t open this recipe.</p>}
+                : <p role="status">This recipe is no longer available.</p>}
               {entry.note && <p>{entry.note}</p>}
               {entry.serving_note && <p>{entry.serving_note}</p>}
               {menu.yours && <div className="course-actions">

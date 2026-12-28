@@ -649,7 +649,7 @@ func (h apiHandler) cookbooks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(r.Context(), `SELECT c.id,c.owner_id,c.title,c.description,c.visibility,c.created_at,c.updated_at,`+cookbookContributorPredicate+` FROM cookbooks c JOIN instance_settings s ON s.id=1 WHERE `+cookbookActorReadPredicate+` ORDER BY c.updated_at DESC,c.id LIMIT ? OFFSET ?`, userID, userID, userID, userID, limit, offset)
+	rows, err := tx.QueryContext(r.Context(), `SELECT c.id,c.owner_id,c.title,c.description,c.visibility,c.created_at,c.updated_at,`+cookbookContributorPredicate+` AS can_add FROM cookbooks c JOIN instance_settings s ON s.id=1 WHERE `+cookbookActorReadPredicate+` ORDER BY can_add DESC,c.updated_at DESC,c.id LIMIT ? OFFSET ?`, userID, userID, userID, limit, offset)
 	if err != nil {
 		writeError(w, 500, "storage_error")
 		return
@@ -786,7 +786,7 @@ const recipeRowsQuery = `SELECT r.id,r.owner_id,` + recipeCookName + `,r.source_
 	WHERE r.deleted_at IS NULL
 	AND ` + recipeActorReadPredicate + `
 	AND ` + recipeSearchPredicate + `
-	AND (?='' OR EXISTS(SELECT 1 FROM cookbooks scope_book JOIN instance_settings scope_settings ON scope_settings.id=1 WHERE scope_book.id=? AND (scope_book.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships scope_member WHERE scope_member.cookbook_id=scope_book.id AND scope_member.user_id=?) OR (scope_settings.public_instance=1 AND scope_book.visibility='public'))))
+	AND (?='' OR EXISTS(SELECT 1 FROM cookbooks c JOIN instance_settings s ON s.id=1 WHERE c.id=? AND ` + cookbookActorReadPredicate + `))
 	AND (?='' OR EXISTS(SELECT 1 FROM cookbook_recipes scope WHERE scope.recipe_id=r.id AND scope.cookbook_id=?))
 	AND (?='' OR instr(fold(r.tags_json),fold(?))>0)
 	ORDER BY `
@@ -929,16 +929,13 @@ func (h apiHandler) recipes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if cookbookID != "" {
-		var owner string
 		var visibilityValue visibility
 		var public int
-		if err := h.db.QueryRow(`SELECT c.owner_id,c.visibility,s.public_instance FROM cookbooks c JOIN instance_settings s ON s.id=1 WHERE c.id=?`, cookbookID).Scan(&owner, &visibilityValue, &public); err != nil {
+		if err := h.db.QueryRow(`SELECT c.visibility,s.public_instance FROM cookbooks c JOIN instance_settings s ON s.id=1 WHERE c.id=?`, cookbookID).Scan(&visibilityValue, &public); err != nil {
 			writeError(w, http.StatusNotFound, "not_found")
 			return
 		}
-		var member role
-		_ = h.db.QueryRow(`SELECT role FROM cookbook_memberships WHERE cookbook_id=? AND user_id=?`, cookbookID, uid).Scan(&member)
-		if !canReadResource(uid, access{instancePublic: public == 1, visibility: visibilityValue, ownerID: owner, memberRole: member}) {
+		if !canReadResource(uid, access{instancePublic: public == 1, visibility: visibilityValue}) {
 			writeError(w, http.StatusNotFound, "not_found")
 			return
 		}
@@ -955,7 +952,7 @@ func (h apiHandler) recipes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(r.Context(), recipeRowsQuery+order+` LIMIT ? OFFSET ?`, uid, uid, q, q, cookbookID, cookbookID, uid, uid, cookbookID, cookbookID, tagJSON, tagJSON, limit, offset)
+	rows, err := tx.QueryContext(r.Context(), recipeRowsQuery+order+` LIMIT ? OFFSET ?`, uid, q, q, cookbookID, cookbookID, uid, cookbookID, cookbookID, tagJSON, tagJSON, limit, offset)
 	if err != nil {
 		writeError(w, 500, "storage_error")
 		return
@@ -1019,10 +1016,10 @@ func (h apiHandler) recipes(w http.ResponseWriter, r *http.Request) {
 	for index := range items {
 		it := items[index]
 		member := memberRoles[it.ID]
-		if !canReadResource(uid, access{instancePublic: publicFlags[index], visibility: it.Visibility, ownerID: it.OwnerID, memberRole: member}) {
+		if !canReadResource(uid, access{instancePublic: publicFlags[index], visibility: it.Visibility}) {
 			continue
 		}
-		if !hasLocalRecipeRead(uid, it.OwnerID, member) {
+		if uid == "" {
 			it.SourceRecipeID = ""
 		}
 		it.CookbookIDs = cookbookIDs[it.ID]
@@ -1640,29 +1637,24 @@ func replaceCookbookRefs(tx *sql.Tx, recipeID, userID string, ids []string) erro
 	if err := tx.QueryRow(`SELECT owner_id FROM recipes WHERE id=? AND deleted_at IS NULL`, recipeID).Scan(&recipeOwnerID); err != nil {
 		return err
 	}
-	if !canManageRecipeSharing(userID, recipeOwnerID) {
-		visibleIDs, err := visibleRecipeCookbookIDsTx(tx, recipeID, userID)
-		if err != nil {
-			return err
-		}
-		if !sameCookbookIDs(ids, visibleIDs) {
-			return errRecipeMutationCookbookRefs
-		}
-		// Non-owners may echo the references visible to them for compatibility,
-		// but must not replace the complete link set: other links may be hidden.
-		return nil
-	}
 	linkedIDs, err := recipeCookbookIDsTx(tx, recipeID)
 	if err != nil {
 		return err
 	}
-	// The recipe's owner can always withdraw it from a cookbook they belong to,
-	// even one where they can no longer add recipes.
+	if !canManageRecipeSharing(userID, recipeOwnerID) {
+		// An editor may send back the cookbooks they were shown, but not change them.
+		if !sameCookbookIDs(ids, linkedIDs) {
+			return errRecipeMutationCookbookRefs
+		}
+		return nil
+	}
+	// The recipe's owner can always take it out of a cookbook, even one where
+	// they can't add recipes.
 	for _, id := range linkedIDs {
 		if slices.Contains(ids, id) {
 			continue
 		}
-		if _, err := tx.Exec(`DELETE FROM cookbook_recipes WHERE recipe_id=? AND cookbook_id IN (SELECT c.id FROM cookbooks c WHERE c.id=? AND (c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?)))`, recipeID, id, userID, userID); err != nil {
+		if _, err := tx.Exec(`DELETE FROM cookbook_recipes WHERE recipe_id=? AND cookbook_id=?`, recipeID, id); err != nil {
 			return err
 		}
 	}
@@ -1687,23 +1679,6 @@ func replaceCookbookRefs(tx *sql.Tx, recipeID, userID string, ids []string) erro
 
 func recipeCookbookIDsTx(tx *sql.Tx, recipeID string) ([]string, error) {
 	rows, err := tx.Query(`SELECT cookbook_id FROM cookbook_recipes WHERE recipe_id=?`, recipeID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	ids := []string{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		ids = append(ids, id)
-	}
-	return ids, rows.Err()
-}
-
-func visibleRecipeCookbookIDsTx(tx *sql.Tx, recipeID, userID string) ([]string, error) {
-	rows, err := tx.Query(`SELECT cr.cookbook_id FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id JOIN instance_settings s ON s.id=1 WHERE cr.recipe_id=? AND (c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?) OR (s.public_instance=1 AND c.visibility='public')) ORDER BY cr.cookbook_id`, recipeID, userID, userID)
 	if err != nil {
 		return nil, err
 	}

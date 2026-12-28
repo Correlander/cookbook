@@ -32,13 +32,13 @@ Most confusion about this app comes from these.
 | **Recipe owner** | The account that controls a recipe. Not necessarily who invented it |
 | **Creator / credit** | A label saying who made a recipe. It gives nobody any access |
 | **Instance owner** | The account that controls the server's identity and who is an administrator |
-| **Administrator** | Can manage people and settings. Cannot read other people's private recipes |
-| **Cookbook member** | Someone invited into a cookbook. They can read every recipe in it, private ones included |
-| **Visibility** | Who a recipe is meant for: private or public |
+| **Administrator** | Can manage people and settings. Reads what every member can, and can't change other people's recipes |
+| **Cookbook member** | Someone invited into a cookbook, as a viewer or an editor. Only editors can add recipes to it |
+| **Visibility** | Who a recipe or cookbook is for. Private means everyone with an account on this site; public can also mean strangers |
 | **Private link** | An address that lets anyone who has it read one recipe, without an account |
 | **Published** | A second switch, separate from visibility. A recipe must be public *and* published before strangers see it |
-| **Member of the site** | Anyone with an account here. If the site allows open sign-up, that is anyone who signs up |
-| **Bookmark** | A pointer to someone else's recipe. If you lose access, the bookmark goes blank |
+| **Member of the site** | Anyone with an account here. They can read every recipe, cookbook and menu. If the site allows open registration, that is anyone who signs up |
+| **Bookmark** | A pointer to someone else's recipe. If the recipe is deleted, the bookmark goes blank |
 | **Copy** (called *fork* in code) | Your own separate recipe, which you can edit. Photos are not copied |
 | **Following** | This site reads what another Cookbook site shares and keeps an up-to-date, read-only copy for its own people. It can follow the whole site, a cookbook or a single recipe |
 | **Catalogue** | One list of every public recipe on a site, for other sites and programs to read |
@@ -71,13 +71,13 @@ A **menu** is a list of recipes for one meal. Everyone with an account on the si
 - **When it starts afresh.** Six hours after the serving time, the time, progress and ticks clear. The number of people stays. Without a serving time, they stay until someone starts over or unticks them.
 - **Changing a recipe while it's being cooked.** Progress is a step number, so if steps are added or removed, check where you are.
 
-A menu doesn't give anyone access to a recipe. A dish you can't open keeps its place and notes, but shows as unavailable, and its ingredients and progress are left out for you.
+If a dish's recipe goes to the trash, the dish keeps its place and notes but shows as no longer available, and its ingredients and progress are left out. They return if the recipe is restored.
 
 ## What happens when you share a recipe
 
-There are five separate ways to share, each with its own rules.
+Everyone with an account on your site can already read every recipe and cookbook on it, as soon as it is saved. There is no way to hide a recipe from them. Only you can change your recipe or see its version history, unless you let the editors of its cookbooks edit it. The ways below go further.
 
-**With people you know: put it in a cookbook.** Invite someone to a cookbook and they can read everything in it. A **viewer** can read. An **editor** can also add their own recipes, so a family can fill one cookbook together. The app gives you an invitation link to pass on yourself; it doesn't email it. The person then signs in by email link to accept, so invitations only work if the server has email set up.
+**With someone new: invite them.** Invite them to a cookbook. They get an account, so they can read the whole site, and the cookbook appears in their Library. As a **viewer** they can't add to it. An **editor** can add their own recipes, so a family can fill one cookbook together. The app gives you an invitation link to pass on yourself; it doesn't email it. The person then signs in by email link to accept, so invitations only work if the server has email set up.
 
 **With someone who has no account: a private link.** The recipe's owner can choose **Share**, then **Make a private link**. Anyone who has that link can read the recipe, see its photo and cook from it, even on a private site.
 
@@ -119,9 +119,10 @@ A long catalogue comes in pages, and your site always reads all of them. So foll
 
 ### Things that may surprise you
 
-- **A recipe's ordinary address is not a private link.** Someone who can't already read the recipe gets "not found" there. Only the link from **Make a private link** opens it for them.
+- **A recipe's ordinary address is not a private link.** Someone without an account gets "not found" there. Only the link from **Make a private link** opens it for them.
 - **A cookbook's owner and editors can change someone else's recipe only if that person allows it.** The recipe's owner ticks "Editors of these cookbooks can edit this recipe" on the recipe form. It is off by default, covers every cookbook the recipe is in, and turns off again when the recipe is transferred. Only the owner can change the photo.
-- **You can only add your own recipes to a cookbook.** Everyone in the cookbook can read a recipe once it's there, including the cookbook's owner. It still belongs to the person who added it.
+- **A cookbook doesn't limit who can read.** It groups recipes and says who can add to them. Removing someone from a cookbook doesn't stop them reading it, because they still have an account.
+- **You can only add your own recipes to a cookbook.** A recipe still belongs to the person who added it.
 - **Two people can take a recipe out of a cookbook:** the recipe's owner, on the recipe form, and the cookbook's owner, on the cookbook page. The recipe itself isn't deleted. When someone is removed from a cookbook, their recipes leave it too.
 
 ## Where the complexity sits

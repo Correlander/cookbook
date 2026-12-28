@@ -75,7 +75,7 @@ func recipeCookbookIDsForActor(ctx context.Context, tx *sql.Tx, actorID string, 
 		placeholders.WriteByte('?')
 		args = append(args, id)
 	}
-	args = append(args, actorID, actorID)
+	args = append(args, actorID)
 	query := `SELECT cr.recipe_id,cr.cookbook_id FROM cookbook_recipes cr
 		JOIN cookbooks c ON c.id=cr.cookbook_id JOIN instance_settings s ON s.id=1
 		WHERE cr.recipe_id IN (` + placeholders.String() + `) AND ` + cookbookActorReadPredicate + `
@@ -143,7 +143,7 @@ func (h apiHandler) creatorProfileRecipes(w http.ResponseWriter, r *http.Request
 		page.servings,page.prep_time_minutes,page.cook_time_minutes,page.tags_json,page.visibility,page.edit_policy,page.version,
 		page.created_at,page.updated_at,page.public_instance,page.image_path,page.member_role,page.role,page.provenance
 	FROM visible_profile p LEFT JOIN page ON 1=1 ORDER BY page.updated_at DESC,page.id,page.role`
-	rows, err := tx.QueryContext(r.Context(), query, creatorID, uid, uid, uid, uid, uid, limit, offset)
+	rows, err := tx.QueryContext(r.Context(), query, creatorID, uid, uid, uid, uid, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return
@@ -178,9 +178,6 @@ func (h apiHandler) creatorProfileRecipes(w http.ResponseWriter, r *http.Request
 			item.CanEdit = canEditRecipe(uid, access{ownerID: item.OwnerID}, item.EditPolicy)
 			item.CanDelete = uid == item.OwnerID
 			item.CanManageSharing = canManageRecipeSharing(uid, item.OwnerID)
-		}
-		if !hasLocalRecipeRead(uid, item.OwnerID, role(member.String)) {
-			item.SourceRecipeID = ""
 		}
 		if err := json.Unmarshal([]byte(ingredients.String), &item.Ingredients); err != nil {
 			writeError(w, http.StatusInternalServerError, "storage_error")
@@ -264,7 +261,7 @@ func (h apiHandler) creatorProfileCookbooks(w http.ResponseWriter, r *http.Reque
 	SELECT p.creator_id,p.public_name,p.bio,p.visibility,p.created_at,p.updated_at,
 		page.id,page.title,page.description,page.visibility,page.created_at,page.updated_at,page.role,page.provenance
 	FROM visible_profile p LEFT JOIN page ON 1=1 ORDER BY page.id`
-	rows, err := h.db.QueryContext(r.Context(), query, creatorID, uid, creatorID, uid, uid, limit, offset)
+	rows, err := h.db.QueryContext(r.Context(), query, creatorID, uid, creatorID, uid, limit, offset)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "storage_error")
 		return

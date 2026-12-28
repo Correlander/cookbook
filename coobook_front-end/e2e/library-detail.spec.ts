@@ -306,6 +306,9 @@ test("Library and recipe detail preserve account, public, saved, unavailable, an
     expect(readerUser.is_admin).toBe(false);
     if (publisherProfileID)
       expect((await reader.page.request.get(`/api/creator-profiles/${publisherProfileID}`)).status()).toBe(404);
+    await reader.page.goto(`/recipe?id=${privateRecipe.id}`);
+    await expect(reader.page.getByRole("heading", { name: privateRecipe.title, exact: true })).toBeVisible();
+    await expect(reader.page.getByRole("button", { name: "Edit recipe" })).toHaveCount(0);
     await reader.page.goto(`/recipe?id=${publicRecipe.id}`);
     await expect(reader.page.getByRole("button", { name: "Create a copy" })).toBeVisible();
     await reader.page.getByRole("button", { name: "Create a copy" }).click();

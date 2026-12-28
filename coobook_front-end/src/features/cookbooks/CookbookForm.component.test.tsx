@@ -19,13 +19,13 @@ it("retains a public cookbook edit after the exact publisher requirement and wai
   render(<CookbookForm book={cookbook} onClose={vi.fn()} onSaved={vi.fn()} />);
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Revised table" } });
   fireEvent.change(screen.getByLabelText("Description"), { target: { value: "New notes" } });
-  fireEvent.change(screen.getByLabelText("Visibility"), { target: { value: "public" } });
+  fireEvent.change(screen.getByLabelText("Who can see it?"), { target: { value: "public" } });
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 
   expect(await screen.findByRole("link", { name: /opens in a new tab/i })).toBeTruthy();
   expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe("Revised table");
   expect((screen.getByLabelText("Description") as HTMLTextAreaElement).value).toBe("New notes");
-  expect((screen.getByLabelText("Visibility") as HTMLSelectElement).value).toBe("public");
+  expect((screen.getByLabelText("Who can see it?") as HTMLSelectElement).value).toBe("public");
   expect(fetchMock).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
@@ -37,7 +37,7 @@ it("keeps private cookbook creation available without a publisher profile", asyn
   const saved = vi.fn();
   render(<CookbookForm onClose={vi.fn()} onSaved={saved} />);
   fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Private starter" } });
-  fireEvent.click(screen.getByRole("button", { name: "Create private cookbook" }));
+  fireEvent.click(screen.getByRole("button", { name: "Create cookbook" }));
   await waitFor(() => expect(saved).toHaveBeenCalledOnce());
   expect(fetchMock).toHaveBeenCalledWith("/api/cookbooks", expect.objectContaining({ method: "POST" }));
 });

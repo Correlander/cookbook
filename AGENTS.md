@@ -44,8 +44,8 @@ To sign in, set `COOKBOOK_EMAIL_COMMAND` to a script that saves its input, which
 ## Rules that must hold
 
 1. **The Go API is the only access control.** Hiding something in the UI is never enough.
-2. **Reuse the read rule.** To check whether someone can read a recipe, use `readRecipeDetail`, `canReadRecipeWithQueryer`, or `recipeActorReadPredicate` in SQL. `canReadResource` alone is not enough for recipes: it doesn't check publication state.
-3. **Visibility and publication are separate.** Anonymous reads need a public instance, `public` visibility, `published` state, and a recipe that isn't trashed. Administrators don't bypass content privacy.
+2. **Reuse the read rule.** To check whether someone can read a recipe, use `readRecipeDetail`, `canReadRecipeWithQueryer`, or `recipeActorReadPredicate` in SQL. Everyone with an account may read every recipe, cookbook and menu that isn't trashed; a cookbook role only decides who may add or edit. For signed-out visitors, `canReadResource` alone is not enough for recipes: it doesn't check publication state.
+3. **Visibility and publication are separate.** Anonymous reads need a public instance, `public` visibility, `published` state, and a recipe that isn't trashed. Being an administrator gives no extra access: private courses and private creator profiles stay with their owner.
 4. **The tables are defined once, in `schema.sql`.** Change them there. Nothing has been released, so there are no upgrade steps, and a database made with other tables is refused: delete your local one after a change.
 5. **Recipe writes are one transaction.** Edits go through `commitRecipeMutation`: version check, recipe, revision, cookbook links. Don't change recipe content without adding a revision, and don't drop the version check.
 6. **Inside a transaction, query through `tx`, not `db`.** The pool has one connection, so using `db` while a transaction or open `rows` holds it will deadlock.

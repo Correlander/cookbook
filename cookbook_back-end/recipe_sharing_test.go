@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -17,11 +18,11 @@ func insertRecipeSharingFixture(t *testing.T, db *sql.DB) {
 		INSERT INTO users(id,email,display_name,created_at) VALUES
 			('owner','owner@example.test','Recipe Owner','now'),
 			('editor','editor@example.test','Recipe Editor','now'),
-			('hidden-owner','hidden@example.test','Hidden Book Owner','now'),
+			('other-owner','other@example.test','Other Book Owner','now'),
 			('reader','reader@example.test','Book Reader','now');
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES
 			('source-book','owner','Source book','private','now','now'),
-			('hidden-book','hidden-owner','Hidden book','private','now','now'),
+			('other-book','other-owner','Other book','private','now','now'),
 			('owner-extra','owner','Owner extra','private','now','now');
 		INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES
 			('source-book','editor','editor','now'),
@@ -30,7 +31,7 @@ func insertRecipeSharingFixture(t *testing.T, db *sql.DB) {
 			VALUES('sharing-recipe','owner','Recipe Owner','Private soup','','[]','[]','[]','private','cookbook_editors',1,'now','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES
 			('source-book','sharing-recipe','owner','now'),
-			('hidden-book','sharing-recipe','hidden-owner','now');
+			('other-book','sharing-recipe','other-owner','now');
 	`); err != nil {
 		t.Fatal(err)
 	}
@@ -45,13 +46,13 @@ func recipeContentUpdate(title string, version int) map[string]any {
 	}
 }
 
-func TestCookbookEditorCannotExpandPrivateRecipeAudience(t *testing.T) {
+func TestCookbookEditorCannotMoveRecipeIntoTheirOwnCookbook(t *testing.T) {
 	db := testDatabase(t)
 	if _, err := db.Exec(`
 		INSERT INTO users(id,email,display_name,created_at) VALUES
 			('owner','owner@example.test','Recipe Owner','now'),
 			('editor','editor@example.test','Recipe Editor','now'),
-			('recipient','recipient@example.test','New Reader','now');
+			('recipient','recipient@example.test','Editor book viewer','now');
 		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES
 			('source-book','owner','Source book','private','now','now'),
 			('editor-book','editor','Editor book','private','now','now');
@@ -73,16 +74,6 @@ func TestCookbookEditorCannotExpandPrivateRecipeAudience(t *testing.T) {
 	}
 	requestCookie := &http.Cookie{Name: sessionCookie, Value: editorToken}
 	handler := handlerWithAuth(db, testAuth(db))
-	readerToken, _, err := issueSession(db, "recipient")
-	if err != nil {
-		t.Fatal(err)
-	}
-	readerCookie := &http.Cookie{Name: sessionCookie, Value: readerToken}
-	readerBefore := callAPI(handler, http.MethodGet, "/api/recipes/0123456789abcdef0123456789abcdef", nil, readerCookie)
-	if readerBefore.Code != http.StatusNotFound {
-		t.Fatalf("unlinked cookbook member read status=%d, want 404: %s", readerBefore.Code, readerBefore.Body)
-	}
-
 	var revisionsBefore int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM recipe_revisions WHERE recipe_id='0123456789abcdef0123456789abcdef'`).Scan(&revisionsBefore); err != nil {
 		t.Fatal(err)
@@ -98,7 +89,7 @@ func TestCookbookEditorCannotExpandPrivateRecipeAudience(t *testing.T) {
 	}
 	response := callAPI(handler, http.MethodPut, "/api/recipes/0123456789abcdef0123456789abcdef", update, requestCookie)
 	if response.Code != http.StatusForbidden {
-		t.Errorf("editor audience expansion status=%d, want 403: %s", response.Code, response.Body)
+		t.Errorf("editor adding a cookbook status=%d, want 403: %s", response.Code, response.Body)
 	}
 
 	var version int
@@ -116,14 +107,9 @@ func TestCookbookEditorCannotExpandPrivateRecipeAudience(t *testing.T) {
 	if version != 1 || title != "Private soup" || editorBookLink != 0 || revisionsAfter != revisionsBefore {
 		t.Errorf("denied share changed recipe state: version=%d title=%q link=%d revisions=%d/%d", version, title, editorBookLink, revisionsAfter, revisionsBefore)
 	}
-
-	readerAfter := callAPI(handler, http.MethodGet, "/api/recipes/0123456789abcdef0123456789abcdef", nil, readerCookie)
-	if readerAfter.Code != http.StatusNotFound {
-		t.Errorf("unlinked cookbook member read after denied share status=%d, want 404: %s", readerAfter.Code, readerAfter.Body)
-	}
 }
 
-func TestCookbookEditorPreservesHiddenReferencesOnBodyEdit(t *testing.T) {
+func TestCookbookEditorKeepsEveryCookbookOnBodyEdit(t *testing.T) {
 	db := testDatabase(t)
 	insertRecipeSharingFixture(t, db)
 	editorToken, _, err := issueSession(db, "editor")
@@ -142,8 +128,8 @@ func TestCookbookEditorPreservesHiddenReferencesOnBodyEdit(t *testing.T) {
 	if detail.Code != http.StatusOK || json.Unmarshal(detail.Body.Bytes(), &editorView) != nil {
 		t.Fatalf("editor recipe detail status=%d: %s", detail.Code, detail.Body)
 	}
-	if editorView.CanManageSharing || len(editorView.CookbookIDs) != 1 || editorView.CookbookIDs[0] != "source-book" {
-		t.Fatalf("editor sharing projection = manage:%v refs:%v; want false and only source-book", editorView.CanManageSharing, editorView.CookbookIDs)
+	if editorView.CanManageSharing || !slices.Equal(editorView.CookbookIDs, []string{"other-book", "source-book"}) {
+		t.Fatalf("editor sharing projection = manage:%v refs:%v; want false and both cookbooks", editorView.CanManageSharing, editorView.CookbookIDs)
 	}
 	forgedCapability := recipeContentUpdate("Forged sharing capability", 1)
 	forgedCapability["can_manage_sharing"] = true
@@ -175,7 +161,7 @@ func TestCookbookEditorPreservesHiddenReferencesOnBodyEdit(t *testing.T) {
 	assertRecipeSharingFixtureLinks(t, db, 2)
 
 	withVisibleEcho := recipeContentUpdate("Body edit with visible reference echo", 2)
-	withVisibleEcho["cookbook_ids"] = []string{"source-book"}
+	withVisibleEcho["cookbook_ids"] = []string{"source-book", "other-book"}
 	response = callAPI(handler, http.MethodPut, "/api/recipes/sharing-recipe", withVisibleEcho, editorCookie)
 	if response.Code != http.StatusOK {
 		t.Fatalf("body update with unchanged visible-reference echo status=%d: %s", response.Code, response.Body)
@@ -183,7 +169,7 @@ func TestCookbookEditorPreservesHiddenReferencesOnBodyEdit(t *testing.T) {
 	assertRecipeSharingFixtureLinks(t, db, 2)
 
 	removeVisibleReference := recipeContentUpdate("Unauthorized unlink", 3)
-	removeVisibleReference["cookbook_ids"] = []string{}
+	removeVisibleReference["cookbook_ids"] = []string{"source-book"}
 	response = callAPI(handler, http.MethodPut, "/api/recipes/sharing-recipe", removeVisibleReference, editorCookie)
 	if response.Code != http.StatusForbidden {
 		t.Fatalf("editor link removal status=%d, want 403: %s", response.Code, response.Body)
@@ -221,7 +207,7 @@ func TestRecipeOwnerCanManageCookbookReferences(t *testing.T) {
 		t.Fatalf("owner sharing projection status=%d view=%+v", detail.Code, ownerView)
 	}
 	update := recipeContentUpdate("Owner shared intentionally", 1)
-	update["cookbook_ids"] = []string{"source-book", "owner-extra"}
+	update["cookbook_ids"] = []string{"source-book", "other-book", "owner-extra"}
 	response := callAPI(handler, http.MethodPut, "/api/recipes/sharing-recipe", update, ownerCookie)
 	if response.Code != http.StatusOK {
 		t.Fatalf("owner sharing update status=%d: %s", response.Code, response.Body)
@@ -235,6 +221,14 @@ func TestRecipeOwnerCanManageCookbookReferences(t *testing.T) {
 		t.Fatalf("member of owner-selected cookbook read status=%d: %s", reader.Code, reader.Body)
 	}
 	assertRecipeSharingFixtureLinks(t, db, 3)
+
+	// The recipe can be taken out of any cookbook, even one its owner isn't in.
+	update["version"], update["cookbook_ids"] = 2, []string{"owner-extra"}
+	response = callAPI(handler, http.MethodPut, "/api/recipes/sharing-recipe", update, ownerCookie)
+	var withdrawn recipe
+	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &withdrawn) != nil || !slices.Equal(withdrawn.CookbookIDs, []string{"owner-extra"}) {
+		t.Fatalf("owner withdrawal status=%d: %s", response.Code, response.Body)
+	}
 }
 
 func TestCookbookEditorCannotRestoreOwnerOnlyVisibilityChange(t *testing.T) {
@@ -327,18 +321,18 @@ func TestRecipeMutationRechecksCurrentOwnerInsideTransaction(t *testing.T) {
 
 func assertRecipeSharingFixtureLinks(t *testing.T, db *sql.DB, want int) {
 	t.Helper()
-	var got, source, hidden int
+	var got, source, other int
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_recipes WHERE recipe_id='sharing-recipe'`).Scan(&got); err != nil {
 		t.Fatal(err)
 	}
 	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_recipes WHERE recipe_id='sharing-recipe' AND cookbook_id='source-book'`).Scan(&source); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_recipes WHERE recipe_id='sharing-recipe' AND cookbook_id='hidden-book'`).Scan(&hidden); err != nil {
+	if err := db.QueryRow(`SELECT COUNT(*) FROM cookbook_recipes WHERE recipe_id='sharing-recipe' AND cookbook_id='other-book'`).Scan(&other); err != nil {
 		t.Fatal(err)
 	}
-	if got != want || source != 1 || hidden != 1 {
-		t.Fatalf("recipe cookbook link count=%d source=%d hidden=%d, want total %d with both original links", got, source, hidden, want)
+	if got != want || source != 1 || other != 1 {
+		t.Fatalf("recipe cookbook link count=%d source=%d other=%d, want total %d with both original links", got, source, other, want)
 	}
 }
 

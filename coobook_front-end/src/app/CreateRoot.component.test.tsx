@@ -23,7 +23,7 @@ it("opens the existing recipe form for a contextual Library query", async () => 
     const url = String(input);
     if (url === "/api/auth/me") return Promise.resolve(response({ id: "u1", email: "u@example.test", display_name: "User", is_admin: false }));
     if (url === "/api/public/config") return Promise.resolve(response(publicConfig()));
-    if (url === "/api/cookbooks") return Promise.resolve(response([]));
+    if (url === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     return Promise.resolve(response({}));
   });
   vi.stubGlobal("fetch", fetchMock);
@@ -49,7 +49,7 @@ it("offers courses only when the server configuration enables them", async () =>
     const url = String(input);
     if (url === "/api/auth/me") return Promise.resolve(response({ id: "u1", email: "u@example.test", display_name: "User", is_admin: false }));
     if (url === "/api/public/config") return configResponse;
-    if (url === "/api/cookbooks") return Promise.resolve(response([]));
+    if (url === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (url === "/api/instance/authority") return Promise.resolve(response({ is_admin: false, is_instance_owner: false, owner_claimed: true, can_manage_instance_roles: false, can_manage_instance_settings: false }));
     if (url === "/api/instance/owner-transfers") return Promise.resolve(response({ transfers: [] }));
     return Promise.resolve(response({}));

@@ -15,5 +15,5 @@ export function recipeRelationshipLabel(
     return recipe.source_recipe_id ? "Your copy" : "Yours";
   return !currentUserID || recipe.visibility === "public"
     ? "Public"
-    : "Shared with you";
+    : "Members only";
 }

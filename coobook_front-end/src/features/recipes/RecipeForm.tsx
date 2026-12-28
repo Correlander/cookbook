@@ -182,7 +182,7 @@ function RecipeFormInstance({
   );
   useEffect(() => {
     if (!canManageCookbookSharing) return;
-    fetch("/api/cookbooks")
+    fetch("/api/cookbooks?limit=100")
       .then((response) => (response.ok ? readReply(response, z.array(cookbookSchema), "Could not load cookbooks.") : []))
       .then(setCookbooks)
       .catch(() => setCookbooks([]));
@@ -566,8 +566,7 @@ function RecipeFormInstance({
             </p>
           ) : instanceIsPrivate && audience === "private" ? (
             <p className="field-hint">
-              Only you and people in the cookbooks you add it to can see this
-              recipe.
+              Everyone with an account on this site can see this recipe.
             </p>
           ) : (
             <>
@@ -580,7 +579,7 @@ function RecipeFormInstance({
                   setPublicAccessConfirmed(false);
                 }}
               >
-                <option value="private">Only me and people in its cookbooks</option>
+                <option value="private">Everyone with an account on this site</option>
                 {!recipe && (
                   <option value="public_unpublished">Public, but hidden until I publish it</option>
                 )}

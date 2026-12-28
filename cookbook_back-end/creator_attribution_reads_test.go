@@ -64,7 +64,7 @@ func TestCanonicalRecipeReadsRespectResourceAndProfileVisibility(t *testing.T) {
 		}
 	}
 
-	// The resource remains readable through cookbook membership when its
+	// Everyone with an account can still read the recipe when its
 	// creator withdraws instance visibility; only the local rows disappear.
 	if _, err := db.Exec(`UPDATE creator_profiles SET public_name='',visibility='private' WHERE creator_id=?`, profileID); err != nil {
 		t.Fatal(err)
@@ -79,16 +79,12 @@ func TestCanonicalRecipeReadsRespectResourceAndProfileVisibility(t *testing.T) {
 		t.Fatalf("private blank-name self profile was not projected to owner: status=%d body=%s", owner.Code, owner.Body)
 	}
 
-	for _, actor := range []string{"admin", "instance-owner"} {
+	for _, actor := range []string{"admin", "instance-owner", "outsider"} {
 		response := callCreatorProfileAPI(t, h, http.MethodGet, "/api/recipes/private-recipe", actor, nil)
 		var roleReader recipe
 		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &roleReader) != nil || len(roleReader.CreatorAttributions) != 1 || roleReader.CreatorAttributions[0].SubjectKind != "external_claim" || strings.Contains(response.Body.String(), profileID) {
-			t.Fatalf("%s bypassed profile visibility or resource ACL: status=%d body=%s", actor, response.Code, response.Body)
+			t.Fatalf("%s bypassed profile visibility: status=%d body=%s", actor, response.Code, response.Body)
 		}
-	}
-	outsider := callCreatorProfileAPI(t, h, http.MethodGet, "/api/recipes/private-recipe", "outsider", nil)
-	if outsider.Code != http.StatusNotFound || strings.Contains(outsider.Body.String(), profileID) {
-		t.Fatalf("resource ACL denial leaked recipe attribution: status=%d body=%s", outsider.Code, outsider.Body)
 	}
 	list := callCreatorProfileAPI(t, h, http.MethodGet, "/api/recipes?limit=24&offset=0", "viewer", nil)
 	var listed []recipe

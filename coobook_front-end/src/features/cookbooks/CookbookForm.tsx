@@ -66,8 +66,8 @@ export default function CookbookForm({ book, onClose, onSaved }: CookbookFormPro
         </h2>
         <p>
           {book
-            ? "Update the title, description, or visibility."
-            : "New cookbooks are private to you."}
+            ? "Update the title, description, or who can see it."
+            : "Everyone with an account on this site can open it. Only you and the editors you invite can add recipes."}
         </p>
         <form onSubmit={submit}>
           <label htmlFor="cookbook-title">Title</label>
@@ -87,7 +87,7 @@ export default function CookbookForm({ book, onClose, onSaved }: CookbookFormPro
           />
           {book && (
             <>
-              <label htmlFor="cookbook-visibility">Visibility</label>
+              <label htmlFor="cookbook-visibility">Who can see it?</label>
               <select
                 id="cookbook-visibility"
                 value={visibility}
@@ -95,8 +95,8 @@ export default function CookbookForm({ book, onClose, onSaved }: CookbookFormPro
                   setVisibility(event.target.value as Cookbook["visibility"])
                 }
               >
-                <option value="private">Private</option>
-                <option value="public">Public</option>
+                <option value="private">Everyone with an account on this site</option>
+                <option value="public">Anyone who visits this Cookbook</option>
               </select>
               {visibility === "public" && (
                 <p className="field-hint">
@@ -114,7 +114,7 @@ export default function CookbookForm({ book, onClose, onSaved }: CookbookFormPro
               ? "Saving…"
               : book
                 ? "Save changes"
-                : "Create private cookbook"}
+                : "Create cookbook"}
           </button>
         </form>
         {publisherProfileRequired ? (

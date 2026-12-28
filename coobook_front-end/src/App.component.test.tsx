@@ -322,7 +322,7 @@ it("preserves hidden cookbook references when an editor cannot manage sharing", 
   await waitFor(() => expect(updateBody).toBeDefined());
   expect(updateBody).not.toHaveProperty("cookbook_ids");
   expect(fetchMock.mock.calls.map(([input]) => String(input))).not.toContain(
-    "/api/cookbooks",
+    "/api/cookbooks?limit=100",
   );
 });
 
@@ -364,7 +364,7 @@ it("shows cookbook sharing only when the API grants sharing management", async (
         );
       if (url === "/api/recipes?limit=24&offset=0")
         return Promise.resolve(jsonResponse([recipe]));
-      if (url === "/api/cookbooks")
+      if (url === "/api/cookbooks?limit=100")
         return Promise.resolve(
           jsonResponse([
             {
@@ -570,7 +570,7 @@ it("sends explicit safe initial publication fields and public access confirmatio
       );
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
-    if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
+    if (url === "/api/cookbooks?limit=100") return Promise.resolve(jsonResponse([]));
     if (url === "/api/account/creator-profile")
       return Promise.resolve(jsonResponse({ profile: null }));
     if (url === "/api/recipes" && init?.method === "POST") {
@@ -626,7 +626,7 @@ it("requires public-access confirmation and retains form values after a denied c
       );
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([]));
-    if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
+    if (url === "/api/cookbooks?limit=100") return Promise.resolve(jsonResponse([]));
     if (url === "/api/account/creator-profile")
       return Promise.resolve(jsonResponse({ profile: null }));
     if (url === "/api/recipes" && init?.method === "POST")
@@ -715,7 +715,7 @@ it("ignores an actor A create completion after session refresh switches the form
       profileChecks += 1;
       return Promise.resolve(jsonResponse({ profile: null }));
     }
-    if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
+    if (url === "/api/cookbooks?limit=100") return Promise.resolve(jsonResponse([]));
     if (url === "/api/recipes" && init?.method === "POST") return pendingCreate;
     if (url === "/api/auth/consume") return Promise.resolve(jsonResponse({}));
     if (url === "/api/auth/passkeys") return Promise.resolve(jsonResponse([]));
@@ -839,7 +839,7 @@ it("discards a same-recipe actor A image upload completion after Home switches t
       return Promise.resolve(jsonResponse(publicConfig(true, false)));
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
+    if (url === "/api/cookbooks?limit=100") return Promise.resolve(jsonResponse([]));
     if (url === "/api/recipes/recipe-1" && init?.method === "PUT")
       return Promise.resolve(
         jsonResponse({ ...recipe, title: "Actor A edited pie" }),
@@ -942,7 +942,7 @@ it("sends only local-access confirmation on a visibility-expanding update", asyn
       );
     if (url === "/api/recipes?limit=24&offset=0")
       return Promise.resolve(jsonResponse([recipe]));
-    if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
+    if (url === "/api/cookbooks?limit=100") return Promise.resolve(jsonResponse([]));
     if (url === "/api/recipes/recipe-1" && init?.method === "PUT") {
       updateBody = JSON.parse(String(init.body)) as Record<string, unknown>;
       return Promise.resolve(jsonResponse({ ...recipe, visibility: "public" }));

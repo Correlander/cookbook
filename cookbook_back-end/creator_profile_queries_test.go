@@ -44,7 +44,7 @@ func TestCreatorProfileListsApplyVisibilityAndResourceACLWithoutRoleBypass(t *te
 	if err := json.Unmarshal(readerRecipes.Body.Bytes(), &recipeList); err != nil {
 		t.Fatal(err)
 	}
-	if recipeList.Profile.ID != ownerProfile || recipeList.Profile.PublicName != "Shared name" || len(recipeList.Items) != 1 || recipeList.Items[0].Recipe.ID != "member-recipe" || recipeList.Items[0].Recipe.CanEdit || recipeList.Items[0].Recipe.OwnerID != "" {
+	if recipeList.Profile.ID != ownerProfile || recipeList.Profile.PublicName != "Shared name" || len(recipeList.Items) != 2 || recipeList.Items[0].Recipe.ID != "member-recipe" || recipeList.Items[1].Recipe.ID != "private-recipe" || recipeList.Items[0].Recipe.CanEdit || recipeList.Items[0].Recipe.OwnerID != "" {
 		t.Fatalf("creator recipe list escaped ACL or DTO rules: %+v", recipeList)
 	}
 	bookList := callCreatorProfileAPI(t, h, http.MethodGet, "/api/creator-profiles/"+ownerProfile+"/cookbooks", "reader", nil)
@@ -59,16 +59,16 @@ func TestCreatorProfileListsApplyVisibilityAndResourceACLWithoutRoleBypass(t *te
 		t.Fatalf("unexpected creator cookbook list: %+v", cookbookList)
 	}
 	for _, userID := range []string{"admin", "instance-owner"} {
-		empty := callCreatorProfileAPI(t, h, http.MethodGet, "/api/creator-profiles/"+ownerProfile+"/recipes", userID, nil)
-		if empty.Code != http.StatusOK {
-			t.Fatalf("%s cannot read instance profile: status=%d body=%s", userID, empty.Code, empty.Body)
+		recipes := callCreatorProfileAPI(t, h, http.MethodGet, "/api/creator-profiles/"+ownerProfile+"/recipes", userID, nil)
+		if recipes.Code != http.StatusOK {
+			t.Fatalf("%s cannot read instance profile: status=%d body=%s", userID, recipes.Code, recipes.Body)
 		}
 		var page creatorProfileRecipeList
-		if err := json.Unmarshal(empty.Body.Bytes(), &page); err != nil {
+		if err := json.Unmarshal(recipes.Body.Bytes(), &page); err != nil {
 			t.Fatal(err)
 		}
-		if len(page.Items) != 0 {
-			t.Fatalf("%s role bypassed recipe ACL: %+v", userID, page.Items)
+		if len(page.Items) != 2 || page.Items[0].Recipe.CanEdit || page.Items[1].Recipe.CanEdit {
+			t.Fatalf("%s should read both recipes and change neither: %+v", userID, page.Items)
 		}
 		private := callCreatorProfileAPI(t, h, http.MethodGet, "/api/creator-profiles/"+privateProfile+"/recipes", userID, nil)
 		if private.Code != http.StatusNotFound || private.Body.String() != "{\"error\":\"not_found\"}\n" {
@@ -87,6 +87,7 @@ func TestVisibleCreatorProfileCanReturnNoReadableResources(t *testing.T) {
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('reader','reader@example.test','Reader','now');
 		INSERT INTO creator_profiles(creator_id,user_id,public_name,visibility,created_at,updated_at) VALUES(?,'owner','Household','instance','now','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,visibility,created_at,updated_at) VALUES('private-recipe','owner','','Private','private','now','now');
+		UPDATE recipes SET deleted_at='now';
 		INSERT INTO content_attributions(id,recipe_id,subject_kind,creator_id,role,provenance,created_at) VALUES('55555555555555555555555555555555','private-recipe','local',?,'creator','self_asserted_at_creation','now')`, creatorID, creatorID); err != nil {
 		t.Fatal(err)
 	}

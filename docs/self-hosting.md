@@ -24,7 +24,7 @@ These go in `cookbook_back-end/.env` and take effect on restart.
 |---|---|---|
 | `COOKBOOK_PUBLIC_URL` | required | The address people use |
 | `COOKBOOK_ADMIN_EMAIL`, `COOKBOOK_ADMIN_NAME` | none | First administrator, created only on a server with no accounts |
-| `COOKBOOK_REGISTRATION` | `invite_only` | `invite_only`, `open` or `disabled`. Used on first start only; change it in the app afterwards |
+| `COOKBOOK_REGISTRATION` | `invite_only` | `invite_only`, `open` or `disabled`. Everyone with an account can read every recipe, so with `open` that is anyone who signs up. Used on first start only; change it in the app afterwards |
 | `COOKBOOK_SMTP_HOST`, `COOKBOOK_SMTP_FROM` | none | Mail server as `host:port`, and the sender. The connection is always encrypted |
 | `COOKBOOK_SMTP_USERNAME`, `COOKBOOK_SMTP_PASSWORD` | none | Mail login, if the server needs one. Set both or neither |
 | `COOKBOOK_SMTP_TLS_MODE` | by port | `implicit` encrypts from the start, `starttls` upgrades the connection. Blank means `implicit` on port 465 and `starttls` elsewhere |
@@ -90,7 +90,7 @@ For the first administrator, or for adding a family member on a server without e
 
 ### Instance ownership
 
-An **administrator** manages people and settings. The **instance owner** also decides who is an administrator. Neither can read other people's private recipes.
+An **administrator** manages people and settings. The **instance owner** also decides who is an administrator. Neither can change other people's recipes.
 
 A new server has no owner until you run `owner claim`. Until then, administrators have those powers. An owner can hand over to someone else in the app. `owner recover` is for when that isn't possible; it is recorded in the audit log and doesn't sign you in as anyone.
 

@@ -71,7 +71,7 @@ export default function CookbookMembers({
   async function removeMember(member: CookbookMember) {
     if (
       !window.confirm(
-        `Remove ${member.display_name}? They will no longer see this cookbook, and the recipes they added will leave it too.`,
+        `Remove ${member.display_name}? This cookbook leaves their Library, and the recipes they added will leave it too.`,
       )
     )
       return;
@@ -166,7 +166,7 @@ export default function CookbookMembers({
               setRole(event.target.value as CookbookInvitation["role"])
             }
           >
-            <option value="viewer">Viewer: can read</option>
+            <option value="viewer">Viewer: finds it in their Library</option>
             <option value="editor">Editor: can also add their own recipes</option>
           </select>
           <button className="button button--green" type="submit">

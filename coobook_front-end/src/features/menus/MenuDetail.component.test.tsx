@@ -93,7 +93,7 @@ it("keeps unavailable targets redacted and edits only owner text fields", async 
   const updated = menu(10, [{ ...entry(entryOneID, 0, false), label: "Dessert", note: "Chill first" }]);
   const fetchMock = installMenuFetch([response(unresolved), response(updated)]);
   render(<MenuDetail actorID="actor-a" menuID={menuID} onDeleted={vi.fn()} />);
-  await screen.findByText("You can’t open this recipe.");
+  await screen.findByText("This recipe is no longer available.");
   expect(screen.queryByRole("link")).toBeNull();
   expect(document.body.textContent).not.toContain(recipeID);
   fireEvent.click(screen.getByRole("button", { name: "Edit entry" }));

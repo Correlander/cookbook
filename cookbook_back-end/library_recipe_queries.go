@@ -49,7 +49,7 @@ func libraryRecipeEntriesQuery(actorID, instanceID, query string) (string, []any
 		SELECT 'bookmark:'||b.id,'',b.id,'unavailable',b.created_at,b.created_at,0,'',0,1,0
 		FROM recipe_bookmarks b WHERE b.user_id=? AND ?='' AND (b.local_instance_id<>? OR NOT EXISTS(SELECT 1 FROM candidate c WHERE c.id=b.local_recipe_id AND b.local_instance_id=?))
 	)`
-	args := []any{actorID, actorID, actorID, actorID, actorID, instanceID, actorID, actorID, actorID, actorID, instanceID, actorID, actorID, query, query,
+	args := []any{actorID, actorID, actorID, actorID, actorID, instanceID, actorID, actorID, actorID, actorID, instanceID, actorID, query, query,
 		actorID, query, instanceID, instanceID}
 	return sqlQuery, args
 }

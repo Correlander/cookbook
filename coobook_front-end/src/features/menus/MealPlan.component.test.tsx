@@ -170,7 +170,7 @@ it("says which recipes are left out and retries a failed load", async () => {
   failing.add("salad");
   plan([entry("chicken", 0), entry("salad", 1), { id: "gone", position: 2, label: "", note: "", serving_note: "", available: false }]);
   expect((await screen.findByRole("alert")).textContent).toContain("Could not load salad.");
-  expect(screen.getByText(/One recipe is not available to you/)).toBeTruthy();
+  expect(screen.getByText(/One recipe is no longer available/)).toBeTruthy();
   failing.clear();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());

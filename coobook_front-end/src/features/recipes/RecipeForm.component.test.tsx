@@ -97,7 +97,7 @@ for (const [choice, expected] of [
         );
       if (String(url) === "/api/account/creator-profile")
         return Promise.resolve(response({ profile: null }));
-      if (String(url) === "/api/cookbooks")
+      if (String(url) === "/api/cookbooks?limit=100")
         return Promise.resolve(response([]));
       if (String(url) === "/api/recipes" && init?.method === "POST") {
         payload = JSON.parse(String(init.body)) as Record<string, unknown>;
@@ -125,7 +125,7 @@ it("keeps the explicit creator choice and form values after a create failure", a
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url) === "/api/account/creator-profile")
       return Promise.resolve(response({ profile }));
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes" && init?.method === "POST")
       return Promise.resolve(response({ error: "invalid_recipe" }, 400));
     return Promise.resolve(response({}, 404));
@@ -151,7 +151,7 @@ it("allows a public but unpublished recipe draft without a creator profile", asy
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url) === "/api/account/creator-profile")
       return Promise.resolve(response({ profile: null }));
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes" && init?.method === "POST") {
       payload = JSON.parse(String(init.body)) as Record<string, unknown>;
       return Promise.resolve(response(recipe, 201));
@@ -188,7 +188,7 @@ it("retains a public published create after the exact publisher requirement unti
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
     if (String(url) === "/api/account/creator-profile")
       return Promise.resolve(response({ profile: null }));
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes" && init?.method === "POST") {
       payloads.push(JSON.parse(String(init.body)) as Record<string, unknown>);
       return Promise.resolve(
@@ -232,7 +232,7 @@ it("retains a public published create after the exact publisher requirement unti
 
 it("keeps a public edit draft after the exact publisher requirement without retrying", async () => {
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes/r1" && init?.method === "PUT")
       return Promise.resolve(response({ error: "publisher_profile_required" }, 409));
     return Promise.resolve(response({}, 404));
@@ -255,7 +255,7 @@ it("keeps a public edit draft after the exact publisher requirement without retr
 
 it("does not show setup guidance for a different 409 recipe conflict", async () => {
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes/r1" && init?.method === "PUT")
       return Promise.resolve(response({ error: "version_conflict" }, 409));
     return Promise.resolve(response({}, 404));
@@ -276,7 +276,7 @@ it("loads the creator profile again without losing recipe input", async () => {
         profileLoads === 1 ? response({}, 503) : response({ profile: null }),
       );
     }
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes" && init?.method === "POST") {
       payload = JSON.parse(String(init.body)) as Record<string, unknown>;
       return Promise.resolve(response(recipe, 201));
@@ -303,7 +303,7 @@ it("clears creator choice, name claim, and recipe input when the actor changes",
   const fetchMock = vi.fn((url: RequestInfo | URL) => {
     if (String(url) === "/api/account/creator-profile")
       return Promise.resolve(response({ profile }));
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     return Promise.resolve(response({}, 404));
   });
   const { rerender } = mount(fetchMock);
@@ -347,7 +347,7 @@ it("ignores the creator profile of a previous account", async () => {
         ? actorAResponse
         : Promise.resolve(response({ error: "temporarily_unavailable" }, 503));
     }
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     return Promise.resolve(response({}, 404));
   });
   const { rerender } = mount(fetchMock);
@@ -374,7 +374,7 @@ it("ignores the creator profile of a previous account", async () => {
 it("omits create-only creator controls and payload on edit", async () => {
   let payload: Record<string, unknown> | undefined;
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes/r1" && init?.method === "PUT") {
       payload = JSON.parse(String(init.body)) as Record<string, unknown>;
       return Promise.resolve(response(recipe));
@@ -398,7 +398,7 @@ it("delivers a successful edit update to the same actor", async () => {
   let payload: Record<string, unknown> | undefined;
   const onUpdated = vi.fn();
   const fetchMock = vi.fn((url: RequestInfo | URL, init?: RequestInit) => {
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes/r1" && init?.method === "PUT") {
       payload = JSON.parse(String(init.body)) as Record<string, unknown>;
       return Promise.resolve(response(updatedRecipe));
@@ -487,7 +487,7 @@ function createServer(profileValue: unknown, publicInstance = true) {
           courses_enabled: false,
         }),
       );
-    if (String(url) === "/api/cookbooks") return Promise.resolve(response([]));
+    if (String(url) === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
     if (String(url) === "/api/recipes")
       return Promise.resolve(response(recipe, 201));
     return Promise.resolve(response({}, 404));
@@ -536,7 +536,7 @@ it("never makes a deliberately private name visible", async () => {
 it("doesn't offer public choices on a private Cookbook", async () => {
   const { fetchMock } = createServer(null, false);
   mount(fetchMock);
-  expect(await screen.findByText(/only you and people in the cookbooks/i)).toBeTruthy();
+  expect(await screen.findByText(/everyone with an account on this site can see this recipe/i)).toBeTruthy();
   expect(screen.queryByLabelText("Who can see it?")).toBeNull();
 });
 
@@ -585,7 +585,7 @@ it("keeps a new recipe open when its photo fails, then retries on the same recip
       const url = String(input);
       if (url === "/api/account/creator-profile")
         return Promise.resolve(response({ profile: { ...profile, public_name: "Cook" } }));
-      if (url === "/api/cookbooks") return Promise.resolve(response([]));
+      if (url === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
       if (url.startsWith("/api/recipes")) requests.push(`${init?.method} ${url}`);
       if (url === "/api/recipes") return Promise.resolve(response(recipe, 201));
       if (url === "/api/recipes/r1") {
@@ -637,7 +637,7 @@ it("keeps the saved edit when the photo can't be sent and the form is closed", a
     "fetch",
     vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
-      if (url === "/api/cookbooks") return Promise.resolve(response([]));
+      if (url === "/api/cookbooks?limit=100") return Promise.resolve(response([]));
       if (url === "/api/recipes/r1")
         return Promise.resolve(response({ ...recipe, title: "Better soup", version: 2 }));
       if (url === "/api/recipes/r1/image")
@@ -681,7 +681,7 @@ it("keeps step times when editing and saves changed ones", async () => {
       payload = JSON.parse(String(init.body)) as { steps?: unknown };
       return Promise.resolve(response(recipe));
     }
-    return Promise.resolve(response(String(url) === "/api/cookbooks" ? [] : { profile }));
+    return Promise.resolve(response(String(url) === "/api/cookbooks?limit=100" ? [] : { profile }));
   });
   mount(fetchMock, {
     ...recipe,
@@ -702,7 +702,7 @@ it("lists the cookbooks this cook can add to, with the one they came from ticked
   const { fetchMock, writes } = createServer({ ...profile, public_name: "Cook", visibility: "instance" });
   const book = { title: "", description: "", visibility: "private", owner_id: "rose" };
   vi.stubGlobal("fetch", (url: RequestInfo | URL, init?: RequestInit) =>
-    String(url) === "/api/cookbooks"
+    String(url) === "/api/cookbooks?limit=100"
       ? Promise.resolve(response([
           { ...book, id: "family", title: "Family favourites", can_add_recipes: true },
           { ...book, id: "read-only", title: "Look but don't touch", can_add_recipes: false },

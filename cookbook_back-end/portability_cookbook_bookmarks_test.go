@@ -81,8 +81,11 @@ func TestPortableExportImportPreservesCookbookReferenceIdentityOnly(t *testing.T
 		t.Fatalf("imported bookmark list status=%d body=%s", list.Code, list.Body)
 	}
 	for _, item := range page.Items {
-		if item.Availability != "unavailable" || item.Cookbook != nil || item.Target != nil {
-			t.Fatalf("import rebound reference to copied or inaccessible cookbook: %+v", item)
+		if item.Availability == "unavailable" && item.Cookbook == nil && item.Target == nil {
+			continue // The bookmark for another site.
+		}
+		if item.Cookbook == nil || item.Cookbook.ID != "source-book" {
+			t.Fatalf("import rebound reference to the copied cookbook: %+v", item)
 		}
 	}
 }

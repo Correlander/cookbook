@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -217,7 +218,7 @@ func TestForkCreatesPrivateOwnedCopyAndPreservesAttribution(t *testing.T) {
 	}
 }
 
-func TestForkCannotReadPrivateRecipeWithoutAccess(t *testing.T) {
+func TestMemberCanCopyAnotherMembersPrivateRecipe(t *testing.T) {
 	db := testDatabase(t)
 	_, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('other','other@example.test','Other','now'); INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES('private','owner','Owner','Secret','[]','[]','[]','private','owner_only','now','now')`)
 	if err != nil {
@@ -225,8 +226,14 @@ func TestForkCannotReadPrivateRecipeWithoutAccess(t *testing.T) {
 	}
 	response := httptest.NewRecorder()
 	apiHandler{db: db}.ServeHTTP(response, requestForUser(http.MethodPost, "/api/recipes/private/fork", "other"))
-	if response.Code != http.StatusNotFound {
-		t.Fatalf("private fork status=%d", response.Code)
+	var copied recipe
+	if response.Code != http.StatusCreated || json.Unmarshal(response.Body.Bytes(), &copied) != nil || copied.OwnerID != "other" || copied.Visibility != visibilityPrivate {
+		t.Fatalf("copy status=%d body=%s", response.Code, response.Body)
+	}
+	visitor := httptest.NewRecorder()
+	apiHandler{db: db}.ServeHTTP(visitor, requestForUser(http.MethodPost, "/api/recipes/private/fork", ""))
+	if visitor.Code != http.StatusUnauthorized {
+		t.Fatalf("visitor copy status=%d", visitor.Code)
 	}
 }
 
@@ -269,14 +276,14 @@ func TestRecipeOwnershipTransferIsOwnerAuthorizedAndKeepsAttribution(t *testing.
 	}
 }
 
-func TestCookbookScopedRecipesRequireCookbookAndRecipeAccess(t *testing.T) {
+func TestCookbookScopedRecipesListOnlyThatCookbook(t *testing.T) {
 	db := testDatabase(t)
 	_, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('member','member@example.test','Member','now'),('outsider','outsider@example.test','Outsider','now'); INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('book','owner','Shared book','private','now','now'); INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('book','member','viewer','now'); INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES('recipe','owner','Owner','Pie','[]','[]','[]','private','owner_only','now','now'),('unlinked','owner','Owner','Soup','[]','[]','[]','private','owner_only','now','now'); INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('book','recipe','owner','now')`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := apiHandler{db: db}
-	for _, user := range []string{"owner", "member"} {
+	for _, user := range []string{"owner", "member", "outsider"} {
 		response := httptest.NewRecorder()
 		h.ServeHTTP(response, requestForUser(http.MethodGet, "/api/recipes?cookbook_id=book", user))
 		var items []recipe
@@ -285,75 +292,27 @@ func TestCookbookScopedRecipesRequireCookbookAndRecipeAccess(t *testing.T) {
 		}
 	}
 	blocked := httptest.NewRecorder()
-	h.ServeHTTP(blocked, requestForUser(http.MethodGet, "/api/recipes?cookbook_id=book", "outsider"))
+	h.ServeHTTP(blocked, requestForUser(http.MethodGet, "/api/recipes?cookbook_id=missing", "outsider"))
 	if blocked.Code != http.StatusNotFound {
-		t.Fatalf("non-member cookbook status=%d", blocked.Code)
+		t.Fatalf("missing cookbook status=%d", blocked.Code)
 	}
 }
 
-func TestCookbookScopedRecipeQueryRechecksMembershipAfterAuthorization(t *testing.T) {
+func TestCookbookScopedRecipeQueryRechecksWhoIsAsking(t *testing.T) {
 	db := testDatabase(t)
-	_, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1;
-		INSERT INTO users(id,email,display_name,created_at) VALUES('book-owner','book-owner@example.test','Book owner','now'),('recipe-owner','recipe-owner@example.test','Recipe owner','now'),('reader','reader@example.test','Reader','now'),('admin','admin@example.test','Admin','now');
-		UPDATE users SET is_admin=1 WHERE id='admin';
-		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('private-book','book-owner','Private','private','now','now');
-		INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('private-book','reader','viewer','now');
-		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES('public-soup','recipe-owner','Recipe owner','Soup','[]','[]','[]','public','owner_only','now','now');
+	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1;
+		INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('reader','reader@example.test','Reader','now');
+		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('private-book','owner','Private','private','now','now');
+		INSERT INTO recipes(id,owner_id,creator_name,title,visibility,created_at,updated_at) VALUES('public-soup','owner','Owner','Soup','public','now','now');
 		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('public-soup','published','now');
-		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('private-book','public-soup','book-owner','now')`)
-	if err != nil {
+		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('private-book','public-soup','owner','now')`); err != nil {
 		t.Fatal(err)
 	}
-	var owner string
-	var visibilityValue visibility
-	var public int
-	var member role
-	if err := db.QueryRow(`SELECT c.owner_id,c.visibility,s.public_instance FROM cookbooks c JOIN instance_settings s ON s.id=1 WHERE c.id='private-book'`).Scan(&owner, &visibilityValue, &public); err != nil {
-		t.Fatal(err)
-	}
-	if err := db.QueryRow(`SELECT role FROM cookbook_memberships WHERE cookbook_id='private-book' AND user_id='reader'`).Scan(&member); err != nil {
-		t.Fatal(err)
-	}
-	if !canReadResource("reader", access{instancePublic: public == 1, visibility: visibilityValue, ownerID: owner, memberRole: member}) {
-		t.Fatal("reader was not authorized before the simulated revocation")
-	}
-	if _, err := db.Exec(`DELETE FROM cookbook_memberships WHERE cookbook_id='private-book' AND user_id='reader'`); err != nil {
-		t.Fatal(err)
-	}
-
-	queryIDs := func(userID string) []string {
-		t.Helper()
-		rows, err := db.Query(recipeRowsQuery+`r.id LIMIT ? OFFSET ?`, userID, userID, "", "", "private-book", "private-book", userID, userID, "private-book", "private-book", "", "", 24, 0)
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer rows.Close()
-		ids := []string{}
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				t.Fatal(err)
-			}
-			ids = append(ids, id)
-		}
-		if err := rows.Err(); err != nil {
-			t.Fatal(err)
-		}
-		return ids
-	}
-	if ids := queryIDs("reader"); len(ids) != 0 {
-		t.Fatalf("recipe query returned private cookbook associations after membership revocation: %v", ids)
-	}
-	if ids := queryIDs("admin"); len(ids) != 0 {
-		t.Fatalf("instance admin bypassed private cookbook membership: %v", ids)
-	}
-
-	h := apiHandler{db: db}
-	for _, userID := range []string{"reader", "admin"} {
-		response := httptest.NewRecorder()
-		h.ServeHTTP(response, requestForUser(http.MethodGet, "/api/recipes?cookbook_id=private-book", userID))
-		if response.Code != http.StatusNotFound {
-			t.Fatalf("revoked/non-member %s cookbook status=%d body=%s", userID, response.Code, response.Body)
+	// The recipe is public, but that it is in a private cookbook is not.
+	for accountID, want := range map[string]int{"reader": 1, "": 0} {
+		var got int
+		if err := db.QueryRow(`SELECT COUNT(*) FROM (`+recipeRowsQuery+`r.id)`, accountID, "", "", "private-book", "private-book", accountID, "private-book", "private-book", "", "").Scan(&got); err != nil || got != want {
+			t.Errorf("account %q finds %d recipes in a private cookbook, want %d (err=%v)", accountID, got, want, err)
 		}
 	}
 }
@@ -718,29 +677,20 @@ func TestRecipeResponseOnlyIncludesReadableCookbooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, _, err := issueSession(db, "reader")
-	if err != nil {
-		t.Fatal(err)
-	}
-	handler := handlerWithAuth(db, testAuth(db))
-	cookie := &http.Cookie{Name: sessionCookie, Value: token}
-
-	response := callAPI(handler, http.MethodGet, "/api/recipes/recipe", nil, cookie)
-	var item recipe
-	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &item) != nil || len(item.CookbookIDs) != 1 || item.CookbookIDs[0] != "public-book" {
-		t.Fatalf("recipe exposed unreadable cookbook associations: status=%d body=%s", response.Code, response.Body)
-	}
-	listed := callAPI(handler, http.MethodGet, "/api/recipes?limit=24&offset=0", nil, cookie)
-	var items []recipe
-	if listed.Code != http.StatusOK || json.Unmarshal(listed.Body.Bytes(), &items) != nil || len(items) != 1 || len(items[0].CookbookIDs) != 1 || items[0].CookbookIDs[0] != "public-book" {
-		t.Fatalf("recipe listing exposed unreadable cookbook associations: status=%d body=%s", listed.Code, listed.Body)
-	}
-	if _, err := db.Exec(`INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('private-book','reader','viewer','now'),('second-private-book','reader','editor','now')`); err != nil {
-		t.Fatal(err)
-	}
-	response = callAPI(handler, http.MethodGet, "/api/recipes/recipe", nil, cookie)
-	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &item) != nil || len(item.CookbookIDs) != 3 {
-		t.Fatalf("recipe omitted readable cookbook associations: status=%d body=%s", response.Code, response.Body)
+	for accountID, want := range map[string]int{"reader": 3, "": 1} {
+		item, err := readRecipeDetail(t.Context(), db, ContentActor{AccountID: accountID}, "recipe")
+		if err != nil || len(item.CookbookIDs) != want || !slices.Contains(item.CookbookIDs, "public-book") {
+			t.Errorf("account %q sees the recipe in cookbooks %v, want %d (err=%v)", accountID, item.CookbookIDs, want, err)
+		}
+		tx, err := db.Begin()
+		if err != nil {
+			t.Fatal(err)
+		}
+		listed, err := recipeCookbookIDsForActor(t.Context(), tx, accountID, []string{"recipe"})
+		_ = tx.Rollback()
+		if err != nil || len(listed["recipe"]) != want {
+			t.Errorf("account %q lists the recipe in cookbooks %v, want %d (err=%v)", accountID, listed["recipe"], want, err)
+		}
 	}
 }
 

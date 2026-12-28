@@ -5,9 +5,9 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -47,6 +47,8 @@ func TestReadRecipeDetailUsesLocalAccountAndRecipeACL(t *testing.T) {
 		{name: "owner", accountID: "owner", wantEdit: true, wantDelete: true, wantOwnerID: "owner", wantManageSharing: true},
 		{name: "viewer", accountID: "viewer"},
 		{name: "editor", accountID: "editor", wantEdit: true},
+		{name: "unrelated account", accountID: "outsider"},
+		{name: "instance admin", accountID: "admin"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			got, err := readRecipeDetail(context.Background(), db, ContentActor{AccountID: test.accountID}, "private-recipe")
@@ -59,28 +61,14 @@ func TestReadRecipeDetailUsesLocalAccountAndRecipeACL(t *testing.T) {
 			if got.CanEdit != test.wantEdit || got.CanDelete != test.wantDelete || got.CanManageSharing != test.wantManageSharing {
 				t.Fatalf("capabilities edit=%v delete=%v sharing=%v, want %v/%v/%v", got.CanEdit, got.CanDelete, got.CanManageSharing, test.wantEdit, test.wantDelete, test.wantManageSharing)
 			}
-			if test.accountID == "viewer" || test.accountID == "editor" {
-				if len(got.CookbookIDs) != 1 || got.CookbookIDs[0] != "book" {
-					t.Fatalf("readable cookbook projection = %#v", got.CookbookIDs)
-				}
+			if len(got.CookbookIDs) != 1 || got.CookbookIDs[0] != "book" {
+				t.Fatalf("readable cookbook projection = %#v", got.CookbookIDs)
 			}
 		})
 	}
 
-	for _, test := range []struct {
-		name      string
-		accountID string
-	}{
-		{name: "anonymous", accountID: ""},
-		{name: "instance admin", accountID: "admin"},
-		{name: "unrelated account", accountID: "outsider"},
-	} {
-		t.Run(test.name+" denied", func(t *testing.T) {
-			_, err := readRecipeDetail(context.Background(), db, ContentActor{AccountID: test.accountID}, "private-recipe")
-			if !errors.Is(err, errRecipeDetailDenied) {
-				t.Fatalf("readRecipeDetail() error = %v, want access denied", err)
-			}
-		})
+	if _, err := readRecipeDetail(context.Background(), db, ContentActor{}, "private-recipe"); !errors.Is(err, errRecipeDetailDenied) {
+		t.Fatalf("anonymous readRecipeDetail() error = %v, want access denied", err)
 	}
 
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1; UPDATE recipes SET visibility='public' WHERE id='private-recipe'; INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('private-recipe','published','now')`); err != nil {
@@ -178,9 +166,9 @@ func TestReadRecipeDetailsBatchesCanonicalACLAndVisibleAssociations(t *testing.T
 	db := testDatabase(t)
 	insertRecipeQueryFixture(t, db)
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1;
-		INSERT INTO users(id,email,display_name,created_at) VALUES('hidden-owner','hidden-owner@example.test','Hidden owner','now');
-		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('visible-book','owner','Visible','public','now','now'),('hidden-book','hidden-owner','Hidden','private','now','now');
-		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('visible-book','private-recipe','owner','now'),('hidden-book','private-recipe','hidden-owner','now');
+		INSERT INTO users(id,email,display_name,created_at) VALUES('other-owner','other-owner@example.test','Other owner','now');
+		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('visible-book','owner','Visible','public','now','now'),('other-book','other-owner','Other','private','now','now');
+		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('visible-book','private-recipe','owner','now'),('other-book','private-recipe','other-owner','now');
 		INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('visible-book','viewer','editor','now');`); err != nil {
 		t.Fatal(err)
 	}
@@ -194,17 +182,21 @@ func TestReadRecipeDetailsBatchesCanonicalACLAndVisibleAssociations(t *testing.T
 		t.Fatal(err)
 	}
 	item, ok := got["private-recipe"]
-	if len(got) != 1 || !ok || item.OwnerID != "" || !item.CanEdit || item.CanDelete || item.CanManageSharing || item.ID != "private-recipe" || len(item.CookbookIDs) != 2 || item.CookbookIDs[0] != "book" || item.CookbookIDs[1] != "visible-book" {
+	if len(got) != 1 || !ok || item.OwnerID != "" || !item.CanEdit || item.CanDelete || item.CanManageSharing || item.ID != "private-recipe" || !slices.Equal(item.CookbookIDs, []string{"book", "other-book", "visible-book"}) {
 		t.Fatalf("member canonical projection = %+v", got)
 	}
 	if _, ok := got["missing"]; ok {
 		t.Fatal("missing resource returned")
 	}
-	if len(contexts["private-recipe"]) != 2 || contexts["private-recipe"][0].ID != "book" || contexts["private-recipe"][0].MembershipRole != "viewer" || contexts["private-recipe"][1].ID != "visible-book" || contexts["private-recipe"][1].MembershipRole != "editor" || strings.Contains(fmt.Sprint(contexts["private-recipe"]), "hidden-book") {
+	if !slices.Equal(contexts["private-recipe"], []LibraryRecipeCookbookContext{{ID: "book", MembershipRole: "viewer"}, {ID: "other-book"}, {ID: "visible-book", MembershipRole: "editor"}}) {
 		t.Fatalf("readable cookbook role context = %+v", contexts["private-recipe"])
 	}
 	admin, adminContexts, err := readRecipeDetails(context.Background(), tx, ContentActor{AccountID: "admin"}, []string{"private-recipe"})
-	if err != nil || len(admin) != 0 || len(adminContexts) != 0 {
-		t.Fatalf("admin ACL bypass: %+v err=%v", admin, err)
+	if err != nil || len(admin) != 1 || admin["private-recipe"].CanEdit || len(adminContexts["private-recipe"]) != 3 {
+		t.Fatalf("admin projection: %+v err=%v", admin, err)
+	}
+	visitor, visitorContexts, err := readRecipeDetails(context.Background(), tx, ContentActor{}, []string{"private-recipe"})
+	if err != nil || len(visitor) != 0 || len(visitorContexts) != 0 {
+		t.Fatalf("visitor read a private recipe: %+v err=%v", visitor, err)
 	}
 }

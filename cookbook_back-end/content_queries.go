@@ -44,7 +44,7 @@ func readMenuRecipeSummaries(ctx context.Context, queryer contentQueryer, actorI
 		placeholders = append(placeholders, "?")
 		args = append(args, id)
 	}
-	args = append(args, actorID, actorID)
+	args = append(args, actorID)
 	query := `SELECT r.id,r.title FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id IN (` + strings.Join(placeholders, ",") + `) AND r.deleted_at IS NULL AND ` + recipeActorReadPredicate
 	rows, err := queryer.QueryContext(ctx, query, args...)
 	if err != nil {
@@ -64,11 +64,14 @@ func readMenuRecipeSummaries(ctx context.Context, queryer contentQueryer, actorI
 	return result, nil
 }
 
-// These predicates are the SQL read boundary for authenticated content lists.
-// Profile visibility never substitutes for resource access. A recipe is
-// readable by its owner and by everyone in a cookbook that holds it: the
-// cookbook's owner and its members.
-const recipeActorReadPredicate = `((r.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_recipes cr JOIN cookbooks shared_book ON shared_book.id=cr.cookbook_id LEFT JOIN cookbook_memberships m ON m.cookbook_id=shared_book.id WHERE cr.recipe_id=r.id AND ? IN (shared_book.owner_id,m.user_id))) OR (s.public_instance=1 AND r.visibility='public' AND EXISTS(SELECT 1 FROM recipe_publication_policy p WHERE p.recipe_id=r.id AND p.publication_state='published')))`
+// These predicates say who may read a recipe or a cookbook, in SQL. Each takes
+// the account ID once, or ” for a signed-out visitor. Everyone with an account
+// on this site may read everything that isn't in the trash. Strangers may read
+// what is public.
+const (
+	recipeActorReadPredicate   = `(?<>'' OR (s.public_instance=1 AND r.visibility='public' AND EXISTS(SELECT 1 FROM recipe_publication_policy p WHERE p.recipe_id=r.id AND p.publication_state='published')))`
+	cookbookActorReadPredicate = `(?<>'' OR (s.public_instance=1 AND c.visibility='public'))`
+)
 
 // recipeCookName is the name everyone who can read a recipe sees. A recipe its
 // owner marked as their own has no name text. Once it is public, it shows the
@@ -89,8 +92,6 @@ const recipeCookName = `CASE WHEN r.creator_name<>'' THEN r.creator_name ELSE CO
 const recipeSearchPredicate = `(?='' OR NOT EXISTS(
 		SELECT 1 FROM json_each('['||replace(json_quote(fold(?)),' ','","')||']') word
 		WHERE instr(fold(r.title||' '||r.description||' '||r.tags_json||' '||COALESCE((SELECT group_concat(json_extract(item.value,'$.name'),' ') FROM json_each(r.ingredients_json) item),'')),word.value)=0))`
-
-const cookbookActorReadPredicate = `(c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?) OR (s.public_instance=1 AND c.visibility='public'))`
 
 // cookbookContributorPredicate says who may add their own recipes to a
 // cookbook: its owner and its editors.
@@ -153,11 +154,10 @@ func readRecipeDetail(ctx context.Context, queryer contentQueryer, actor Content
 	if err != nil {
 		return recipe{}, fmt.Errorf("read recipe membership: %w", err)
 	}
-	resource := access{instancePublic: public == 1, visibility: item.Visibility, ownerID: item.OwnerID, memberRole: memberRole}
-	if !canReadResource(actor.AccountID, resource) {
+	if !canReadResource(actor.AccountID, access{instancePublic: public == 1, visibility: item.Visibility}) {
 		return recipe{}, errRecipeDetailDenied
 	}
-	if !hasLocalRecipeRead(actor.AccountID, item.OwnerID, memberRole) {
+	if actor.AccountID == "" {
 		facts, err := readRecipePublicReadFacts(ctx, queryer, recipeID)
 		if err != nil {
 			return recipe{}, fmt.Errorf("read recipe publication facts: %w", err)
@@ -200,7 +200,7 @@ func readRecipeDetails(ctx context.Context, queryer contentQueryer, actor Conten
 		placeholders = append(placeholders, "?")
 		args = append(args, id)
 	}
-	args = append(args, actor.AccountID, actor.AccountID)
+	args = append(args, actor.AccountID)
 	query := `SELECT r.id,r.owner_id,` + recipeCookName + `,r.source_recipe_id,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.visibility,r.edit_policy,r.version,r.created_at,r.updated_at,r.image_path
 		FROM recipes r JOIN instance_settings s ON s.id=1
 		WHERE r.id IN (` + strings.Join(placeholders, ",") + `) AND r.deleted_at IS NULL AND ` + recipeActorReadPredicate
@@ -249,7 +249,7 @@ func readRecipeDetails(ctx context.Context, queryer contentQueryer, actor Conten
 	}
 	for id, item := range result {
 		memberRole := roles[id]
-		if !hasLocalRecipeRead(actor.AccountID, item.OwnerID, memberRole) {
+		if actor.AccountID == "" {
 			item.SourceRecipeID = ""
 		}
 		item.CookbookIDs = make([]string, 0, len(cookbookContexts[id]))
@@ -282,7 +282,7 @@ func readRecipeCookbookContextsForActor(ctx context.Context, queryer contentQuer
 		placeholders = append(placeholders, "?")
 		args = append(args, id)
 	}
-	args = append(args, actorID, actorID)
+	args = append(args, actorID)
 	rows, err := queryer.QueryContext(ctx, `SELECT cr.recipe_id,cr.cookbook_id,COALESCE(m.role,'') FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id JOIN instance_settings s ON s.id=1 LEFT JOIN cookbook_memberships m ON m.cookbook_id=c.id AND m.user_id=? WHERE cr.recipe_id IN (`+strings.Join(placeholders, ",")+") AND "+cookbookActorReadPredicate+" ORDER BY cr.recipe_id,cr.cookbook_id", args...)
 	if err != nil {
 		return nil, fmt.Errorf("read visible recipe cookbooks: %w", err)
@@ -311,10 +311,6 @@ func projectRecipeForActor(item recipe, accountID string) recipe {
 	return item
 }
 
-func hasLocalRecipeRead(accountID, ownerID string, memberRole role) bool {
-	return accountID != "" && (accountID == ownerID || memberRole != "")
-}
-
 func canManageRecipeSharing(accountID, recipeOwnerID string) bool {
 	return accountID != "" && accountID == recipeOwnerID
 }
@@ -334,7 +330,7 @@ func recipeMemberRoleContext(ctx context.Context, queryer contentQueryer, recipe
 }
 
 func readableRecipeCookbooks(ctx context.Context, queryer contentQueryer, recipeID, accountID string) ([]string, error) {
-	rows, err := queryer.QueryContext(ctx, `SELECT cr.cookbook_id FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id JOIN instance_settings s ON s.id=1 WHERE cr.recipe_id=? AND (c.owner_id=? OR EXISTS(SELECT 1 FROM cookbook_memberships m WHERE m.cookbook_id=c.id AND m.user_id=?) OR (s.public_instance=1 AND c.visibility='public')) ORDER BY cr.cookbook_id`, recipeID, accountID, accountID)
+	rows, err := queryer.QueryContext(ctx, `SELECT cr.cookbook_id FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id JOIN instance_settings s ON s.id=1 WHERE cr.recipe_id=? AND `+cookbookActorReadPredicate+` ORDER BY cr.cookbook_id`, recipeID, accountID)
 	if err != nil {
 		return nil, err
 	}

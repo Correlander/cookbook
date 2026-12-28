@@ -124,11 +124,9 @@ func TestPrivateLinkShowsOnlyThatRecipe(t *testing.T) {
 		"/api/recipes/stew", "/api/public/recipes/stew", "/api/recipes/stew/image", "/api/recipes/stew/revisions", "/api/public/recipes/other-stew",
 		"/api/recipes", "/api/cookbooks/book", "/api/public/cookbooks/book", "/api/recipes/stew/share-link",
 	} {
-		for _, account := range []string{"", "stranger"} {
-			body := site.open(path, token, account).Body.String()
-			if strings.Contains(body, "stew") || strings.Contains(body, "Family secrets") || strings.Contains(body, "WEBP") {
-				t.Errorf("%s as %q reveals a recipe: %s", path, account, body)
-			}
+		body := site.open(path, token, "").Body.String()
+		if strings.Contains(body, "stew") || strings.Contains(body, "Family secrets") || strings.Contains(body, "WEBP") {
+			t.Errorf("%s reveals a recipe to a visitor: %s", path, body)
 		}
 	}
 	for _, change := range []struct{ method, path string }{
@@ -138,10 +136,9 @@ func TestPrivateLinkShowsOnlyThatRecipe(t *testing.T) {
 		request.Host = "localhost:5173"
 		request.Header.Set("Origin", "http://localhost:5173")
 		request.Header.Set("Authorization", "Bearer "+token)
-		request.AddCookie(site.cookies["stranger"])
 		response := httptest.NewRecorder()
 		site.handler.ServeHTTP(response, request)
-		if response.Code < 400 {
+		if response.Code != http.StatusUnauthorized {
 			t.Errorf("%s %s with a link = %d %s", change.method, change.path, response.Code, response.Body)
 		}
 	}

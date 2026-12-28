@@ -139,20 +139,19 @@ func (h mediaHandler) saveImagePath(recipeID, userID, imagePath string) error {
 }
 
 func (h mediaHandler) serveImage(w http.ResponseWriter, r *http.Request, recipeID string) {
-	var owner, imagePath string
+	var imagePath string
 	var recipeVisibility visibility
 	var public int
-	if err := h.db.QueryRow(`SELECT r.owner_id,r.visibility,r.image_path,s.public_instance FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&owner, &recipeVisibility, &imagePath, &public); err != nil || imagePath == "" {
+	if err := h.db.QueryRow(`SELECT r.visibility,r.image_path,s.public_instance FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL`, recipeID).Scan(&recipeVisibility, &imagePath, &public); err != nil || imagePath == "" {
 		http.NotFound(w, r)
 		return
 	}
 	uid := authenticatedUser(r)
-	member := recipeMemberRole(h.db, recipeID, uid)
-	if !canReadResource(uid, access{instancePublic: public == 1, visibility: recipeVisibility, ownerID: owner, memberRole: member}) {
+	if !canReadResource(uid, access{instancePublic: public == 1, visibility: recipeVisibility}) {
 		http.NotFound(w, r)
 		return
 	}
-	if !hasLocalRecipeRead(uid, owner, member) {
+	if uid == "" {
 		facts, err := readRecipePublicReadFacts(r.Context(), h.db, recipeID)
 		if err != nil || !facts.AnonymousEligible() {
 			http.NotFound(w, r)

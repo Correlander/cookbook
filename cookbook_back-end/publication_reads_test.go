@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -81,10 +82,10 @@ func TestPublicationPolicyGatesPublicRecipeReadProjections(t *testing.T) {
 	} {
 		list := callAPI(handler, http.MethodGet, "/api/recipes?limit=24&offset=0", nil, cookie)
 		var items []recipe
-		if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &items) != nil || len(items) != 1 || items[0].ID != "published" {
-			t.Errorf("%s public branch did not enforce publication: %d %s", name, list.Code, list.Body)
-		} else if items[0].OwnerID != "" || items[0].CanEdit || items[0].CanDelete || items[0].CanManageSharing || strings.Contains(list.Body.String(), `"owner_id"`) {
-			t.Errorf("%s public list exposed owner identity or capabilities: %+v body=%s", name, items[0], list.Body)
+		if list.Code != http.StatusOK || json.Unmarshal(list.Body.Bytes(), &items) != nil || len(items) != 4 || strings.Contains(list.Body.String(), "Deleted secret") {
+			t.Errorf("%s should list every recipe outside the trash: %d %s", name, list.Code, list.Body)
+		} else if slices.ContainsFunc(items, func(item recipe) bool { return item.CanEdit || item.CanDelete || item.CanManageSharing }) || strings.Contains(list.Body.String(), `"owner_id"`) {
+			t.Errorf("%s list exposed owner identity or capabilities: %s", name, list.Body)
 		}
 		detail := callAPI(handler, http.MethodGet, "/api/recipes/published", nil, cookie)
 		var publicDetail recipe
@@ -93,11 +94,19 @@ func TestPublicationPolicyGatesPublicRecipeReadProjections(t *testing.T) {
 		} else if publicDetail.OwnerID != "" || publicDetail.CanEdit || publicDetail.CanDelete || publicDetail.CanManageSharing || strings.Contains(detail.Body.String(), `"owner_id"`) {
 			t.Errorf("%s public detail exposed owner identity or capabilities: %+v body=%s", name, publicDetail, detail.Body)
 		}
-		for _, id := range []string{"unpublished", "withdrawn", "private", "deleted"} {
+		for id, want := range map[string]int{"unpublished": http.StatusOK, "withdrawn": http.StatusOK, "private": http.StatusOK, "deleted": http.StatusNotFound} {
 			response := callAPI(handler, http.MethodGet, "/api/recipes/"+id, nil, cookie)
-			if response.Code != http.StatusNotFound {
-				t.Errorf("%s read %s status=%d body=%s, want 404", name, id, response.Code, response.Body)
+			if response.Code != want {
+				t.Errorf("%s read %s status=%d body=%s, want %d", name, id, response.Code, response.Body, want)
 			}
+		}
+	}
+	for _, id := range []string{"unpublished", "withdrawn", "private", "deleted"} {
+		if _, err := readRecipeDetail(t.Context(), db, ContentActor{}, id); !errors.Is(err, errRecipeDetailDenied) && !errors.Is(err, errRecipeDetailNotFound) {
+			t.Errorf("signed-out visitor read %s: err=%v", id, err)
+		}
+		if canReadRecipeWithQueryer(t.Context(), db, id, "") {
+			t.Errorf("signed-out visitor may read %s", id)
 		}
 	}
 
@@ -240,16 +249,13 @@ func TestPublicRecipeProjectionsRedactInternalSourceRecipeID(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, request := range map[string]struct {
-		path   string
-		cookie *http.Cookie
+		path string
 	}{
-		"anonymous public list":          {path: "/api/public/recipes"},
-		"unrelated authenticated list":   {path: "/api/recipes?limit=24&offset=0", cookie: &http.Cookie{Name: sessionCookie, Value: outsiderToken}},
-		"unrelated authenticated detail": {path: "/api/recipes/public-fork", cookie: &http.Cookie{Name: sessionCookie, Value: outsiderToken}},
-		"public cookbook list":           {path: "/api/public/cookbooks"},
-		"public cookbook recipe list":    {path: "/api/public/cookbooks/public-book/recipes"},
+		"anonymous public list":       {path: "/api/public/recipes"},
+		"public cookbook list":        {path: "/api/public/cookbooks"},
+		"public cookbook recipe list": {path: "/api/public/cookbooks/public-book/recipes"},
 	} {
-		response := callAPI(handler, http.MethodGet, request.path, nil, request.cookie)
+		response := callAPI(handler, http.MethodGet, request.path, nil, nil)
 		if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "private-source") {
 			t.Errorf("%s leaked internal source ID: %d %s", name, response.Code, response.Body)
 		}
@@ -264,23 +270,17 @@ func TestPublicRecipeProjectionsRedactInternalSourceRecipeID(t *testing.T) {
 			if json.Unmarshal(response.Body.Bytes(), &books) != nil || len(books) != 1 || books[0].RecipeCount != 1 {
 				t.Errorf("public cookbook list omitted fork/count: %d %s", response.Code, response.Body)
 			}
-		} else if name == "unrelated authenticated detail" {
-			var item recipe
-			if json.Unmarshal(response.Body.Bytes(), &item) != nil || item.ID != "public-fork" || item.OwnerID != "" || item.CanEdit || item.CanDelete || item.CanManageSharing || !strings.Contains(response.Body.String(), `"can_edit":false`) {
-				t.Errorf("unrelated public detail omitted fork: %d %s", response.Code, response.Body)
-			}
 		} else {
 			var items []recipe
 			if json.Unmarshal(response.Body.Bytes(), &items) != nil || len(items) != 1 || items[0].ID != "public-fork" {
 				t.Errorf("%s omitted public fork: %d %s", name, response.Code, response.Body)
-			} else if name == "unrelated authenticated list" && (items[0].OwnerID != "" || items[0].CanEdit || items[0].CanDelete || items[0].CanManageSharing || !strings.Contains(response.Body.String(), `"can_edit":false`)) {
-				t.Errorf("unrelated public list lost local discriminator/capabilities or retained owner ID: %+v %s", items[0], response.Body)
 			}
 		}
 	}
 	for name, cookie := range map[string]*http.Cookie{
-		"owner":  {Name: sessionCookie, Value: ownerToken},
-		"member": {Name: sessionCookie, Value: memberToken},
+		"owner":    {Name: sessionCookie, Value: ownerToken},
+		"member":   {Name: sessionCookie, Value: memberToken},
+		"outsider": {Name: sessionCookie, Value: outsiderToken},
 	} {
 		response := callAPI(handler, http.MethodGet, "/api/recipes/public-fork", nil, cookie)
 		var item recipe

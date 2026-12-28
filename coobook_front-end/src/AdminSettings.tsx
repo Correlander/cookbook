@@ -409,6 +409,7 @@ export default function AdminSettings({ onSaved }: AdminSettingsProps) {
             <option value="open">Open registration</option>
             <option value="disabled">Disabled</option>
           </select>
+          <p className="field-hint">Everyone with an account can read every recipe, cookbook and menu here. With open registration, that is anyone who signs up.</p>
           </section>
           <section className="instance-settings-section" id="retention" aria-labelledby="retention-heading">
           <h3 id="retention-heading">Data retention</h3>

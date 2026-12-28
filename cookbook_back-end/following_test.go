@@ -576,8 +576,8 @@ func TestSavedCopyOfAFollowedRecipeIsTheReadersOwnAndCreditsTheCook(t *testing.T
 		saved.OwnerID != followerMember || saved.Visibility != visibilityPrivate || !saved.CanEdit || saved.Steps[0].Minutes != 9 {
 		t.Fatalf("saved copy = %+v", saved)
 	}
-	if got := sites.request(followerAdmin, http.MethodGet, "/api/recipes/"+saved.ID, "").Code; got != http.StatusNotFound {
-		t.Errorf("administrator reads a member's private copy = %d, want 404", got)
+	if got := sites.request(followerNobody, http.MethodGet, "/api/recipes/"+saved.ID, "").Code; got != http.StatusUnauthorized {
+		t.Errorf("signed-out visitor reads a member's private copy = %d, want 401", got)
 	}
 	created := sites.request(followerMember, http.MethodPost, "/api/menus", `{"title":"Sunday","note":""}`)
 	var menu struct {

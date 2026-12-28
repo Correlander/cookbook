@@ -83,12 +83,9 @@ func TestCookbookOwnerAndEditorsCanAddTheirOwnRecipes(t *testing.T) {
 	a := newSharedCookbookAccounts(t)
 	for _, actor := range []string{"rose", "adam"} {
 		added := a.add(actor, actor+"'s bread")
-		// Everyone in the cookbook can read it, whoever added it. No one else can.
-		for _, reader := range []string{"rose", "adam", "vera"} {
+		// Everyone with an account can read it, in the cookbook or not.
+		for _, reader := range []string{"rose", "adam", "vera", "stranger", "admin"} {
 			a.expect(reader, http.MethodGet, "/api/recipes/"+added.ID, nil, http.StatusOK)
-		}
-		for _, outsider := range []string{"stranger", "admin"} {
-			a.expect(outsider, http.MethodGet, "/api/recipes/"+added.ID, nil, http.StatusNotFound)
 		}
 		a.expect("", http.MethodGet, "/api/recipes/"+added.ID, nil, http.StatusUnauthorized)
 	}
@@ -113,7 +110,7 @@ func TestCookbookOwnerAndEditorsCanAddTheirOwnRecipes(t *testing.T) {
 
 func TestCookbookSaysWhoCanAddRecipes(t *testing.T) {
 	a := newSharedCookbookAccounts(t)
-	for actor, want := range map[string]bool{"rose": true, "adam": true, "vera": false} {
+	for actor, want := range map[string]bool{"rose": true, "adam": true, "vera": false, "stranger": false, "admin": false} {
 		var book cookbook
 		if err := json.Unmarshal(a.expect(actor, http.MethodGet, "/api/cookbooks/family", nil, http.StatusOK).Body.Bytes(), &book); err != nil || book.CanAddRecipes != want {
 			t.Fatalf("%s cookbook can_add_recipes=%v err=%v", actor, book.CanAddRecipes, err)
@@ -160,7 +157,6 @@ func TestRecipeOwnerCanWithdrawFromSharedCookbook(t *testing.T) {
 	if a.linked(added.ID) {
 		t.Fatal("recipe is still in the cookbook")
 	}
-	a.expect("rose", http.MethodGet, "/api/recipes/"+added.ID, nil, http.StatusNotFound)
 }
 
 func TestOnlyCookbookOwnerCanTakeOutAnyRecipe(t *testing.T) {
@@ -175,7 +171,6 @@ func TestOnlyCookbookOwnerCanTakeOutAnyRecipe(t *testing.T) {
 		t.Fatal("recipe was removed by someone who does not own the cookbook")
 	}
 	a.expect("rose", http.MethodDelete, path, nil, http.StatusOK)
-	a.expect("rose", http.MethodGet, "/api/recipes/"+added.ID, nil, http.StatusNotFound)
 	a.expect("adam", http.MethodGet, "/api/recipes/"+added.ID, nil, http.StatusOK)
 	a.expect("rose", http.MethodDelete, path, nil, http.StatusNotFound)
 }
@@ -187,7 +182,9 @@ func TestRemovedMemberTakesTheirRecipesWithThem(t *testing.T) {
 	if a.linked(adams.ID) || !a.linked(roses.ID) {
 		t.Fatalf("after removal: adam's linked=%v rose's linked=%v", a.linked(adams.ID), a.linked(roses.ID))
 	}
-	a.expect("vera", http.MethodGet, "/api/recipes/"+adams.ID, nil, http.StatusNotFound)
-	a.expect("adam", http.MethodGet, "/api/recipes/"+roses.ID, nil, http.StatusNotFound)
+	for _, reader := range []string{"rose", "vera"} {
+		a.expect(reader, http.MethodGet, "/api/recipes/"+adams.ID, nil, http.StatusOK)
+	}
+	a.expect("adam", http.MethodPost, "/api/recipes", sharedCookbookRecipe("Not allowed", "family"), http.StatusForbidden)
 	a.expect("adam", http.MethodGet, "/api/recipes/"+adams.ID, nil, http.StatusOK)
 }

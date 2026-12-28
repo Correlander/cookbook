@@ -64,19 +64,24 @@ func TestRecipeSearchFindsIngredientsEverywhere(t *testing.T) {
 			want  []string
 		}{
 			{"", []string{"pie", "soup", "cake"}},
-			{"chicken", []string{"pie", "soup"}}, // Adam's private recipe stays hidden.
-			{"LEMON  chicken", []string{"pie"}},  // Any order, case or spacing.
-			{"sunday lemon", []string{"pie"}},    // Title and ingredient together.
-			{"chicken chocolate", []string{}},    // Every word must match.
-			{`& "smoked"`, []string{"soup"}},     // Punctuation is plain text.
-			{"name", []string{}},                 // Stored field names don't match.
-			{"zest", []string{}},                 // Notes and amounts aren't searched.
+			{"chicken", []string{"pie", "soup"}},
+			{"LEMON  chicken", []string{"pie"}}, // Any order, case or spacing.
+			{"sunday lemon", []string{"pie"}},   // Title and ingredient together.
+			{"chicken chocolate", []string{}},   // Every word must match.
+			{`& "smoked"`, []string{"soup"}},    // Punctuation is plain text.
+			{"name", []string{}},                // Stored field names don't match.
+			{"zest", []string{}},                // Notes and amounts aren't searched.
 			{"sunday pie", []string{"pie"}},
 			{"comfort", []string{"pie"}},
 			{`\ ] [ '`, []string{}},
 		} {
-			if got := search(path, test.query); !slices.Equal(got, test.want) {
-				t.Errorf("%s q=%q found %v, want %v", path, test.query, got, test.want)
+			want := test.want
+			// Members also find Adam's private recipe. The public lists and Rose's library leave it out.
+			if path == "/api/recipes" && (test.query == "" || test.query == "chicken") {
+				want = append(slices.Clone(want), "secret")
+			}
+			if got := search(path, test.query); !slices.Equal(got, want) {
+				t.Errorf("%s q=%q found %v, want %v", path, test.query, got, want)
 			}
 		}
 	}

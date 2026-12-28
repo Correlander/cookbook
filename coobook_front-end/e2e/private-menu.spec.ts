@@ -190,10 +190,11 @@ test("ordinary owners create, order, reopen, and cook from private menus while o
     expect(readerUser.is_admin).toBe(false);
     const readerAPI = await reader.page.request.get(`/api/menus/${menuID}`, { headers: { Origin: baseURL } });
     expect(readerAPI.status()).toBe(200);
-    expect(await readerAPI.text()).not.toContain("Private menu recipe ");
+    expect(await readerAPI.text()).toContain("Private menu recipe ");
     await reader.page.goto(`/menu?id=${menuID}`);
     await expect(reader.page.getByRole("heading", { name: "Dinner menu revised" })).toBeVisible();
-    await expect(reader.page.getByText("You can’t open this recipe.")).toHaveCount(2);
+    await expect(reader.page.getByText("This recipe is no longer available.")).toHaveCount(0);
+    await expect(reader.page.getByRole("link", { name: /Private menu recipe/ }).first()).toBeVisible();
     await expect(reader.page.getByRole("button", { name: "Delete menu" })).toHaveCount(0);
 
     anonymous = await openContext(browser);

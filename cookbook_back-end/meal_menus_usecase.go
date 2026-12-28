@@ -324,7 +324,7 @@ func (u mealMenuUsecase) entryInput(ctx context.Context, tx *sql.Tx, owner, menu
 			return menus.EntryInput{}, menus.ErrTarget
 		}
 		var found string
-		err := tx.QueryRowContext(ctx, `SELECT r.id FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL AND `+recipeActorReadPredicate, input.RecipeID, owner, owner).Scan(&found)
+		err := tx.QueryRowContext(ctx, `SELECT r.id FROM recipes r JOIN instance_settings s ON s.id=1 WHERE r.id=? AND r.deleted_at IS NULL AND `+recipeActorReadPredicate, input.RecipeID, owner).Scan(&found)
 		if errors.Is(err, sql.ErrNoRows) {
 			return menus.EntryInput{}, menus.ErrTarget
 		}

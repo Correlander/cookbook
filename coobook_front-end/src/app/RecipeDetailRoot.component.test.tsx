@@ -204,7 +204,7 @@ it("discards a pending same-recipe edit when the detail page changes actors", as
       return Promise.resolve(jsonResponse({ error: "not_found" }, 404));
     if (url === "/api/library/bookmarks?limit=24&offset=0")
       return Promise.resolve(jsonResponse({ items: [], total: 0, limit: 24, offset: 0 }));
-    if (url === "/api/cookbooks") return Promise.resolve(jsonResponse([]));
+    if (url === "/api/cookbooks?limit=100") return Promise.resolve(jsonResponse([]));
     return Promise.resolve(jsonResponse({ error: "not_found" }, 404));
   });
   vi.stubGlobal("fetch", fetchMock);

@@ -347,7 +347,7 @@ function RecipeDialog({
           ) : publicRead ? (
             <p className="dialog-note">Public on this instance</p>
           ) : (
-            <p className="dialog-note">Available to you</p>
+            <p className="dialog-note">Everyone with an account on this site can see it</p>
           )}
           {"source_recipe_id" in recipe && recipe.source_recipe_id && (
             <p className="dialog-note">

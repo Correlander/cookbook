@@ -10,7 +10,8 @@ const CHECK_EVERY_MS = 3000;
 export default function useMealPlan(menuID: string) {
   const [plan, setPlan] = useState<MealPlanState | null>(null);
   const [saveError, setSaveError] = useState("");
-  const [offline, setOffline] = useState(false);
+  /** Why the latest plan could not be read, or empty. */
+  const [readError, setReadError] = useState("");
   // Counts taps, so an answer that was asked for before the latest tap is dropped.
   const taps = useRef(0);
   const waiting = useRef(0);
@@ -27,9 +28,9 @@ export default function useMealPlan(menuID: string) {
         confirmed.current = latest;
         setPlan(latest);
       }
-      setOffline(false);
-    } catch {
-      setOffline(true);
+      setReadError("");
+    } catch (error: unknown) {
+      setReadError(messageFor(error, "Can’t reach the site, so this may be out of date."));
     }
   }, [menuID]);
 
@@ -60,10 +61,9 @@ export default function useMealPlan(menuID: string) {
     queue.current = queue.current.then(async () => {
       try {
         confirmed.current = await changeMealPlan(menuID, tap);
-        setOffline(false);
+        setReadError("");
       } catch (error: unknown) {
-        // A browser reports a lost connection as a TypeError in its own words.
-        setSaveError(error instanceof Error && !(error instanceof TypeError) ? error.message : "That wasn’t saved. Check your connection and try again.");
+        setSaveError(messageFor(error, "That wasn’t saved. Check your connection and try again."));
       }
       waiting.current -= 1;
       if (waiting.current > 0) return;
@@ -72,5 +72,10 @@ export default function useMealPlan(menuID: string) {
     });
   }
 
-  return { plan, change, saveError, offline };
+  return { plan, change, problem: saveError || readError };
+}
+
+/** The server’s reason, or `lostConnection`: browsers report that as a TypeError in their own words. */
+function messageFor(error: unknown, lostConnection: string): string {
+  return error instanceof Error && !(error instanceof TypeError) ? error.message : lostConnection;
 }

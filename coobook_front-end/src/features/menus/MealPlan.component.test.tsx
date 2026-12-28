@@ -24,17 +24,21 @@ let failing: Set<string>;
 let shared: MealPlanState;
 /** What the server says to the next change instead of saving it. */
 let refusal: Response | Error | null;
+/** The menu was deleted on another phone. */
+let gone: boolean;
 const onMenuChanged = vi.fn();
 
 beforeEach(() => {
   failing = new Set();
   shared = { serve_at: null, people: null, dishes: {}, menu_version: 1 };
   refusal = null;
+  gone = false;
   onMenuChanged.mockClear();
   vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
   vi.setSystemTime(new Date(2026, 11, 25, 12, 0));
   vi.stubGlobal("fetch", vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     if (String(input) === `/api/menus/${menuID}/plan`) {
+      if (gone) return Promise.resolve(new Response(JSON.stringify({ error: "not_found" }), { status: 404 }));
       if (init?.method === "PATCH") {
         const answer = refusal;
         refusal = null;
@@ -97,6 +101,17 @@ it("asks for the menu again when its dishes changed", async () => {
   shared.menu_version = 2;
   plan([entry("chicken", 0)]);
   await vi.waitFor(() => expect(onMenuChanged).toHaveBeenCalledTimes(1));
+  // The page still has the old dishes, so the next answer asks again.
+  await lookAgain();
+  await vi.waitFor(() => expect(onMenuChanged).toHaveBeenCalledTimes(2));
+});
+
+it("says when the menu is gone, rather than blaming the connection", async () => {
+  plan([entry("chicken", 0)]);
+  await readyButton("Start cooking");
+  gone = true;
+  await lookAgain();
+  expect((await screen.findByRole("alert")).textContent).toBe("This menu is unavailable.");
 });
 
 it("orders dishes by start time and asks for a time the recipe lacks", async () => {

@@ -44,7 +44,7 @@ export interface MealDish {
 type LoadedRecipe = RecipeDetailRead | "failed";
 
 export default function MealPlan({ menuID, menuVersion, onMenuChanged, title, entries, startShopping = false }: MealPlanProps) {
-  const { plan, change, saveError, offline } = useMealPlan(menuID);
+  const { plan, change, problem } = useMealPlan(menuID);
   const [recipes, setRecipes] = useState<Record<string, LoadedRecipe>>({});
   const [attempt, setAttempt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
@@ -77,18 +77,17 @@ export default function MealPlan({ menuID, menuVersion, onMenuChanged, title, en
     };
   }, [recipeIDs, attempt]);
 
-  const latestVersion = plan?.menu_version ?? 0;
   const noticeMenuChange = useEffectEvent(() => {
-    if (latestVersion > menuVersion) onMenuChanged();
+    if (plan && plan.menu_version > menuVersion) onMenuChanged();
   });
-  useEffect(() => noticeMenuChange(), [latestVersion]);
+  // Every answer is a new plan, so a reload that failed is tried again.
+  useEffect(() => noticeMenuChange(), [plan]);
 
-  const problem = saveError || (offline ? "Can’t reach the site, so this may be out of date." : "");
   if (!plan) {
     return (
       <section className="meal-plan" aria-labelledby="meal-plan-heading">
         <h2 id="meal-plan-heading">Cook this meal</h2>
-        {offline ? <p className="form-message" role="alert">Could not load the meal plan. Trying again…</p> : <p role="status">Loading the meal plan…</p>}
+        {problem ? <p className="form-message" role="alert">{problem}</p> : <p role="status">Loading the meal plan…</p>}
       </section>
     );
   }

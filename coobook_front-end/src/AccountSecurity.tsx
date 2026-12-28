@@ -231,7 +231,7 @@ export default function AccountSecurity() {
               const omittedLinks = (count: number, kind: string) =>
                 count === 0 ? "" : `; ${count} ${kind} recipe ${count === 1 ? "link was omitted and needs" : "links were omitted and need"} relinking`;
               window.alert(
-                `Imported ${summary.recipes} recipes and ${summary.cookbooks} cookbooks as private copies, ${summary.courses} courses and ${summary.course_lessons} lessons${omittedLinks(summary.omitted_course_recipe_links, "course")}, ${summary.menus} private ${summary.menus === 1 ? "menu" : "menus"}${omittedLinks(summary.omitted_menu_recipe_links, "menu")}, plus ${summary.course_bookmarks} saved course references.`,
+                `Imported ${summary.recipes} recipes and ${summary.cookbooks} cookbooks as private copies, ${summary.courses} courses and ${summary.course_lessons} lessons${omittedLinks(summary.omitted_course_recipe_links, "course")}, ${summary.menus} ${summary.menus === 1 ? "menu" : "menus"}${omittedLinks(summary.omitted_menu_recipe_links, "menu")}, plus ${summary.course_bookmarks} saved course references.`,
               );
             } catch (err: unknown) {
               setError(errorMessage(err, "This export could not be imported."));

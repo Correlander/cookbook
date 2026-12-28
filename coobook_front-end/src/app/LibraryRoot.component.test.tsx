@@ -78,9 +78,9 @@ it("reads only the selected canonical recipes page and renders current relations
   expect(calls.some((url) => url === "/api/recipes?limit=24&offset=0" || url.startsWith("/api/library/bookmarks?"))).toBe(false);
 });
 
-it("loads and links only the signed-in owner's private menu page when the protocol is supported", async () => {
+it("loads and links the site's menus", async () => {
   window.history.replaceState(null, "", "/library?type=menus");
-  const menu = { id: "a".repeat(32), title: "Dinner plan", note: "Friday", version: 1, created_at: "2026-11-04T20:00:00Z", updated_at: "2026-11-04T21:00:00Z", entries: [] };
+  const menu = { id: "a".repeat(32), title: "Dinner plan", note: "Friday", yours: true, version: 1, created_at: "2026-11-04T20:00:00Z", updated_at: "2026-11-04T21:00:00Z", entries: [] };
   const calls: string[] = [];
   const fetchMock = vi.fn((input: RequestInfo | URL) => {
     const url = String(input); calls.push(url);
@@ -93,7 +93,7 @@ it("loads and links only the signed-in owner's private menu page when the protoc
   vi.stubGlobal("fetch", fetchMock);
   render(<LibraryRoot />);
   expect((await screen.findByRole("link", { name: "Open Dinner plan" })).getAttribute("href")).toBe(`/menu?id=${menu.id}`);
-  expect(screen.getByText("Owned by you · 0 recipes")).toBeTruthy();
+  expect(screen.getByText("Yours · 0 recipes")).toBeTruthy();
   expect(calls).toContain("/api/library/menus?limit=24&offset=0");
   expect(calls.some((url) => url.startsWith("/api/menus/"))).toBe(false);
   expect(calls.some((url) => url.includes("?q="))).toBe(false);

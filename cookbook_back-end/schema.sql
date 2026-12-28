@@ -17,7 +17,8 @@ CREATE TABLE instance_settings (
   revision_retention_days INTEGER NOT NULL DEFAULT 365 CHECK (revision_retention_days IN (0, 7, 30, 90, 365)),
   audit_retention_days INTEGER NOT NULL DEFAULT 365 CHECK (audit_retention_days IN (0, 7, 30, 90, 365)),
   courses_enabled INTEGER NOT NULL DEFAULT 0 CHECK (courses_enabled IN (0, 1)),
-  embeds_enabled INTEGER NOT NULL DEFAULT 0 CHECK (embeds_enabled IN (0, 1))
+  embeds_enabled INTEGER NOT NULL DEFAULT 0 CHECK (embeds_enabled IN (0, 1)),
+  share_links_enabled INTEGER NOT NULL DEFAULT 0 CHECK (share_links_enabled IN (0, 1))
 );
 
 CREATE TABLE library_instance_identity (
@@ -181,7 +182,7 @@ CREATE TABLE cookbooks (
   owner_id TEXT NOT NULL REFERENCES users(id),
   title TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
-  visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public', 'unlisted')),
+  visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -210,7 +211,7 @@ CREATE TABLE recipes (
   cook_time_minutes INTEGER NOT NULL DEFAULT 0 CHECK (cook_time_minutes BETWEEN 0 AND 1440),
   tags_json TEXT NOT NULL DEFAULT '[]',
   image_path TEXT NOT NULL DEFAULT '',
-  visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public', 'unlisted')),
+  visibility TEXT NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
   edit_policy TEXT NOT NULL DEFAULT 'owner_only' CHECK (edit_policy IN ('owner_only', 'cookbook_editors')),
   version INTEGER NOT NULL DEFAULT 1 CHECK (version > 0),
   deleted_at TEXT,
@@ -235,7 +236,7 @@ CREATE TABLE recipe_revisions (
   cook_time_minutes INTEGER NOT NULL DEFAULT 0 CHECK (cook_time_minutes BETWEEN 0 AND 1440),
   tags_json TEXT NOT NULL DEFAULT '[]',
   image_path TEXT NOT NULL DEFAULT '',
-  visibility TEXT NOT NULL CHECK (visibility IN ('private', 'public', 'unlisted')),
+  visibility TEXT NOT NULL CHECK (visibility IN ('private', 'public')),
   created_at TEXT NOT NULL,
   UNIQUE(recipe_id, version)
 );
@@ -247,6 +248,13 @@ CREATE TABLE recipe_publication_policy (
   updated_by TEXT REFERENCES users(id) ON DELETE RESTRICT,
   updated_at TEXT NOT NULL,
   published_at TEXT
+);
+
+-- A link that lets anyone who has it read one recipe (share_link.go).
+CREATE TABLE recipe_share_links (
+  recipe_id TEXT PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE cookbook_recipes (

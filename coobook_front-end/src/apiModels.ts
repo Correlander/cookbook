@@ -84,6 +84,7 @@ export const adminSettingsSchema = z.object({
   public_instance: z.boolean(),
   courses_enabled: z.boolean(),
   embeds_enabled: z.boolean(),
+  share_links_enabled: z.boolean(),
   registration_policy: registrationPolicySchema,
   revision_retention_days: count,
   audit_retention_days: count,
@@ -193,7 +194,7 @@ export const recipeSchema = publicRecipeDetailSchema.extend({
   owner_id: id.optional(),
   creator_attributions: creatorAttributions,
   source_recipe_id: z.string().optional(),
-  visibility: z.enum(["private", "unlisted", "public"]),
+  visibility: z.enum(["private", "public"]),
   edit_policy: z.string().optional(),
   can_edit: z.boolean(),
   can_delete: z.boolean(),
@@ -202,6 +203,14 @@ export const recipeSchema = publicRecipeDetailSchema.extend({
   deleted_at: z.string().optional(),
 });
 export type Recipe = z.infer<typeof recipeSchema>;
+
+/** A recipe's private link. The token is only there when the link was just made. */
+export const recipeShareLinkSchema = z.object({
+  allowed: z.boolean(),
+  created_at: z.string().optional(),
+  token: z.string().optional(),
+});
+export type RecipeShareLink = z.infer<typeof recipeShareLinkSchema>;
 
 export const trashedRecipeSchema = recipeSchema.extend({ deleted_at: z.string() });
 export type TrashedRecipe = z.infer<typeof trashedRecipeSchema>;
@@ -244,7 +253,7 @@ export const cookbookSchema = z.object({
   id,
   title: z.string(),
   description: z.string(),
-  visibility: z.enum(["private", "unlisted", "public"]),
+  visibility: z.enum(["private", "public"]),
   owner_id: id,
   owner_name: z.string().optional(),
   can_add_recipes: z.boolean().optional(),

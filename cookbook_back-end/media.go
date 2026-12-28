@@ -159,12 +159,17 @@ func (h mediaHandler) serveImage(w http.ResponseWriter, r *http.Request, recipeI
 			return
 		}
 	}
+	serveStoredPhoto(w, r, h.rootDir, imagePath)
+}
+
+// serveStoredPhoto sends a photo to someone who was already allowed to see it.
+func serveStoredPhoto(w http.ResponseWriter, r *http.Request, rootDir, imagePath string) {
 	cleanName := filepath.Base(imagePath)
 	if cleanName != imagePath || strings.Contains(cleanName, "..") || !validStoredImageName(cleanName) {
 		http.NotFound(w, r)
 		return
 	}
-	file, err := os.Open(filepath.Join(h.rootDir, cleanName))
+	file, err := os.Open(filepath.Join(rootDir, cleanName))
 	if err != nil {
 		http.NotFound(w, r)
 		return

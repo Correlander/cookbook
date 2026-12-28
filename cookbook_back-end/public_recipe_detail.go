@@ -73,13 +73,18 @@ func readPublicRecipe(ctx context.Context, db *sql.DB, recipeID string) (publicR
 	if err != nil {
 		return publicRecipeDetail{}, err
 	}
+	return publicRecipeFrom(item), tx.Commit()
+}
+
+// publicRecipeFrom keeps only what someone without an account may see.
+func publicRecipeFrom(item recipe) publicRecipeDetail {
 	return publicRecipeDetail{
 		ID: item.ID, CreatorName: item.CreatorName, Title: item.Title,
 		Description: item.Description, Ingredients: item.Ingredients, Steps: item.Steps,
 		Servings: item.Servings, PrepTime: item.PrepTime, CookTime: item.CookTime,
 		Tags: item.Tags, Version: item.Version, CreatedAt: item.CreatedAt,
 		UpdatedAt: item.UpdatedAt, Image: item.Image,
-	}, tx.Commit()
+	}
 }
 
 func validPublicRecipeDetailID(value string) bool {

@@ -1722,7 +1722,7 @@ func sameCookbookIDs(left, right []string) bool {
 	return len(seen) == 0
 }
 func validVisibility(v visibility) bool {
-	return v == visibilityPrivate || v == visibilityPublic || v == visibilityUnlisted
+	return v == visibilityPrivate || v == visibilityPublic
 }
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)

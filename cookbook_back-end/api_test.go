@@ -43,7 +43,7 @@ func callAPI(h http.Handler, method, path string, body any, cookie *http.Cookie)
 
 func TestPortableExportAndImportKeepOwnershipAndPrivacySafe(t *testing.T) {
 	db := testDatabase(t)
-	_, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('other','other@example.test','Other','now'); INSERT INTO cookbooks(id,owner_id,title,description,visibility,created_at,updated_at) VALUES('book','owner','Family recipes','Notes','unlisted','now','now'),('other-book','other','Other book','','private','now','now'); INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at) VALUES('recipe','owner','Grandma','Soup','Warm soup','[{"name":"water"}]','[{"text":"Boil"}]',4,10,20,'["family"]','public','owner_only',1,'now','now'),('other-recipe','other','Other','Secret','','[]','[]',0,0,0,'[]','private','owner_only',1,'now','now'); INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('book','recipe','owner','now')`)
+	_, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('other','other@example.test','Other','now'); INSERT INTO cookbooks(id,owner_id,title,description,visibility,created_at,updated_at) VALUES('book','owner','Family recipes','Notes','public','now','now'),('other-book','other','Other book','','private','now','now'); INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at) VALUES('recipe','owner','Grandma','Soup','Warm soup','[{"name":"water"}]','[{"text":"Boil"}]',4,10,20,'["family"]','public','owner_only',1,'now','now'),('other-recipe','other','Other','Secret','','[]','[]',0,0,0,'[]','private','owner_only',1,'now','now'); INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('book','recipe','owner','now')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -711,10 +711,10 @@ func TestRecipeResponseOnlyIncludesReadableCookbooks(t *testing.T) {
 	_, err := db.Exec(`
 		UPDATE instance_settings SET public_instance=1;
 		INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now'),('reader','reader@example.test','Reader','now');
-		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('public-book','owner','Public','public','now','now'),('private-book','owner','Private','private','now','now'),('unlisted-book','owner','Unlisted','unlisted','now','now');
+		INSERT INTO cookbooks(id,owner_id,title,visibility,created_at,updated_at) VALUES('public-book','owner','Public','public','now','now'),('private-book','owner','Private','private','now','now'),('second-private-book','owner','Second','private','now','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,ingredients_json,steps_json,tags_json,visibility,edit_policy,created_at,updated_at) VALUES('recipe','owner','Owner','Shared recipe','[]','[]','[]','public','owner_only','now','now');
 		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES('recipe','published','now');
-		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('public-book','recipe','owner','now'),('private-book','recipe','owner','now'),('unlisted-book','recipe','owner','now')`)
+		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES('public-book','recipe','owner','now'),('private-book','recipe','owner','now'),('second-private-book','recipe','owner','now')`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -735,7 +735,7 @@ func TestRecipeResponseOnlyIncludesReadableCookbooks(t *testing.T) {
 	if listed.Code != http.StatusOK || json.Unmarshal(listed.Body.Bytes(), &items) != nil || len(items) != 1 || len(items[0].CookbookIDs) != 1 || items[0].CookbookIDs[0] != "public-book" {
 		t.Fatalf("recipe listing exposed unreadable cookbook associations: status=%d body=%s", listed.Code, listed.Body)
 	}
-	if _, err := db.Exec(`INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('private-book','reader','viewer','now'),('unlisted-book','reader','editor','now')`); err != nil {
+	if _, err := db.Exec(`INSERT INTO cookbook_memberships(cookbook_id,user_id,role,created_at) VALUES('private-book','reader','viewer','now'),('second-private-book','reader','editor','now')`); err != nil {
 		t.Fatal(err)
 	}
 	response = callAPI(handler, http.MethodGet, "/api/recipes/recipe", nil, cookie)

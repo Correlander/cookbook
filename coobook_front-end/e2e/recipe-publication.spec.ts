@@ -329,3 +329,56 @@ test("owners can publish and withdraw a public recipe without losing owner acces
   }
   if (cleanupFailures.length) throw new Error(cleanupFailures.join("; "));
 });
+
+test("someone without an account opens a private recipe by its link, until it is stopped", async ({ browser, page }) => {
+  const admin = await openSignedInContext(browser);
+  const visitor = await browser.newContext({ baseURL });
+  const allowLinks = (allowed: boolean) =>
+    admin.page.request.patch("/api/admin/settings", { headers: { Origin: baseURL }, data: { share_links_enabled: allowed } });
+  try {
+    await signInWithSyntheticEmail(admin.page, admin.page.request, "admin-recipe-publication@example.test", "Synthetic Admin");
+    await signInWithSyntheticEmail(page, page.request, "link-sharer@example.test", "Link Sharer");
+    const created = await page.request.post("/api/recipes", {
+      headers: { Origin: baseURL },
+      data: { title: "Gran's secret stew", ingredients: [{ name: "beans", quantity: "200 g" }], steps: [{ text: "Simmer slowly." }], servings: 4, visibility: "private" },
+    });
+    expect(created.ok()).toBe(true);
+    const { id } = (await created.json()) as { id: string };
+    const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAACAAAAAYCAIAAAAUMWhjAAAAJElEQVR4nGPYGmNFU8QwasGoBaMWjFowasGoBaMWjFowNCwAAI7D4S5cH655AAAAAElFTkSuQmCC", "base64");
+    const uploaded = await page.request.put(`/api/recipes/${id}/image`, {
+      headers: { Origin: baseURL },
+      multipart: { image: { name: "stew.png", mimeType: "image/png", buffer: photo } },
+    });
+    expect(uploaded.status()).toBe(200);
+
+    await page.goto(`/recipe?id=${id}`);
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await expect(page.getByText(/ask whoever runs this site/)).toBeVisible();
+    expect((await allowLinks(true)).status()).toBe(200);
+    await page.reload();
+    await page.getByRole("button", { name: "Share", exact: true }).click();
+    await page.getByRole("button", { name: "Make a private link" }).click();
+    const link = await page.getByLabel("Private link", { exact: true }).inputValue();
+
+    const reader = await visitor.newPage();
+    const requested: string[] = [];
+    reader.on("request", (request) => requested.push(`${request.url()} ${request.headers().referer ?? ""}`));
+    await reader.goto(link);
+    await expect(reader.getByRole("heading", { name: "Gran's secret stew", level: 2 })).toBeVisible();
+    await expect(reader.getByText("Simmer slowly.")).toBeVisible();
+    await expect.poll(() => reader.locator(".recipe-dialog__image").evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(32);
+    // No address or referrer carries the link's secret.
+    const secret = link.split("#")[1];
+    expect(requested.filter((line) => line.includes(secret))).toEqual([]);
+    expect((await visitor.request.get(`/api/public/recipes/${id}`)).status()).toBe(404);
+
+    await page.getByRole("button", { name: "Stop sharing" }).click();
+    await expect(page.getByText("The private link no longer opens this recipe.")).toBeVisible();
+    await reader.reload();
+    await expect(reader.getByRole("heading", { name: "This link doesn’t open a recipe" })).toBeVisible();
+  } finally {
+    await allowLinks(false);
+    await admin.context.close();
+    await visitor.close();
+  }
+});

@@ -6,12 +6,12 @@ Reference for who can see a recipe and how it leaves the server. [How Cookbook w
 
 | Setting | Values | What it controls |
 |---|---|---|
-| Visibility | `private`, `unlisted`, `public` | Who may read the recipe on this server. `unlisted` is not a secret link: people without access get "not found" |
+| Visibility | `private`, `public` | Who may read the recipe on this server |
 | Publication | `unpublished`, `published`, `withdrawn` | Whether signed-out visitors see a public recipe |
 
 Changing one never changes the other in the reader's favor. The recipe form combines them into one "Who can see it?" question, and the recipe page has a panel for the owner.
 
-A signed-out visitor can read a recipe only if the instance is public, the recipe is `public` and `published`, and it isn't in the trash. A private instance only accepts private recipes.
+Without a [private link](#private-links), a signed-out visitor can read a recipe only if the instance is public, the recipe is `public` and `published`, and it isn't in the trash. A private instance only accepts private recipes.
 
 ## Who can change them
 
@@ -60,14 +60,30 @@ Publishing needs a public recipe on a public instance.
 | `409 publication_unavailable` | Visibility or an instance setting doesn't permit it |
 | `409 publisher_profile_required` | The owner needs a public name first |
 
+## Private links
+
+A private link opens one recipe for anyone who has it. It is separate from both settings above, and changing them doesn't affect it.
+
+| Request | Who | What it does |
+|---|---|---|
+| `GET /api/recipes/{id}/share-link` | Recipe owner | Says whether the site allows links (`allowed`), and when this recipe's link was made (`created_at`) |
+| `POST /api/recipes/{id}/share-link` | Recipe owner | Makes a link and stops the one before. Only this reply holds the `token` |
+| `DELETE /api/recipes/{id}/share-link` | Recipe owner | Stops the link |
+| `GET /api/public/shared-recipe` | Anyone with the link | The recipe, with the same fields as a public one |
+| `GET /api/public/shared-recipe/photo` | Anyone with the link | Its photo |
+
+The link is `/shared#<token>`. Browsers don't send the part after `#`, so it stays out of server logs, and the page sends it as `Authorization: Bearer <token>`. The server stores only its SHA-256 hash.
+
+Everyone but the owner gets `404 not_found` when managing a link. A missing, wrong, replaced or stopped link also gets `404 not_found`, and so does any link while the site doesn't allow them. Making one then answers `409 share_links_disabled`.
+
 ## What other actions do
 
 | Action | Effect |
 |---|---|
-| Make private or unlisted | Hidden at once, and gone from sites that follow it at their next check. Publication is kept, so making it public again resumes it |
+| Make private | Hidden at once, and gone from sites that follow it at their next check. Publication is kept, so making it public again resumes it |
 | Restore an old version | Restores content and visibility, not publication |
-| Move to trash | Published becomes withdrawn |
+| Move to trash | Published becomes withdrawn. A private link stops |
 | Restore from trash | Stays withdrawn or unpublished |
-| Transfer to someone else | Published becomes withdrawn. The new owner decides afresh |
+| Transfer to someone else | Published becomes withdrawn, and a private link stops. The new owner decides afresh |
 
 Copies people already downloaded can't be recalled.

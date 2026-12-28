@@ -68,12 +68,10 @@ func newFollowSites(t *testing.T) *followSites {
 		INSERT INTO users(id,email,display_name,created_at) VALUES('ana','ana@chef-fixture.com','Ana Account','now');
 		INSERT INTO cookbooks(id,owner_id,title,description,visibility,created_at,updated_at) VALUES
 			('chef-book','ana','Weeknight pasta','Quick ones','public','now','now'),
-			('secret-book','ana','Restaurant secrets','','private','now','now'),
-			('unlisted-book','ana','Drafts','','unlisted','now','now')`)
+			('secret-book','ana','Restaurant secrets','','private','now','now')`)
 	addChefRecipe(t, chef, "carbonara", "Carbonara", visibilityPublic, "published", "2026-01-03")
 	addChefRecipe(t, chef, "pesto", "Pesto", visibilityPublic, "published", "2026-01-02")
 	addChefRecipe(t, chef, "private-sauce", "Private sauce", visibilityPrivate, "unpublished", "2026-01-04")
-	addChefRecipe(t, chef, "unlisted-sauce", "Unlisted sauce", visibilityUnlisted, "unpublished", "2026-01-04")
 	addChefRecipe(t, chef, "draft-sauce", "Draft sauce", visibilityPublic, "unpublished", "2026-01-04")
 	addChefRecipe(t, chef, "withdrawn-sauce", "Withdrawn sauce", visibilityPublic, "withdrawn", "2026-01-04")
 	addChefRecipe(t, chef, "trashed-sauce", "Trashed sauce", visibilityPublic, "published", "2026-01-04")
@@ -221,12 +219,12 @@ func TestFollowingBringsOnlyPublishedRecipesAndNamesTheirSource(t *testing.T) {
 func TestSiteOffersNothingToFollowUnlessItAndTheCookbookArePublic(t *testing.T) {
 	sites := newFollowSites(t)
 	list := sites.catalogue().Body.String()
-	for _, hidden := range []string{"secret-book", "unlisted-book", "Drafts"} {
+	for _, hidden := range []string{"secret-book", "Restaurant secrets"} {
 		if strings.Contains(list, hidden) {
 			t.Errorf("catalogue names %s", hidden)
 		}
 	}
-	site := sites.choose(`"cookbook_ids":["secret-book","unlisted-book"],"recipe_ids":["private-sauce","draft-sauce"]`)
+	site := sites.choose(`"cookbook_ids":["secret-book"],"recipe_ids":["private-sauce","draft-sauce"]`)
 	if len(site.Cookbooks) != 0 || len(site.Recipes) != 0 {
 		t.Errorf("following things that aren't public brought %+v", site)
 	}

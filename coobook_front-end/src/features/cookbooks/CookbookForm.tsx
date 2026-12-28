@@ -96,7 +96,6 @@ export default function CookbookForm({ book, onClose, onSaved }: CookbookFormPro
                 }
               >
                 <option value="private">Private</option>
-                <option value="unlisted">Unlisted</option>
                 <option value="public">Public</option>
               </select>
               {visibility === "public" && (

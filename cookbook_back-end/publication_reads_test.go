@@ -30,12 +30,11 @@ func insertPublicationReadFixture(t *testing.T, db *sql.DB) {
 		('unpublished','owner','Owner','Unpublished secret','UNPUBLISHED_MARKER','[]','[]','[]','public','owner_only','', 'now','now',NULL),
 		('withdrawn','owner','Owner','Withdrawn secret','WITHDRAWN_MARKER','[]','[]','[]','public','owner_only','', 'now','now',NULL),
 		('private','owner','Owner','Private secret','','[]','[]','[]','private','owner_only','', 'now','now',NULL),
-		('unlisted','owner','Owner','Unlisted secret','','[]','[]','[]','unlisted','owner_only','', 'now','now',NULL),
 		('deleted','owner','Owner','Deleted secret','','[]','[]','[]','public','owner_only','', 'now','now','2026-01-01');
 		INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
 		('published','published','now'),('unpublished','unpublished','now'),
 		('withdrawn','withdrawn','now'),('private','unpublished','now'),
-		('unlisted','unpublished','now'),('deleted','published','now');
+		('deleted','published','now');
 		INSERT INTO cookbook_recipes(cookbook_id,recipe_id,added_by,created_at) VALUES
 		('public-book','published','owner','now'),('public-book','unpublished','owner','now'),
 		('public-book','withdrawn','owner','now'),('public-book','deleted','owner','now'),
@@ -94,7 +93,7 @@ func TestPublicationPolicyGatesPublicRecipeReadProjections(t *testing.T) {
 		} else if publicDetail.OwnerID != "" || publicDetail.CanEdit || publicDetail.CanDelete || publicDetail.CanManageSharing || strings.Contains(detail.Body.String(), `"owner_id"`) {
 			t.Errorf("%s public detail exposed owner identity or capabilities: %+v body=%s", name, publicDetail, detail.Body)
 		}
-		for _, id := range []string{"unpublished", "withdrawn", "private", "unlisted", "deleted"} {
+		for _, id := range []string{"unpublished", "withdrawn", "private", "deleted"} {
 			response := callAPI(handler, http.MethodGet, "/api/recipes/"+id, nil, cookie)
 			if response.Code != http.StatusNotFound {
 				t.Errorf("%s read %s status=%d body=%s, want 404", name, id, response.Code, response.Body)
@@ -107,7 +106,7 @@ func TestPublicationPolicyGatesPublicRecipeReadProjections(t *testing.T) {
 		t.Fatal(err)
 	}
 	ownerCookie := &http.Cookie{Name: sessionCookie, Value: ownerToken}
-	for _, id := range []string{"unpublished", "withdrawn", "private", "unlisted"} {
+	for _, id := range []string{"unpublished", "withdrawn", "private"} {
 		response := callAPI(handler, http.MethodGet, "/api/recipes/"+id, nil, ownerCookie)
 		if response.Code != http.StatusOK {
 			t.Errorf("owner local read of %s lost access: %d %s", id, response.Code, response.Body)
@@ -120,7 +119,7 @@ func TestPublicationPolicyGatesPublicRecipeReadProjections(t *testing.T) {
 	}
 	ownerList := callAPI(handler, http.MethodGet, "/api/recipes?limit=24&offset=0", nil, ownerCookie)
 	var owned []recipe
-	if ownerList.Code != http.StatusOK || json.Unmarshal(ownerList.Body.Bytes(), &owned) != nil || len(owned) != 5 {
+	if ownerList.Code != http.StatusOK || json.Unmarshal(ownerList.Body.Bytes(), &owned) != nil || len(owned) != 4 {
 		t.Fatalf("owner local list lost withdrawn/private content: %d %s", ownerList.Code, ownerList.Body)
 	}
 	var ownedUnpublished *recipe

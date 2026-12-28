@@ -34,7 +34,8 @@ Most confusion about this app comes from these.
 | **Instance owner** | The account that controls the server's identity and who is an administrator |
 | **Administrator** | Can manage people and settings. Cannot read other people's private recipes |
 | **Cookbook member** | Someone invited into a cookbook. They can read every recipe in it, private ones included |
-| **Visibility** | Who a recipe is meant for: private, unlisted or public |
+| **Visibility** | Who a recipe is meant for: private or public |
+| **Private link** | An address that lets anyone who has it read one recipe, without an account |
 | **Published** | A second switch, separate from visibility. A recipe must be public *and* published before strangers see it |
 | **Bookmark** | A pointer to someone else's recipe. If you lose access, the bookmark goes blank |
 | **Copy** (called *fork* in code) | Your own separate recipe, which you can edit. Photos are not copied |
@@ -69,9 +70,17 @@ If you lose access to a recipe in a menu, its place and your notes stay, but the
 
 ## What happens when you share a recipe
 
-There are four separate ways to share, each with its own rules.
+There are five separate ways to share, each with its own rules.
 
 **With people you know: put it in a cookbook.** Invite someone to a cookbook and they can read everything in it. A **viewer** can read. An **editor** can also add their own recipes, so a family can fill one cookbook together. The app gives you an invitation link to pass on yourself; it doesn't email it. The person then signs in by email link to accept, so invitations only work if the server has email set up.
+
+**With someone who has no account: a private link.** The recipe's owner can choose **Share**, then **Make a private link**. Anyone who has that link can read the recipe, see its photo and cook from it, even on a private site.
+
+- **Who allows it.** A site manager turns on "Let people share a recipe by private link" in instance settings. It is off by default. Turning it off stops every link, and turning it on again brings them back.
+- **What it opens.** That one recipe, always the latest version. Not its history, its cookbooks or anything else, and it can't be edited, copied or embedded through the link. The recipe doesn't appear in any list or search because of it.
+- **How to stop it.** Choose **Stop sharing**, or make a new link, which stops the old one. A recipe has one link at a time. It also stops when the recipe goes to the trash or to a new owner. Making the recipe public or private doesn't change it.
+- **It is shown once.** The site keeps only a fingerprint of the link, so copy it when you make it. If you lose it, make a new one.
+- **Whoever has it can pass it on.** Stopping a link can't take back what someone already saved.
 
 **With anyone: make it public.** All four of these must be true:
 
@@ -105,7 +114,7 @@ A long catalogue comes in pages, and your site always reads all of them. So foll
 
 ### Things that may surprise you
 
-- **"Unlisted" is not "anyone with the link".** Someone outside the cookbook who has the link gets "not found". In practice, unlisted behaves like private.
+- **A recipe's ordinary address is not a private link.** Someone who can't already read the recipe gets "not found" there. Only the link from **Make a private link** opens it for them.
 - **A cookbook's owner and editors can change someone else's recipe only if that person allows it.** The recipe's owner ticks "Editors of these cookbooks can edit this recipe" on the recipe form. It is off by default, covers every cookbook the recipe is in, and turns off again when the recipe is transferred. Only the owner can change the photo.
 - **You can only add your own recipes to a cookbook.** Everyone in the cookbook can read a recipe once it's there, including the cookbook's owner. It still belongs to the person who added it.
 - **Two people can take a recipe out of a cookbook:** the recipe's owner, on the recipe form, and the cookbook's owner, on the cookbook page. The recipe itself isn't deleted. When someone is removed from a cookbook, their recipes leave it too.

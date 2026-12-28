@@ -1,0 +1,11 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro'
+import SharedRecipeRoot from '../app/SharedRecipeRoot.tsx'
+
+const title = 'Shared recipe — Cookbook'
+const description = 'A recipe someone shared with you.'
+---
+
+<BaseLayout title={title} description={description} robots="noindex,nofollow">
+  <SharedRecipeRoot client:load />
+</BaseLayout>

@@ -8,7 +8,7 @@ function share(status: number, writeText = vi.fn(() => Promise.resolve()), embed
   vi.stubGlobal("navigator", { clipboard: { writeText } });
   const fetchPublic = vi.fn((path: string) => Promise.resolve(new Response(null, { status: path.includes("/embed?") ? embedStatus : status })));
   vi.stubGlobal("fetch", fetchPublic);
-  render(<ShareRecipe recipeID="soup&1" title={'Mum\'s "best" <soup>'} />);
+  render(<ShareRecipe recipeID="soup&1" title={'Mum\'s "best" <soup>'} isOwner={false} />);
   fireEvent.click(screen.getByRole("button", { name: "Share" }));
   return { writeText, fetchPublic };
 }

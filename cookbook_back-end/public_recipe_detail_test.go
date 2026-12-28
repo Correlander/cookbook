@@ -105,7 +105,7 @@ func TestPublicRecipeDetailReturnsGenericNotFoundForEveryPublicGate(t *testing.T
 	if _, err := db.Exec(`UPDATE instance_settings SET public_instance=1 WHERE id=1`); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []string{"private", "unlisted", "unpublished", "withdrawn", "deleted", "missing"} {
+	for _, id := range []string{"private", "unpublished", "withdrawn", "deleted", "missing"} {
 		assertNotFound("/api/public/recipes/"+id, nil)
 	}
 	assertNotFound("/api/public/recipes/private", &http.Cookie{Name: sessionCookie, Value: ownerToken})
@@ -154,12 +154,11 @@ INSERT INTO users(id,email,display_name,is_admin,created_at) VALUES
 INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at,deleted_at) VALUES
 	('public','owner','Public Chef','Public recipe','Public description','[{"name":"tomato"}]','[{"text":"Cook"}]',2,5,10,'["soup"]','public','owner_only',3,'2026-11-01T00:00:00Z','2026-11-02T00:00:00Z',NULL),
 	('private','owner','Private Chef','Private recipe','','[]','[]',0,0,0,'[]','private','owner_only',1,'now','now',NULL),
-	('unlisted','owner','Hidden Chef','Unlisted recipe','','[]','[]',0,0,0,'[]','unlisted','owner_only',1,'now','now',NULL),
 	('unpublished','owner','Hidden Chef','Unpublished recipe','','[]','[]',0,0,0,'[]','public','owner_only',1,'now','now',NULL),
 	('withdrawn','owner','Hidden Chef','Withdrawn recipe','','[]','[]',0,0,0,'[]','public','owner_only',1,'now','now',NULL),
 	('deleted','owner','Hidden Chef','Deleted recipe','','[]','[]',0,0,0,'[]','public','owner_only',1,'now','now','2026-11-02T00:00:00Z');
 INSERT INTO recipe_publication_policy(recipe_id,publication_state,updated_at) VALUES
-	('public','published','now'),('private','published','now'),('unlisted','published','now'),
+	('public','published','now'),('private','published','now'),
 	('withdrawn','withdrawn','now'),('deleted','published','now');`); err != nil {
 		t.Fatal(err)
 	}

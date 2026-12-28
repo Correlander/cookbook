@@ -64,7 +64,7 @@ func TestRecipePageDataIsEmptyForAnythingAVisitorCannotRead(t *testing.T) {
 			}
 			cookie = &http.Cookie{Name: sessionCookie, Value: token}
 		}
-		for _, id := range []string{"private", "unlisted", "unpublished", "withdrawn", "deleted", "missing", "", "a%2Fb"} {
+		for _, id := range []string{"private", "unpublished", "withdrawn", "deleted", "missing", "", "a%2Fb"} {
 			if body := recipePageData(t, handler, id, cookie).Body.String(); body != "" {
 				t.Errorf("%q told account %q: %s", id, account, body)
 			}

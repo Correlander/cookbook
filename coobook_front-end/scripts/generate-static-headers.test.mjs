@@ -109,7 +109,7 @@ test('emits Cloudflare headers and equivalent Caddy policies for every static ro
   assert.match(caddy, /@document16 path \/create \/create\.html/)
   assert.match(caddy, /@document17 path \/following \/following\.html/)
   assert.match(caddy, /@document18 path \/shared \/shared\.html/)
-  assert.equal(JSON.parse(manifest).length, 18)
+  assert.equal(JSON.parse(manifest).length, 19)
 }))
 
 for (const [name, bad] of [

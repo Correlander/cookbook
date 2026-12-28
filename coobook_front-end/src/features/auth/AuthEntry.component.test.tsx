@@ -468,7 +468,7 @@ it("keeps Home modal focus and invitation query behavior in the shared presentat
   fireEvent.change(await screen.findByLabelText("Email address"), {
     target: { value: "cook@example.test" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Send sign-in link" }));
+  fireEvent.click(screen.getByRole("button", { name: "Request sign-in link" }));
   await waitFor(() =>
     expect(
       fetchMock.mock.calls.some(
@@ -484,6 +484,11 @@ it("keeps Home modal focus and invitation query behavior in the shared presentat
     invitation: "invitation-token",
     display_name: "Adam",
   });
+  // The server gives the same answer when no email was sent, so this can't
+  // promise one.
+  expect(
+    await screen.findByText(/^Sign-in request received\..*wait an hour/),
+  ).toBeTruthy();
   expect(dialog.getAttribute("aria-modal")).toBe("true");
   expect(document.activeElement).toBeTruthy();
 });
@@ -550,3 +555,38 @@ it("traps Home auth focus and restores it when Escape closes the dialog", async 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(document.activeElement).toBe(opener);
 });
+
+it("keeps the invitation and sign-in dialogs open for someone who is already signed in", async () => {
+  const session = deferred<Response>();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === "/api/auth/me") return session.promise;
+      if (url === "/api/public/config")
+        return Promise.resolve(response(config(false)));
+      return Promise.resolve(response({}, 404));
+    }),
+  );
+  window.history.replaceState({}, "", "/?invite=invite-token");
+  const onClose = vi.fn();
+  render(
+    <AppSessionProvider>
+      <SessionName />
+      <AuthEntry mode="home" open onClose={onClose} />
+    </AppSessionProvider>,
+  );
+  await act(async () => {
+    session.resolve(response({ id: "user-1", email: "ben@example.test", display_name: "Ben", is_admin: false }));
+    await session.promise;
+  });
+  await screen.findByText("Signed in as Ben");
+  await screen.findByLabelText("Email address");
+  expect(screen.getByRole("heading", { name: "Accept your invitation" })).toBeTruthy();
+  expect(onClose).not.toHaveBeenCalled();
+});
+
+function SessionName() {
+  const { currentUser } = useAppSession();
+  return <p>Signed in as {currentUser?.display_name ?? "nobody"}</p>;
+}

@@ -51,3 +51,9 @@ it("shows separate legacy and typed credits as plain text inside the whole-card 
   expect(within(card).getByText("With help from Avery Cook (unverified)")).toBeTruthy();
   expect(card.querySelector("a")).toBeNull();
 });
+
+it("names a cook once when the recipe and the profile say the same", () => {
+  render(<RecipeCardLink recipe={{ ...recipe, creator_name: "Avery Cook" }} currentUserID="reader-1" />);
+
+  expect(screen.getAllByText("By Avery Cook")).toHaveLength(1);
+});

@@ -92,7 +92,7 @@ func TestRecipeAttributionCreateOnlyChoicesAndPublicPrivacy(t *testing.T) {
 	if err := db.QueryRow(`SELECT public_name FROM creator_profiles WHERE user_id='owner'`).Scan(&publicName); err != nil || publicName != "" {
 		t.Fatalf("lazy private creator profile name=%q err=%v", publicName, err)
 	}
-	if _, err := db.Exec(`UPDATE creator_profiles SET public_name='Private Profile Secret' WHERE user_id='owner';
+	if _, err := db.Exec(`UPDATE creator_profiles SET public_name='Rose',bio='Private Profile Secret' WHERE user_id='owner';
 		UPDATE instance_settings SET public_instance=1 WHERE id=1;
 		UPDATE recipes SET visibility='public' WHERE id=?;
 		UPDATE recipe_publication_policy SET publication_state='published',published_at='now' WHERE recipe_id=?`, local.ID, local.ID); err != nil {
@@ -102,8 +102,8 @@ func TestRecipeAttributionCreateOnlyChoicesAndPublicPrivacy(t *testing.T) {
 	request.SetPathValue("id", local.ID)
 	response := httptest.NewRecorder()
 	publicRecipeDetailHandler{db: db}.ServeHTTP(response, request)
-	if response.Code != http.StatusOK || strings.Contains(response.Body.String(), "Private Profile Secret") || strings.Contains(response.Body.String(), `"creator_id"`) || publicName != "" {
-		t.Fatalf("public local-attributed recipe exposed profile: status=%d body=%s", response.Code, response.Body)
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"creator_name":"Rose"`) || strings.Contains(response.Body.String(), "Private Profile Secret") || strings.Contains(response.Body.String(), `"creator_id"`) || publicName != "" {
+		t.Fatalf("a public recipe should name its cook and show nothing else of the private profile: status=%d body=%s", response.Code, response.Body)
 	}
 	if _, err := db.Exec(`UPDATE recipes SET visibility='private' WHERE id=?`, local.ID); err != nil {
 		t.Fatal(err)

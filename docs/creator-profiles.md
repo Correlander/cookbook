@@ -11,7 +11,7 @@ Each account can have one profile: a public name, a short bio, and a visibility.
 | `private` (default) | Only its owner. Administrators can't |
 | `instance` | Anyone signed in to this server, if it has a name |
 
-Signed-out visitors can't open profiles. A profile page lists the recipes, cookbooks and courses credited to it, but only those the viewer can already open.
+Signed-out visitors can't open profiles. They see only the public name, on public recipes marked as yours, whatever the visibility. A profile page lists the recipes, cookbooks and courses credited to it, but only those the viewer can already open.
 
 Names are at most 80 characters and bios 1,000 bytes. An empty private profile is made automatically when it is first needed. It never copies the account's display name.
 
@@ -38,4 +38,4 @@ Two kinds of credit appear in `creator_attributions` on signed-in reads:
 - **Local:** points at a profile here. Shown only if the viewer can read both the item and the profile.
 - **External claim:** came from an imported file. It is unverified text and never links to a local profile, even if the IDs match.
 
-The older `creator_name` text is separate and isn't merged with these. On a public recipe it is the only credit signed-out visitors see, so a recipe marked "mine" shows them no name.
+`creator_name` is the name as plain text, and the only credit signed-out visitors, embeds and following sites see. It holds the name typed for someone else's recipe. For a recipe marked "mine" it is empty until the recipe is public, and then it is the owner's current public name. After a transfer, the new owner's public recipe doesn't name the person who made it.

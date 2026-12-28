@@ -62,7 +62,7 @@ test('finite palette applies on shared routes and keeps fixed focus and product 
   await page.goto('/')
   await page.route('**/api/auth/email', (route) => route.fulfill({ status: 503, json: { error: 'unavailable' } }))
   await page.getByRole('button', { name: /sign in or create an account/i }).click()
-  const signinSubmit = page.getByRole('button', { name: 'Send sign-in link' })
+  const signinSubmit = page.getByRole('button', { name: 'Request sign-in link' })
   await expect(signinSubmit).toBeVisible()
   await signinSubmit.hover()
   await expect(signinSubmit).toHaveCSS('background-color', 'rgb(53, 37, 59)')

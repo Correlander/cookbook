@@ -80,7 +80,7 @@ There are four separate ways to share, each with its own rules.
 3. The recipe is published.
 4. The recipe isn't in the trash.
 
-Publishing also requires you to have a creator profile with a name.
+Publishing also requires you to have a creator profile with a name. Visitors see that name on public recipes you marked as yours.
 
 **Share** on a recipe copies its link and says who can open it. For a public recipe, that one link works for people and for other recipe apps: the page carries the recipe in schema.org's standard form, which many recipe apps can import. A recipe that isn't public carries nothing extra, even when its owner opens it.
 

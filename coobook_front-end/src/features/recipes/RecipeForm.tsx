@@ -525,7 +525,7 @@ function RecipeFormInstance({
               </label>
               {recipe && (
                 <p className="dialog-note">
-                  If follower distribution is enabled, making this recipe public can resume delivery.
+                  If this recipe was published before, visitors and sites that follow it can see it again straight away.
                 </p>
               )}
             </div>

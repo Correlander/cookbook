@@ -132,14 +132,16 @@ export default function MenuRecipePicker({ actorID, onSelect }: MenuRecipePicker
   return (
     <section aria-labelledby="menu-recipe-picker-title">
       <h3 id="menu-recipe-picker-title">Choose a local recipe</h3>
-      <label htmlFor="menu-recipe-search">Search local recipes</label>
-      <input
-        id="menu-recipe-search"
-        type="search"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        autoComplete="off"
-      />
+      <div className="menu-recipe-search">
+        <label htmlFor="menu-recipe-search">Search local recipes</label>
+        <input
+          id="menu-recipe-search"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          autoComplete="off"
+        />
+      </div>
       {visiblePage.loading && <p role="status">Loading local recipes…</p>}
       {visiblePage.error && <>
         <p role="alert">{visiblePage.error}</p>

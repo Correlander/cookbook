@@ -172,9 +172,35 @@ func TestAuthConfigSupportsDisabledEmailAndRejectsPartialSMTPConfiguration(t *te
 	if _, ok := handler.sender.(smtpEmailSender); !ok {
 		t.Fatalf("sender type = %T, want SMTP", handler.sender)
 	}
+	for _, choice := range []struct {
+		port, mode string
+		implicit   bool
+	}{{"587", "", false}, {"465", "", true}, {"465", "starttls", false}, {"2465", "implicit", true}} {
+		t.Setenv("COOKBOOK_SMTP_HOST", "mail.example.test:"+choice.port)
+		t.Setenv("COOKBOOK_SMTP_TLS_MODE", choice.mode)
+		handler, err := authConfig(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := handler.sender.(smtpEmailSender).implicitTLS; got != choice.implicit {
+			t.Errorf("port %s with mode %q: implicit TLS = %v", choice.port, choice.mode, got)
+		}
+	}
+	t.Setenv("COOKBOOK_SMTP_TLS_MODE", "none")
+	if _, err := authConfig(db); err == nil {
+		t.Fatal("an unknown TLS mode should be rejected")
+	}
+	t.Setenv("COOKBOOK_SMTP_TLS_MODE", "")
 	t.Setenv("COOKBOOK_EMAIL_COMMAND", "/bin/true")
 	if _, err := authConfig(db); err == nil {
 		t.Fatal("command and SMTP configuration should not be combined")
+	}
+	for _, name := range []string{"HOST", "FROM", "USERNAME", "PASSWORD"} {
+		t.Setenv("COOKBOOK_SMTP_"+name, "")
+	}
+	t.Setenv("COOKBOOK_SMTP_TLS_MODE", "implicit")
+	if _, err := authConfig(db); err == nil {
+		t.Fatal("a mail command and an SMTP TLS mode should not be combined")
 	}
 }
 

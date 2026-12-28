@@ -159,7 +159,7 @@ func authorizeRecipeMutationTx(tx *sql.Tx, mutation recipeMutation) (visibility,
 	if mutation.ActorID != ownerID && mutation.Snapshot.Visibility != currentVisibility {
 		return "", errRecipeMutationVisibility
 	}
-	if mutation.Snapshot.Visibility != visibilityPrivate && publicInstance != 1 {
+	if mutation.Snapshot.Visibility != currentVisibility && mutation.Snapshot.Visibility != visibilityPrivate && publicInstance != 1 {
 		return "", errRecipeMutationInstanceGate
 	}
 	if currentVisibility != visibilityPublic && mutation.Snapshot.Visibility == visibilityPublic && !mutation.ConfirmPublicAccess {

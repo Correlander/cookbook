@@ -1159,7 +1159,7 @@ it("preserves the explicit email-unavailable message", async () => {
   fireEvent.change(await screen.findByLabelText("Email address"), {
     target: { value: "cook@example.test" },
   });
-  fireEvent.click(screen.getByRole("button", { name: /Send sign-in link/ }));
+  fireEvent.click(screen.getByRole("button", { name: /Request sign-in link/ }));
 
   expect(
     await screen.findByText(

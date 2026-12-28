@@ -61,7 +61,7 @@ type catalogueItem struct {
 	Image     string              `json:"image,omitempty"`
 	Published string              `json:"date_published"`
 	Modified  string              `json:"date_modified"`
-	Authors   []catalogueAuthor   `json:"authors"`
+	Authors   []catalogueAuthor   `json:"authors,omitempty"`
 	Tags      []string            `json:"tags"`
 	Cookbook  catalogueItemExtras `json:"_cookbook"`
 }
@@ -81,7 +81,7 @@ const catalogueBooksQuery = `SELECT c.id,c.title,c.description FROM cookbooks c 
 	WHERE s.public_instance=1 AND c.visibility='public' ORDER BY lower(c.title),c.id`
 
 // A recipe can also be in cookbooks that aren't public. Those are left out.
-const catalogueRecipesQuery = `SELECT r.id,r.creator_name,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.version,r.created_at,r.updated_at,r.image_path,
+const catalogueRecipesQuery = `SELECT r.id,` + recipeCookName + `,r.title,r.description,r.ingredients_json,r.steps_json,r.servings,r.prep_time_minutes,r.cook_time_minutes,r.tags_json,r.version,r.created_at,r.updated_at,r.image_path,
 	(SELECT json_group_array(c.id) FROM cookbook_recipes cr JOIN cookbooks c ON c.id=cr.cookbook_id WHERE cr.recipe_id=r.id AND c.visibility='public')
 	FROM recipes r JOIN recipe_publication_policy p ON p.recipe_id=r.id JOIN instance_settings s ON s.id=1
 	WHERE s.public_instance=1 AND r.deleted_at IS NULL AND r.visibility='public' AND p.publication_state='published'
@@ -203,10 +203,14 @@ func catalogueItemFrom(item publicRecipeDetail, bookIDs []string, origin string)
 	if text == "" {
 		text = item.Title
 	}
+	var authors []catalogueAuthor
+	if item.CreatorName != "" {
+		authors = []catalogueAuthor{{Name: item.CreatorName}}
+	}
 	return catalogueItem{
 		ID: described.URL, URL: described.URL, Title: item.Title, Text: text, Image: described.Image,
 		Published: item.CreatedAt, Modified: item.UpdatedAt,
-		Authors: []catalogueAuthor{{Name: item.CreatorName}}, Tags: item.Tags,
+		Authors: authors, Tags: item.Tags,
 		Cookbook: catalogueItemExtras{RecipeID: item.ID, Version: item.Version, CookbookIDs: bookIDs, Recipe: described},
 	}
 }

@@ -334,7 +334,15 @@ function HomeApp({ pathname }: { pathname: string }) {
         mode="home"
         open={authOpen}
         pathname={pathname}
-        onClose={() => setAuthOpen(false)}
+        onClose={() => {
+          setAuthOpen(false);
+          // Otherwise reloading the page would ask a signed-in person again.
+          const params = new URLSearchParams(window.location.search);
+          if (params.has("signin")) {
+            params.delete("signin");
+            window.history.replaceState(null, "", `${window.location.pathname}${params.size ? `?${params}` : ""}`);
+          }
+        }}
         publicConfigState={publicConfigState}
         retryPublicConfig={retryPublicConfig}
       />

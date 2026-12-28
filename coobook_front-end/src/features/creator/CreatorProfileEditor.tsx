@@ -164,7 +164,7 @@ export default function CreatorProfileEditor({
             </select></label>
             <p className="dialog-note">
               {visibility === "private"
-                ? "Only this account can view the profile and its readable attributed items."
+                ? "Only this account can view the profile. Your public name still shows on recipes of yours that you make public."
                 : "Signed-in people on this same Cookbook instance may view the profile. Each listed recipe or cookbook still follows its own access rules."}
             </p>
             {error && (

@@ -405,3 +405,45 @@ it("keeps controls hidden when the admin-user listing denies access", async () =
     screen.queryByRole("button", { name: "Make administrator" }),
   ).toBeNull();
 });
+
+it("removes a person only after someone is chosen to take over what they own", async () => {
+  const admin = { ...account, id: "owner-1", display_name: "Ana", email: "ana@example.test", is_admin: true };
+  const cousin = { ...account, id: "cousin-1", display_name: "Cousin", email: "cousin@example.test" };
+  let people = [admin, account, cousin];
+  const removals: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      if (init?.method === "DELETE") {
+        removals.push(String(input));
+        if (removals.length === 1) return Promise.resolve(response({ error: "reauthentication_required" }, 403));
+        people = [admin, cousin];
+        return Promise.resolve(response({ status: "account_removed" }));
+      }
+      return Promise.resolve(response(people));
+    }),
+  );
+  renderUsers({
+    status: "ready",
+    userID: "owner-1",
+    authority: {
+      is_instance_owner: false,
+      is_admin: true,
+      owner_claimed: false,
+      can_manage_instance_roles: true,
+      can_manage_instance_settings: true,
+    },
+  });
+  fireEvent.click(await screen.findByRole("button", { name: "Remove Member from the site" }));
+  expect(screen.queryByRole("button", { name: "Remove Ana from the site" })).toBeNull();
+  const takesOver = screen.getByLabelText<HTMLSelectElement>("Who takes over what they own?");
+  expect([...takesOver.options].map((option) => option.value)).toEqual(["owner-1", "cousin-1"]);
+  expect(removals).toEqual([]);
+
+  fireEvent.change(takesOver, { target: { value: "cousin-1" } });
+  fireEvent.click(screen.getByRole("button", { name: "Remove Member" }));
+  expect(await screen.findByText("Sign in again before removing someone.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Member" }));
+  await waitFor(() => expect(screen.queryByText(/member@example.test/)).toBeNull());
+  expect(removals[1]).toBe("/api/admin/users/member-1?give_to=cousin-1");
+});

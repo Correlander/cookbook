@@ -39,8 +39,8 @@ CREATE TABLE instance_authority (
 
 CREATE TABLE instance_owner_transfers (
   id TEXT PRIMARY KEY,
-  from_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-  to_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  from_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  to_user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   state TEXT NOT NULL CHECK (state IN ('pending','accepted','cancelled','expired')),
   created_at TEXT NOT NULL,
   expires_at TEXT NOT NULL,
@@ -77,7 +77,7 @@ CREATE TABLE invitations (
   email TEXT NOT NULL,
   cookbook_id TEXT REFERENCES cookbooks(id) ON DELETE CASCADE,
   role TEXT NOT NULL DEFAULT 'viewer' CHECK (role IN ('viewer', 'editor')),
-  invited_by TEXT NOT NULL REFERENCES users(id),
+  invited_by TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at TEXT NOT NULL,
   accepted_at TEXT,
   revoked_at TEXT,
@@ -90,7 +90,7 @@ CREATE TABLE email_challenges (
   id TEXT PRIMARY KEY,
   email TEXT NOT NULL,
   display_name TEXT NOT NULL DEFAULT '',
-  invitation_id TEXT REFERENCES invitations(id),
+  invitation_id TEXT REFERENCES invitations(id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL UNIQUE,
   expires_at TEXT NOT NULL,
   consumed_at TEXT,
@@ -225,7 +225,8 @@ CREATE TABLE recipe_revisions (
   id TEXT PRIMARY KEY,
   recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
   version INTEGER NOT NULL CHECK (version > 0),
-  editor_id TEXT NOT NULL REFERENCES users(id),
+  -- Empty once the person who made the change has been removed from the site.
+  editor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
   title TEXT NOT NULL,
   description TEXT NOT NULL,
   ingredients_json TEXT NOT NULL,
@@ -244,7 +245,7 @@ CREATE INDEX idx_recipe_revisions_recipe_version ON recipe_revisions(recipe_id, 
 CREATE TABLE recipe_publication_policy (
   recipe_id TEXT PRIMARY KEY REFERENCES recipes(id) ON DELETE CASCADE,
   publication_state TEXT NOT NULL CHECK (publication_state IN ('unpublished','published','withdrawn')),
-  updated_by TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  updated_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   updated_at TEXT NOT NULL,
   published_at TEXT
 );
@@ -252,7 +253,7 @@ CREATE TABLE recipe_publication_policy (
 CREATE TABLE cookbook_recipes (
   cookbook_id TEXT NOT NULL REFERENCES cookbooks(id) ON DELETE CASCADE,
   recipe_id TEXT NOT NULL REFERENCES recipes(id) ON DELETE CASCADE,
-  added_by TEXT NOT NULL REFERENCES users(id),
+  added_by TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at TEXT NOT NULL,
   PRIMARY KEY (cookbook_id, recipe_id)
 );

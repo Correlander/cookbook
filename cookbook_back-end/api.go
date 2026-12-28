@@ -171,6 +171,7 @@ type cookbook struct {
 	CreatedAt           string                   `json:"created_at"`
 	UpdatedAt           string                   `json:"updated_at"`
 	CanAddRecipes       bool                     `json:"can_add_recipes"`
+	IsMember            bool                     `json:"is_member"`
 	CreatorAttributions []creatorAttributionRead `json:"creator_attributions,omitempty"`
 }
 
@@ -363,7 +364,8 @@ func (h apiHandler) cookbookMembers(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, items)
 		return
 	}
-	if uid != ownerID {
+	leaving := r.Method == http.MethodDelete && uid != "" && r.URL.Query().Get("user_id") == uid
+	if uid != ownerID && !leaving {
 		writeError(w, 403, "forbidden")
 		return
 	}
@@ -447,6 +449,21 @@ func (h apiHandler) cookbookRecipe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "recipe_removed"})
+}
+
+// deleteCookbook removes the cookbook, its members and its invitations. The
+// recipes in it stay with their owners.
+func (h apiHandler) deleteCookbook(w http.ResponseWriter, r *http.Request) {
+	result, err := h.db.ExecContext(r.Context(), `DELETE FROM cookbooks WHERE id=? AND owner_id=?`, r.PathValue("id"), authenticatedUser(r))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "storage_error")
+		return
+	}
+	if count, _ := result.RowsAffected(); count != 1 {
+		writeError(w, http.StatusNotFound, "not_found")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "cookbook_deleted"})
 }
 
 func (h apiHandler) cookbookInvitations(w http.ResponseWriter, r *http.Request) {
@@ -649,7 +666,7 @@ func (h apiHandler) cookbooks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(r.Context(), `SELECT c.id,c.owner_id,c.title,c.description,c.visibility,c.created_at,c.updated_at,`+cookbookContributorPredicate+` FROM cookbooks c JOIN instance_settings s ON s.id=1 WHERE `+cookbookActorReadPredicate+` ORDER BY c.updated_at DESC,c.id LIMIT ? OFFSET ?`, userID, userID, userID, userID, limit, offset)
+	rows, err := tx.QueryContext(r.Context(), `SELECT c.id,c.owner_id,c.title,c.description,c.visibility,c.created_at,c.updated_at,`+cookbookContributorPredicate+`,`+cookbookMemberPredicate+` FROM cookbooks c JOIN instance_settings s ON s.id=1 WHERE `+cookbookActorReadPredicate+` ORDER BY c.updated_at DESC,c.id LIMIT ? OFFSET ?`, userID, userID, userID, userID, userID, limit, offset)
 	if err != nil {
 		writeError(w, 500, "storage_error")
 		return
@@ -658,7 +675,7 @@ func (h apiHandler) cookbooks(w http.ResponseWriter, r *http.Request) {
 	ids := []string{}
 	for rows.Next() {
 		var c cookbook
-		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Title, &c.Description, &c.Visibility, &c.CreatedAt, &c.UpdatedAt, &c.CanAddRecipes); err != nil {
+		if err := rows.Scan(&c.ID, &c.OwnerID, &c.Title, &c.Description, &c.Visibility, &c.CreatedAt, &c.UpdatedAt, &c.CanAddRecipes, &c.IsMember); err != nil {
 			rows.Close()
 			writeError(w, 500, "storage_error")
 			return
@@ -1416,7 +1433,7 @@ func (h apiHandler) recipeRevisions(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 404, "not_found")
 		return
 	}
-	rows, err := h.db.Query(`SELECT rr.id,rr.recipe_id,rr.version,u.display_name,rr.title,rr.description,rr.ingredients_json,rr.steps_json,rr.servings,rr.prep_time_minutes,rr.cook_time_minutes,rr.tags_json,rr.visibility,rr.created_at FROM recipe_revisions rr JOIN users u ON u.id=rr.editor_id WHERE rr.recipe_id=? ORDER BY rr.version DESC`, id)
+	rows, err := h.db.Query(`SELECT rr.id,rr.recipe_id,rr.version,COALESCE(u.display_name,''),rr.title,rr.description,rr.ingredients_json,rr.steps_json,rr.servings,rr.prep_time_minutes,rr.cook_time_minutes,rr.tags_json,rr.visibility,rr.created_at FROM recipe_revisions rr LEFT JOIN users u ON u.id=rr.editor_id WHERE rr.recipe_id=? ORDER BY rr.version DESC`, id)
 	if err != nil {
 		writeError(w, 500, "storage_error")
 		return

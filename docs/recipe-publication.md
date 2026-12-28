@@ -68,6 +68,6 @@ Publishing needs a public recipe on a public instance.
 | Restore an old version | Restores content and visibility, not publication |
 | Move to trash | Published becomes withdrawn |
 | Restore from trash | Stays withdrawn or unpublished |
-| Transfer to someone else | Published becomes withdrawn. The new owner decides afresh |
+| Transfer to someone else, or its owner is removed | Published becomes withdrawn. The new owner decides afresh |
 
 Copies people already downloaded can't be recalled.

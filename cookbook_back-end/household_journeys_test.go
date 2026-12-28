@@ -394,7 +394,11 @@ func TestOnlyTheCookbookOwnerManagesItsMembers(t *testing.T) {
 	invite := map[string]string{"email": "friend@example.test"}
 	for _, person := range []*testMember{editor, viewer, stranger, admin} {
 		person.call(http.StatusForbidden, http.MethodPatch, members, map[string]string{"user_id": "viewer", "role": "editor"}, nil)
-		person.call(http.StatusForbidden, http.MethodDelete, members+"?user_id=editor", nil, nil)
+		somebodyElse := "editor"
+		if person == editor {
+			somebodyElse = "viewer"
+		}
+		person.call(http.StatusForbidden, http.MethodDelete, members+"?user_id="+somebodyElse, nil, nil)
 		person.call(http.StatusForbidden, http.MethodPost, members+"/invitations", invite, nil)
 		person.call(http.StatusForbidden, http.MethodGet, members+"/invitations", nil, nil)
 	}

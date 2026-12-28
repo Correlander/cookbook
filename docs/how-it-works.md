@@ -32,7 +32,7 @@ Most confusion about this app comes from these.
 | **Recipe owner** | The account that controls a recipe. Not necessarily who invented it |
 | **Creator / credit** | A label saying who made a recipe. It gives nobody any access |
 | **Instance owner** | The account that controls the server's identity and who is an administrator |
-| **Administrator** | Can manage people and settings. Cannot read other people's private recipes |
+| **Administrator** | Can manage people and settings. Cannot read other people's private recipes, unless they [take over](#when-someone-leaves) a removed person's |
 | **Cookbook member** | Someone invited into a cookbook. They can read every recipe in it, private ones included |
 | **Visibility** | Who a recipe is meant for: private, unlisted or public |
 | **Published** | A second switch, separate from visibility. A recipe must be public *and* published before strangers see it |
@@ -108,7 +108,16 @@ A long catalogue comes in pages, and your site always reads all of them. So foll
 - **"Unlisted" is not "anyone with the link".** Someone outside the cookbook who has the link gets "not found". In practice, unlisted behaves like private.
 - **A cookbook's owner and editors can change someone else's recipe only if that person allows it.** The recipe's owner ticks "Editors of these cookbooks can edit this recipe" on the recipe form. It is off by default, covers every cookbook the recipe is in, and turns off again when the recipe is transferred. Only the owner can change the photo.
 - **You can only add your own recipes to a cookbook.** Everyone in the cookbook can read a recipe once it's there, including the cookbook's owner. It still belongs to the person who added it.
-- **Two people can take a recipe out of a cookbook:** the recipe's owner, on the recipe form, and the cookbook's owner, on the cookbook page. The recipe itself isn't deleted. When someone is removed from a cookbook, their recipes leave it too.
+- **Two people can take a recipe out of a cookbook:** the recipe's owner, on the recipe form, and the cookbook's owner, on the cookbook page. The recipe itself isn't deleted. When someone leaves or is removed from a cookbook, their recipes leave it too.
+
+## When someone leaves
+
+- **A cookbook.** A member can leave it from the cookbook's page. Its owner can delete it. That deletes no recipes: each stays with its owner, but members lose the ones they could only read there.
+- **The site.** An administrator can remove a person under **People and permissions**. If the site has an instance owner, only that owner can. Nobody can remove themselves or the instance owner.
+
+Removing a person signs them out for good and cancels invitations sent by them or to them. The administrator chooses who takes over their recipes, cookbooks, menus and courses, trashed and private ones included. Nothing of theirs stays public: the new owner decides that afresh. Recipes stay in the cookbooks they were in. A recipe they marked as theirs keeps their name if other people could already see it. If the site allows anyone to sign up, a removed person can still make a new, empty account.
+
+They can download an export first, from account security. Nobody can do that for them afterwards.
 
 ## Where the complexity sits
 

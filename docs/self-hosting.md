@@ -57,7 +57,7 @@ Sign-in attempts are limited per address and per visitor. `.env.example` already
 
 The page can't say that an email wasn't sent, because that would tell strangers which addresses have an account. One address gets at most five links an hour. If a sign-in email can't be sent, the server's log says why: `docker compose logs cookbook`.
 
-Sensitive actions, such as adding a passkey, changing administrators or settings, and transferring a recipe, need a sign-in from the last ten minutes.
+Sensitive actions, such as adding a passkey, changing administrators or settings, removing a person, and transferring a recipe, need a sign-in from the last ten minutes.
 
 ### Operator commands
 

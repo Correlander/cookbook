@@ -6,6 +6,7 @@ import type {
   AuthenticatedUser,
   Cookbook,
   CreatorProfile,
+  ImportedRecipe,
   Recipe,
   RecipeCreatePayload,
   RecipeCreatorAttribution,
@@ -22,7 +23,8 @@ import PublisherProfileSetupGuidance from "../creator/PublisherProfileSetupGuida
 import usePublicAuthConfig from "../auth/usePublicAuthConfig.ts";
 import IngredientListEditor from "./IngredientListEditor.tsx";
 import RecipeBylineFields from "./RecipeBylineFields.tsx";
-import { createIngredientRow, ingredientRowsToPayload } from "./ingredients.ts";
+import RecipeFromWebsite from "./RecipeFromWebsite.tsx";
+import { createIngredientRow, ingredientRowsToPayload, parseIngredientLine } from "./ingredients.ts";
 import { readErrorCode, readReply } from "../../shared/reply.ts";
 
 /** One choice in the form; the API stores it as visibility plus publication state. */
@@ -158,6 +160,7 @@ function RecipeFormInstance({
   const [creatorProfile, setCreatorProfile] = useState<CreatorProfile | null>(null);
   const [ownName, setOwnName] = useState(user?.display_name ?? "");
   const [creatorName, setCreatorName] = useState("");
+  const [sourceAddress, setSourceAddress] = useState("");
   const { state: publicConfigState } = usePublicAuthConfig();
   const instanceIsPrivate =
     publicConfigState.status === "ready" &&
@@ -207,6 +210,33 @@ function RecipeFormInstance({
     };
   }, [recipe, user?.id]);
 
+  /** Fills in the form from a web page. Returns false if the person says no. */
+  function fillFrom(found: ImportedRecipe, address: string): boolean {
+    if (
+      hasUnsavedChanges.current &&
+      !window.confirm("Replace what you’ve entered with the recipe from this website?")
+    )
+      return false;
+    hasUnsavedChanges.current = true;
+    setTitle(found.title);
+    setDescription(found.description);
+    setIngredients(
+      found.ingredients.length
+        ? found.ingredients.map((item) =>
+            item.quantity || item.notes ? createIngredientRow(item) : parseIngredientLine(item.name))
+        : [createIngredientRow()],
+    );
+    setSteps(found.steps.length ? found.steps.map(createStep) : [createStep()]);
+    setServings(String(found.servings || ""));
+    setPrepTime(String(found.prep_time_minutes || ""));
+    setCookTime(String(found.cook_time_minutes || ""));
+    setTags(found.tags.join(", "));
+    setCreatorChoice(found.author ? "name_claim" : "unknown");
+    setCreatorName(found.author);
+    setSourceAddress(address);
+    setError("");
+    return true;
+  }
   async function reloadCreatorProfile() {
     const generation = ++profileLoadGeneration.current;
     setProfileLoad("loading");
@@ -300,6 +330,7 @@ function RecipeFormInstance({
             publication_state: audience === "public" ? "published" : "unpublished",
           },
           creator_attribution: creatorChoice === "name_claim" ? { kind: "name_claim", name: trimmedCreatorName } : { kind: creatorChoice },
+          ...(sourceAddress ? { source_address: sourceAddress } : {}),
         };
       }
       const response = await fetch(
@@ -399,6 +430,7 @@ function RecipeFormInstance({
         <h2 id="recipe-form-title">
           {recipe ? "Edit recipe" : "Add a recipe"}
         </h2>
+        {!recipe && <RecipeFromWebsite onFound={fillFrom} />}
         <form onSubmit={submit} onChange={() => { hasUnsavedChanges.current = true; }}>
           <label htmlFor="recipe-title">Title</label>
           <input

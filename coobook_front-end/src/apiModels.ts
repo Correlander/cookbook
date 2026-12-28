@@ -184,6 +184,17 @@ export const publicRecipeDetailSchema = publicRecipeContentSchema.extend({
 });
 export type PublicRecipeDetail = z.infer<typeof publicRecipeDetailSchema>;
 
+/** What a web page says about a recipe, for the person to check before saving. */
+export const recipeImportSchema = z.object({
+  source_address: z.string(),
+  recipes: z.array(publicRecipeContentSchema.extend({
+    author: z.string(),
+    warnings: z.array(z.object({ code: z.string(), detail: z.string().optional() })),
+  })),
+});
+export type RecipeImport = z.infer<typeof recipeImportSchema>;
+export type ImportedRecipe = RecipeImport["recipes"][number];
+
 export const publicCookbookRecipeSchema = publicRecipeDetailSchema.extend({
   visibility: z.literal("public"),
 });
@@ -667,6 +678,8 @@ export interface RecipeCreatePayload extends Omit<
 > {
   initial_publication: InitialPublicationInput;
   creator_attribution?: RecipeCreatorAttribution;
+  /** The web page it was copied from. */
+  source_address?: string;
 }
 
 export interface RecipePublicationInput {

@@ -20,6 +20,8 @@ type config struct {
 	trustedProxies     []*net.IPNet
 	// followClient reads followed cookbooks on other sites. Tests replace it.
 	followClient *http.Client
+	// importClient reads recipe pages on other websites. Tests replace it.
+	importClient *http.Client
 }
 
 func provisionAdministrator(db *sql.DB) error {

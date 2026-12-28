@@ -9,9 +9,9 @@ import (
 	"strings"
 )
 
-// maxSourceRecipeBytes fits a recipe ID or the address of a recipe on another
-// site, which is a host name of up to 253 bytes and an ID of up to 200.
-const maxSourceRecipeBytes = 500
+// maxSourceRecipeBytes limits where a copy came from: a recipe ID, or the
+// address of a page on another website.
+const maxSourceRecipeBytes = 2000
 
 func (h apiHandler) forkRecipe(w http.ResponseWriter, r *http.Request) {
 	recipeID := r.PathValue("id")

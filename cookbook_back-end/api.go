@@ -24,6 +24,8 @@ type apiHandler struct {
 	db           *sql.DB
 	mediaDir     string
 	followClient *http.Client
+	importClient *http.Client
+	importTurns  *importTurns
 }
 type publicRecipeHandler struct{ db *sql.DB }
 
@@ -802,6 +804,14 @@ func (h apiHandler) recipes(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 400, "invalid_recipe")
 			return
 		}
+		if input.SourceAddress != "" {
+			source, err := parsePageAddress(input.SourceAddress)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, "invalid_page_address")
+				return
+			}
+			input.SourceAddress = source
+		}
 		if in.OwnerID = authenticatedUser(r); in.OwnerID == "" {
 			writeError(w, http.StatusUnauthorized, "unauthorized")
 			return
@@ -858,7 +868,7 @@ func (h apiHandler) recipes(w http.ResponseWriter, r *http.Request) {
 		}
 		now := time.Now().UTC().Format(fixedPolicyTimeLayout)
 		if err == nil {
-			_, err = tx.Exec(`INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, in.OwnerID, creator, in.Title, in.Description, string(ingredientsJSON), string(stepsJSON), in.Servings, in.PrepTime, in.CookTime, string(tagsJSON), in.Visibility, edit, now, now)
+			_, err = tx.Exec(`INSERT INTO recipes(id,owner_id,creator_name,source_recipe_id,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, in.OwnerID, creator, input.SourceAddress, in.Title, in.Description, string(ingredientsJSON), string(stepsJSON), in.Servings, in.PrepTime, in.CookTime, string(tagsJSON), in.Visibility, edit, now, now)
 		}
 		if err != nil {
 			if tx != nil {

@@ -38,7 +38,7 @@ Most confusion about this app comes from these.
 | **Published** | A second switch, separate from visibility. A recipe must be public *and* published before strangers see it |
 | **Member of the site** | Anyone with an account here. If the site allows open sign-up, that is anyone who signs up |
 | **Bookmark** | A pointer to someone else's recipe. If you lose access, the bookmark goes blank |
-| **Copy** (called *fork* in code) | Your own separate recipe, which you can edit. Photos are not copied |
+| **Copy** (called *fork* in code) | Your own separate recipe, which you can edit, made from another recipe here or on another website. Photos are not copied |
 | **Following** | This site reads what another Cookbook site shares and keeps an up-to-date, read-only copy for its own people. It can follow the whole site, a cookbook or a single recipe |
 | **Catalogue** | One list of every public recipe on a site, for other sites and programs to read |
 | **Export** | One person's recipes in a file, to take elsewhere |
@@ -56,6 +56,17 @@ Most confusion about this app comes from these.
 A photo is uploaded separately, after the recipe is saved. That is why a new recipe with a photo starts at version 2, and why a photo can fail while the recipe is safe. When that happens the form stays open and says so, and trying again adds the photo to the same recipe.
 
 The program doesn't store the photo file itself. It draws the picture again as a WebP: upright, in standard colors, and at most 2400 pixels wide and high. A photo straight from a phone is fine, including an iPhone's HEIC, up to 25 MiB. Drawing it again also leaves behind what phones hide in the file, such as where and when it was taken. Anything visible in the picture stays, such as a street sign. Photos in an import go through the same step, unless the file holds nothing but the picture already.
+
+### Copying a recipe from a website
+
+Paste the link to a recipe at the top of the **Add a recipe** form, and the form is filled in for you. Nothing is saved until you check it and press Save.
+
+- **What it reads.** Most recipe websites describe each recipe in schema.org's standard form, for search engines. Cookbook reads that. A page without it can't be copied, and some websites refuse to show their pages to other programs. The form says so, and you can still type the recipe in.
+- **What to check.** Where the page is unclear, such as “12 cookies” for the servings, the form says what the page wrote. If the page has several recipes, it asks which one you mean.
+- **Whose recipe it is.** The form fills in the name of the person who wrote it, if the page gives one, and the saved recipe links to the original. Editing the recipe later doesn't remove the link.
+- **What it leaves out.** The photo isn't copied, and later changes on the website don't reach your copy.
+- **Who can see it.** It starts out private, like any new recipe.
+- **What the website learns.** Only that your server asked for the page, not who asked.
 
 ## Cooking a whole meal
 

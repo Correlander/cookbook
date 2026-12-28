@@ -89,7 +89,7 @@ func unknownAPIRoute(mux *http.ServeMux) http.HandlerFunc {
 
 // apiRoutes is the only list of API addresses and who may use each one.
 func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
-	api := apiHandler{db: db, mediaDir: cfg.mediaDir, followClient: cfg.followClient}
+	api := apiHandler{db: db, mediaDir: cfg.mediaDir, followClient: cfg.followClient, importClient: cfg.importClient, importTurns: &importTurns{}}
 	passkeys := passkeyHandler{db: db, webauthn: auth.webauthn, secureCookies: auth.secureCookies, trustedProxies: cfg.trustedProxies}
 	sessions := sessionHandler{db: db, secureCookies: auth.secureCookies}
 	media := mediaHandler{db: db, rootDir: cfg.mediaDir}
@@ -130,6 +130,7 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		// Recipes
 		{"GET /api/recipes", signedIn, api.recipes},
 		{"POST /api/recipes", signedIn, api.recipes},
+		{"POST /api/recipes/import", signedIn, api.importRecipe},
 		{"GET /api/recipes/trash", signedIn, api.recipeTrash},
 		{"GET /api/recipes/{id}", signedIn, api.recipeByID},
 		{"PUT /api/recipes/{id}", signedIn, api.recipeByID},

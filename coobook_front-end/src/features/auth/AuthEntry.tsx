@@ -189,7 +189,7 @@ export default function AuthEntry(props: AuthEntryProps) {
         );
       if (result.status === "if_account_can_sign_in_link_sent")
         setMessage(
-          "If this email can sign in, a one-time link will arrive shortly. Check your inbox.",
+          "Sign-in request received. Check your inbox and spam folder for a link. If you’ve requested several links recently, wait an hour before trying again.",
         );
       else setMessage("Unable to request a sign-in link right now.");
     } catch (error: unknown) {
@@ -452,7 +452,7 @@ export default function AuthEntry(props: AuthEntryProps) {
           <p>
             {authConfigState.status === "ready" &&
             authConfigState.config.auth_methods.email_link
-              ? "We’ll send you a one-time link to get back to your cookbooks."
+              ? "Request a one-time link by email to get back to your cookbooks."
               : "Sign in to your cookbooks."}
           </p>
           {authConfigState.status === "loading" && (
@@ -506,7 +506,7 @@ export default function AuthEntry(props: AuthEntryProps) {
                       required
                     />
                     <button className="button button--green" type="submit">
-                      Send sign-in link
+                      Request sign-in link
                     </button>
                   </form>
                 </>

@@ -203,7 +203,7 @@ test("a household shares a cookbook, copies from it, hands a recipe over and sig
     const signIn = cousin.getByRole("dialog", { name: "Accept your invitation" });
     await signIn.getByLabel("Your name").fill("Cousin");
     await signIn.getByLabel("Email address").fill("household-cousin@example.test");
-    await signIn.getByRole("button", { name: "Send sign-in link" }).click();
+    await signIn.getByRole("button", { name: "Request sign-in link" }).click();
     await openCapturedSignInLink(cousin, "household-cousin@example.test");
 
     await cousin.goto(`/recipe?id=${recipeID}`);

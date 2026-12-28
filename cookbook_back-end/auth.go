@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
+	"crypto/x509"
 	"database/sql"
 	"encoding/hex"
 	"encoding/json"
@@ -20,6 +21,7 @@ import (
 	"os/exec"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
@@ -88,8 +90,15 @@ func (h authHandler) requestEmail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := strings.ToLower(parsed.Address)
+	// Checked before looking the address up, so the answer doesn't say whether
+	// it has an account.
+	registrationName := strings.TrimSpace(body.DisplayName)
+	if utf8.RuneCountInString(registrationName) > 100 {
+		writeError(w, http.StatusBadRequest, "invalid_display_name")
+		return
+	}
 	var uid, registrationPolicy string
-	var registrationName, registrationInvitation string
+	var registrationInvitation string
 	var invitationValid bool
 	invitationID := ""
 	if invitation := strings.TrimSpace(body.Invitation); invitation != "" {
@@ -115,11 +124,6 @@ func (h authHandler) requestEmail(w http.ResponseWriter, r *http.Request) {
 		}
 		if registrationPolicy == "disabled" || (registrationPolicy == "invite_only" && !invitationValid) || (registrationPolicy != "open" && registrationPolicy != "invite_only" && registrationPolicy != "disabled") {
 			writeJSON(w, 200, map[string]string{"status": "if_account_can_sign_in_link_sent"})
-			return
-		}
-		registrationName = strings.TrimSpace(body.DisplayName)
-		if len(registrationName) > 100 {
-			writeError(w, http.StatusBadRequest, "invalid_display_name")
 			return
 		}
 		if registrationName == "" {
@@ -165,9 +169,9 @@ func (h authHandler) requestEmail(w http.ResponseWriter, r *http.Request) {
 	}
 	link := strings.TrimRight(h.baseURL, "/") + "/auth/confirm?token=" + url.QueryEscape(token)
 	if err := h.sender.SendLoginLink(email, link); err != nil {
+		// Only addresses that can sign in get this far, so an error here would
+		// tell a stranger who has an account.
 		log.Printf("sign-in email could not be sent: %v", err)
-		writeError(w, 503, "email_unavailable")
-		return
 	}
 	writeJSON(w, 200, map[string]string{"status": "if_account_can_sign_in_link_sent"})
 }
@@ -323,16 +327,18 @@ func authConfig(db *sql.DB) (authHandler, error) {
 	from := strings.TrimSpace(os.Getenv("COOKBOOK_SMTP_FROM"))
 	username := os.Getenv("COOKBOOK_SMTP_USERNAME")
 	password := os.Getenv("COOKBOOK_SMTP_PASSWORD")
+	tlsMode := strings.TrimSpace(os.Getenv("COOKBOOK_SMTP_TLS_MODE"))
+	smtpConfigured := host != "" || from != "" || username != "" || password != "" || tlsMode != ""
 	var sender emailSender
 	if driver != "" {
-		if host != "" || from != "" || username != "" || password != "" {
+		if smtpConfigured {
 			return authHandler{}, errors.New("configure either COOKBOOK_EMAIL_COMMAND or SMTP delivery, not both")
 		}
 		if _, err := exec.LookPath(driver); err != nil {
 			return authHandler{}, errors.New("COOKBOOK_EMAIL_COMMAND executable was not found")
 		}
 		sender = commandEmailSender{command: driver}
-	} else if host != "" || from != "" || username != "" || password != "" {
+	} else if smtpConfigured {
 		if host == "" || from == "" {
 			return authHandler{}, errors.New("COOKBOOK_SMTP_HOST and COOKBOOK_SMTP_FROM must both be set")
 		}
@@ -340,13 +346,17 @@ func authConfig(db *sql.DB) (authHandler, error) {
 		if parseErr != nil || parsedFrom.Address != from {
 			return authHandler{}, errors.New("COOKBOOK_SMTP_FROM must be a valid email address")
 		}
-		if _, _, splitErr := net.SplitHostPort(host); splitErr != nil {
+		_, port, splitErr := net.SplitHostPort(host)
+		if splitErr != nil {
 			return authHandler{}, errors.New("COOKBOOK_SMTP_HOST must include a port")
+		}
+		if tlsMode != "" && tlsMode != "starttls" && tlsMode != "implicit" {
+			return authHandler{}, errors.New("COOKBOOK_SMTP_TLS_MODE must be starttls or implicit")
 		}
 		if (username == "") != (password == "") {
 			return authHandler{}, errors.New("COOKBOOK_SMTP_USERNAME and COOKBOOK_SMTP_PASSWORD must be set together")
 		}
-		sender = smtpEmailSender{address: host, from: from, username: username, password: password}
+		sender = smtpEmailSender{address: host, from: from, username: username, password: password, implicitTLS: tlsMode == "implicit" || (tlsMode == "" && port == "465")}
 	}
 	rpID := strings.TrimSpace(os.Getenv("COOKBOOK_RP_ID"))
 	if rpID == "" {
@@ -390,6 +400,10 @@ type commandEmailSender struct {
 type smtpEmailSender struct {
 	address, from, username, password string
 	timeout                           time.Duration
+	// implicitTLS encrypts from the first byte instead of upgrading with STARTTLS.
+	implicitTLS bool
+	// rootCAs is only set in tests. Without it, the system's authorities count.
+	rootCAs *x509.CertPool
 }
 
 const emailDeliveryTimeout = 30 * time.Second
@@ -423,17 +437,28 @@ func (s smtpEmailSender) SendLoginLink(to, link string) error {
 		_ = conn.Close()
 		return errors.New("email delivery failed")
 	}
+	tlsConfig := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12, RootCAs: s.rootCAs}
+	if s.implicitTLS {
+		secured := tls.Client(conn, tlsConfig)
+		if err := secured.Handshake(); err != nil {
+			_ = conn.Close()
+			return errors.New("SMTP TLS negotiation failed")
+		}
+		conn = secured
+	}
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {
 		_ = conn.Close()
 		return errors.New("email delivery failed")
 	}
 	defer client.Close()
-	if ok, _ := client.Extension("STARTTLS"); !ok {
-		return errors.New("SMTP server does not support required STARTTLS")
-	}
-	if err := client.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
-		return errors.New("SMTP TLS negotiation failed")
+	if !s.implicitTLS {
+		if ok, _ := client.Extension("STARTTLS"); !ok {
+			return errors.New("SMTP server does not support required STARTTLS")
+		}
+		if err := client.StartTLS(tlsConfig); err != nil {
+			return errors.New("SMTP TLS negotiation failed")
+		}
 	}
 	if s.username != "" {
 		if err := client.Auth(smtp.PlainAuth("", s.username, s.password, host)); err != nil {

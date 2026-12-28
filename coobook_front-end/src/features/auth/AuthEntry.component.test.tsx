@@ -468,7 +468,7 @@ it("keeps Home modal focus and invitation query behavior in the shared presentat
   fireEvent.change(await screen.findByLabelText("Email address"), {
     target: { value: "cook@example.test" },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Send sign-in link" }));
+  fireEvent.click(screen.getByRole("button", { name: "Request sign-in link" }));
   await waitFor(() =>
     expect(
       fetchMock.mock.calls.some(
@@ -484,6 +484,11 @@ it("keeps Home modal focus and invitation query behavior in the shared presentat
     invitation: "invitation-token",
     display_name: "Adam",
   });
+  // The server gives the same answer when no email was sent, so this can't
+  // promise one.
+  expect(
+    await screen.findByText(/^Sign-in request received\..*wait an hour/),
+  ).toBeTruthy();
   expect(dialog.getAttribute("aria-modal")).toBe("true");
   expect(document.activeElement).toBeTruthy();
 });

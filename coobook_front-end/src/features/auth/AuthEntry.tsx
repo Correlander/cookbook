@@ -84,6 +84,7 @@ export default function AuthEntry(props: AuthEntryProps) {
   const actionSequence = useRef(0);
   const previousActorID = useRef<string | null>(currentUser?.id ?? null);
   const expectedSessionChange = useRef(false);
+  const sessionKnown = useRef(false);
   const homeMode = mode === "home";
   const closeHome = homeMode ? props.onClose : undefined;
   const closeHomeRef = useRef(closeHome);
@@ -104,6 +105,15 @@ export default function AuthEntry(props: AuthEntryProps) {
   // it could close a sign-in dialog that someone opened right after signing out.
   useLayoutEffect(() => {
     const actorID = currentUser?.id ?? null;
+    // Finding out who is signed in isn't a change of account. Closing here would
+    // take the dialog from a signed-in person who followed an invitation or was
+    // asked to sign in again.
+    if (!sessionKnown.current) {
+      previousActorID.current = actorID;
+      sessionKnown.current =
+        sessionState.status === "authenticated" || sessionState.status === "anonymous";
+      return;
+    }
     if (actorID === previousActorID.current) return;
     previousActorID.current = actorID;
     if (expectedSessionChange.current) {
@@ -119,7 +129,7 @@ export default function AuthEntry(props: AuthEntryProps) {
     setPasskeyEligibility("idle");
     setConfirmationComplete(false);
     if (homeMode) closeHomeRef.current?.();
-  }, [currentUser?.id, homeMode]);
+  }, [currentUser?.id, homeMode, sessionState.status]);
 
   useEffect(() => {
     if (passkeyEligibility !== "eligible" || authConfigState.status !== "ready")
@@ -179,7 +189,7 @@ export default function AuthEntry(props: AuthEntryProps) {
         );
       if (result.status === "if_account_can_sign_in_link_sent")
         setMessage(
-          "If this email can sign in, a one-time link will arrive shortly. Check your inbox.",
+          "Sign-in request received. Check your inbox and spam folder for a link. If you’ve requested several links recently, wait an hour before trying again.",
         );
       else setMessage("Unable to request a sign-in link right now.");
     } catch (error: unknown) {
@@ -442,7 +452,7 @@ export default function AuthEntry(props: AuthEntryProps) {
           <p>
             {authConfigState.status === "ready" &&
             authConfigState.config.auth_methods.email_link
-              ? "We’ll send you a one-time link to get back to your cookbooks."
+              ? "Request a one-time link by email to get back to your cookbooks."
               : "Sign in to your cookbooks."}
           </p>
           {authConfigState.status === "loading" && (
@@ -496,7 +506,7 @@ export default function AuthEntry(props: AuthEntryProps) {
                       required
                     />
                     <button className="button button--green" type="submit">
-                      Send sign-in link
+                      Request sign-in link
                     </button>
                   </form>
                 </>

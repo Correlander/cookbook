@@ -9,7 +9,7 @@ function MenuUnavailable() {
   return (
     <section className="cookbook-dashboard" aria-labelledby="menu-unavailable-title">
       <h1 id="menu-unavailable-title">Menu unavailable</h1>
-      <p>This private menu could not be found or is not available to you.</p>
+      <p>This menu could not be found.</p>
       <a className="text-link" href="/library?type=menus">Back to My Library</a>
     </section>
   );
@@ -30,8 +30,8 @@ function MenuDetailPage() {
       <AppNavigation currentUser={currentUser} pathname="/menu" sessionStatus={state.status} onRetrySession={() => void refreshSession()} />
       <main id="home" tabIndex={-1}>
         {state.status === "error" ? <SessionCheckError message={state.message} onRetry={() => void refreshSession()} /> :
-          state.status === "loading" || menuID === null ? <p className="cookbook-dashboard" role="status">Checking access to this private menu…</p> :
-            state.status === "anonymous" ? <section className="cookbook-dashboard"><h1>Sign in to view this private menu</h1><a className="button button--green" href="/?signin=1">Sign in</a></section> :
+          state.status === "loading" || menuID === null ? <p className="cookbook-dashboard" role="status">Opening the menu…</p> :
+            state.status === "anonymous" ? <section className="cookbook-dashboard"><h1>Sign in to view this menu</h1><a className="button button--green" href="/?signin=1">Sign in</a></section> :
               menuID === "" ? <MenuUnavailable /> :
                 <MenuDetail actorID={state.currentUser.id} menuID={menuID} onDeleted={() => window.location.assign("/library?type=menus")} />}
       </main>

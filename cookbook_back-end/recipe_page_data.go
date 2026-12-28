@@ -27,7 +27,7 @@ type schemaRecipe struct {
 	Type         string       `json:"@type"`
 	Name         string       `json:"name"`
 	URL          string       `json:"url"`
-	Author       schemaPerson `json:"author"`
+	Author       schemaPerson `json:"author,omitzero"`
 	Description  string       `json:"description,omitempty"`
 	Image        string       `json:"image,omitempty"`
 	Published    string       `json:"datePublished"`
@@ -88,7 +88,6 @@ func schemaRecipeFrom(item publicRecipeDetail, origin string) schemaRecipe {
 		Context: "https://schema.org", Type: "Recipe",
 		Name: item.Title, Description: item.Description,
 		URL:       recipePageURL(origin, item.ID),
-		Author:    schemaPerson{Type: "Person", Name: item.CreatorName},
 		Published: item.CreatedAt, Modified: item.UpdatedAt,
 		PrepTime: schemaMinutes(item.PrepTime), CookTime: schemaMinutes(item.CookTime),
 		TotalTime:    schemaMinutes(item.PrepTime + item.CookTime),
@@ -96,6 +95,9 @@ func schemaRecipeFrom(item publicRecipeDetail, origin string) schemaRecipe {
 		Ingredients:  []string{},
 		Instructions: []schemaStep{},
 		Measured:     item.Ingredients,
+	}
+	if item.CreatorName != "" {
+		result.Author = schemaPerson{Type: "Person", Name: item.CreatorName}
 	}
 	if item.Image != "" {
 		result.Image = origin + item.Image

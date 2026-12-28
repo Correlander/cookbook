@@ -45,16 +45,18 @@ export default function RecipeBylineFields({
             />
             <p className="field-hint">
               Signed-in people will see this name on the recipes and cookbooks
-              of yours that they can open. Leave it blank to stay unnamed.
+              of yours that they can open, and visitors on your public recipes.
+              Leave it blank to stay unnamed.
             </p>
           </>
         ) : profile.visibility === "instance" ? (
           <p className="field-hint">
-            Signed-in people who can open it will see “{profile.public_name}”.
+            Everyone who can open it will see “{profile.public_name}”.
           </p>
         ) : (
           <p className="field-hint">
-            Your name is set to private, so only you will see it.{" "}
+            Your name is set to private, so only you will see it unless you
+            make the recipe public.{" "}
             <a href="/account/creator-profile" target="_blank" rel="noopener">
               Change this in your profile (opens in a new tab)
             </a>

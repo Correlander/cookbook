@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"unicode/utf8"
 )
 
 type course struct {
@@ -272,7 +273,7 @@ func (h apiHandler) courseItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func validCourseFields(title, description, visibility string) bool {
-	return title != "" && len(title) <= 200 && len(description) <= 5000 && (visibility == "private" || visibility == "public")
+	return title != "" && utf8.RuneCountInString(title) <= maxTitleCharacters && utf8.RuneCountInString(description) <= maxDescriptionCharacters && (visibility == "private" || visibility == "public")
 }
 
 func (h apiHandler) publicCourses(w http.ResponseWriter, r *http.Request) {
@@ -514,7 +515,7 @@ func (h apiHandler) courseLessonItem(w http.ResponseWriter, r *http.Request) {
 }
 
 func validLessonFields(title, content string, position int) bool {
-	return title != "" && len(title) <= 200 && len(content) <= 20000 && position >= 0 && position <= 10000
+	return title != "" && utf8.RuneCountInString(title) <= maxTitleCharacters && utf8.RuneCountInString(content) <= 20000 && position >= 0 && position <= 10000
 }
 
 func nullableString(value string) any {

@@ -15,10 +15,12 @@ interface MealCookingProps {
   steps: Record<string, number>;
   /** Null returns the dish to "not started". */
   onStep: (dishID: string, step: number | null) => void;
+  /** Something to say about saving, or empty. */
+  problem: string;
   onClose: () => void;
 }
 
-export default function MealCooking({ title, dishes, serveAt, now, steps, onStep, onClose }: MealCookingProps) {
+export default function MealCooking({ title, dishes, serveAt, now, steps, onStep, problem, onClose }: MealCookingProps) {
   const dialogRef = useRef<HTMLElement>(null);
   useModalFocus(dialogRef, onClose);
   useKeepScreenOn();
@@ -36,6 +38,7 @@ export default function MealCooking({ title, dishes, serveAt, now, steps, onStep
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="Close cooking screen">×</button>
         </header>
+        {problem && <p className="form-message" role="alert">{problem}</p>}
         <p className="meal-cooking__next" role="status">{nextAction(dishes, waiting, due, next, steps, now)}</p>
         <ol className="meal-cooking__dishes">
           {dishes.map((dish) => (

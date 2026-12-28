@@ -50,7 +50,7 @@ func exportPortableMenusWithLimit(ctx context.Context, db *sql.DB, owner string,
 	claims := make([]portableAttribution, 0)
 	omitted := 0
 	for offset := 0; ; offset += pageSize {
-		items, total, err := store.List(ctx, tx, owner, pageSize, offset)
+		items, total, err := store.ListOwned(ctx, tx, owner, pageSize, offset)
 		if err != nil {
 			return nil, nil, 0, err
 		}

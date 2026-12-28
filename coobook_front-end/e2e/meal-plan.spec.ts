@@ -30,7 +30,10 @@ test("an owner plans a meal backwards from dinner and cooks every dish on one ph
     version = (await post(`/api/menus/${menu.id}/entries`, { recipe_id: recipe.id, label: "", note: "", serving_note: "", version })).version;
   }
 
-  await page.clock.setFixedTime(new Date(2026, 11, 25, 16, 45));
+  // Today, because the server forgets a meal six hours after its serving time.
+  const afternoon = new Date();
+  afternoon.setHours(16, 45, 0, 0);
+  await page.clock.setFixedTime(afternoon);
   await page.goto(`/menu?id=${menu.id}`);
   await page.getByRole("button", { name: "Cook this meal" }).click();
   await page.getByLabel("Eat at").fill("18:45");

@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import type { MenuEntryView, PrivateMenu } from "../../apiModels";
+import type { MenuEntryView, Menu } from "../../apiModels";
+import CreatorCredits from "../creator/CreatorCredits.tsx";
 import MealPlan from "./MealPlan.tsx";
-import { forgetMealPlan, mealPlanKey } from "./mealTiming.ts";
 import MenuForm from "./MenuForm.tsx";
 import MenuRecipePicker from "./MenuRecipePicker.tsx";
 import type { MenuRecipeOption } from "./MenuRecipePicker.tsx";
 import {
-  addPrivateMenuEntry,
-  deletePrivateMenu,
-  fetchPrivateMenu,
-  removePrivateMenuEntry,
-  reorderPrivateMenuEntries,
-  updatePrivateMenuEntry,
+  addMenuEntry,
+  deleteMenu,
+  fetchMenu,
+  removeMenuEntry,
+  reorderMenuEntries,
+  updateMenuEntry,
 } from "./menuApi.ts";
 import { MenuApiError } from "./menuApi.ts";
 
@@ -37,7 +37,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
   const operationRef = useRef(0);
   const orderButtonsRef = useRef(new Map<string, HTMLButtonElement>());
   const orderFocusRef = useRef<{ entryID: string; direction: "up" | "down" } | null>(null);
-  const [menu, setMenu] = useState<PrivateMenu | null>(null);
+  const [menu, setMenu] = useState<Menu | null>(null);
   const [loadedIdentity, setLoadedIdentity] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -71,17 +71,17 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     setPlanning(null);
     if (!actorID || !menuID) {
       setLoading(false);
-      setError("Sign in to view this private menu.");
+      setError("Sign in to view this menu.");
       return () => { active = false; };
     }
-    void fetchPrivateMenu(menuID).then((loaded) => {
+    void fetchMenu(menuID).then((loaded) => {
       if (active && operationRef.current === operation && identityRef.current === identity && loaded.id === menuID) {
         setMenu(loaded);
         setLoadedIdentity(identity);
       }
     }).catch((loadError: unknown) => {
       if (active && operationRef.current === operation && identityRef.current === identity) {
-        setError(messageFor(loadError, "Could not load this private menu."));
+        setError(messageFor(loadError, "Could not load this menu."));
       }
     }).finally(() => {
       if (active && operationRef.current === operation && identityRef.current === identity) setLoading(false);
@@ -97,9 +97,9 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
   }, [menu]);
 
   async function applyMutation(
-    request: (current: PrivateMenu) => Promise<PrivateMenu>,
+    request: (current: Menu) => Promise<Menu>,
     success: string,
-    onSuccess?: (updated: PrivateMenu) => void,
+    onSuccess?: (updated: Menu) => void,
   ): Promise<boolean> {
     const current = menu;
     if (!current || pending) return false;
@@ -141,7 +141,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     setHasConflict(false);
     setNotice("");
     try {
-      const loaded = await fetchPrivateMenu(menuID);
+      const loaded = await fetchMenu(menuID);
       if (isCurrent(identity, operation) && loaded.id === menuID) {
         setMenu(loaded);
         setLoadedIdentity(identity);
@@ -153,10 +153,19 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     }
   }
 
-  async function reloadForMetadataConflict(): Promise<PrivateMenu> {
+  /** The dishes changed on another device. Leaves open screens as they are. */
+  function reloadQuietly(): void {
+    const identity = identityKey;
+    const operation = operationRef.current;
+    void fetchMenu(menuID).then((latest) => {
+      if (isCurrent(identity, operation) && latest.id === menuID) setMenu(latest);
+    }, () => { /* The next check tries again. */ });
+  }
+
+  async function reloadForMetadataConflict(): Promise<Menu> {
     const identity = identityKey;
     const operation = ++operationRef.current;
-    const latest = await fetchPrivateMenu(menuID);
+    const latest = await fetchMenu(menuID);
     if (!isCurrent(identity, operation) || latest.id !== menuID) throw new Error("The menu context changed while reloading. Try again.");
     setMenu(latest);
     setLoadedIdentity(identity);
@@ -167,7 +176,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     event.preventDefault();
     const draftError = validateEntryDraft(entryDraft);
     if (draftError) { setError(draftError); return; }
-    const saved = await applyMutation((current) => updatePrivateMenuEntry(current.id, entry.id, {
+    const saved = await applyMutation((current) => updateMenuEntry(current.id, entry.id, {
       // Keep unresolved targets private: an omitted recipe_id leaves the target unchanged.
       label: entryDraft.label,
       note: entryDraft.note,
@@ -191,7 +200,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     setHasConflict(false);
     setNotice("");
     try {
-      const authoritative = await addPrivateMenuEntry(current.id, {
+      const authoritative = await addMenuEntry(current.id, {
         recipe_id: recipe.id,
         label: addDraft.label,
         note: addDraft.note,
@@ -225,7 +234,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
       if (from < 0 || to < 0 || to >= current.entries.length) throw new Error("The menu order changed. Reload the menu before moving this entry.");
       const entryIDs = current.entries.map((entry) => entry.id);
       [entryIDs[from], entryIDs[to]] = [entryIDs[to], entryIDs[from]];
-      return reorderPrivateMenuEntries(current.id, { version: current.version, entry_ids: entryIDs });
+      return reorderMenuEntries(current.id, { version: current.version, entry_ids: entryIDs });
     }, "Menu order saved.", () => { orderFocusRef.current = { entryID, direction: direction === "up" ? "down" : "up" }; });
   }
 
@@ -239,8 +248,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     setHasConflict(false);
     setNotice("");
     try {
-      await deletePrivateMenu(current.id, current.version);
-      forgetMealPlan(mealPlanKey(actorID, current.id));
+      await deleteMenu(current.id, current.version);
       if (isCurrent(identity, operation)) await onDeleted(current.id);
     } catch (deleteError: unknown) {
       if (isCurrent(identity, operation)) {
@@ -252,24 +260,24 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
     }
   }
 
-  if (loading) return <section aria-label="Private menu"><p role="status">Loading private menu…</p></section>;
-  if (!menu || loadedIdentity !== identityKey) return <section aria-label="Private menu"><p role="alert">{error || "This menu is unavailable."}</p><button className="text-link" type="button" onClick={() => void reload()} disabled={pending}>Reload menu</button></section>;
+  if (loading) return <section aria-label="Menu"><p role="status">Loading menu…</p></section>;
+  if (!menu || loadedIdentity !== identityKey) return <section aria-label="Menu"><p role="alert">{error || "This menu is unavailable."}</p><button className="text-link" type="button" onClick={() => void reload()} disabled={pending}>Reload menu</button></section>;
 
   return (
-    <article aria-labelledby="private-menu-title">
-      <span className="eyebrow">Private menu</span>
-      <h1 id="private-menu-title">{menu.title}</h1>
+    <article aria-labelledby="menu-title-heading">
+      <span className="eyebrow">Menu</span>
+      <h1 id="menu-title-heading">{menu.title}</h1>
       {menu.note && <p>{menu.note}</p>}
-      {menu.creator_name && <p>By {menu.creator_name}</p>}
-      <div className="course-actions">
+      {menu.creator_name ? <p>By {menu.creator_name}</p> : <CreatorCredits attributions={menu.creator_attributions} resourceKind="menu" variant="compact" />}
+      {menu.yours && <div className="course-actions">
         <button className="text-link" type="button" onClick={() => setEditingMetadata(true)} disabled={pending}>Edit menu</button>
         <button className="text-link" type="button" onClick={() => void confirmDelete()} disabled={pending}>Delete menu</button>
-      </div>
+      </div>}
       {error && <p className="form-message" role="alert">{error}</p>}
       {hasConflict && <button className="button" type="button" onClick={() => void reload()} disabled={pending}>Reload latest menu</button>}
       {notice && <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{notice}</p>}
       {menu.entries.some((entry) => entry.available) && (planning
-        ? <MealPlan key={identityKey} actorID={actorID} menuID={menu.id} title={menu.title} entries={menu.entries} startShopping={planning === "shop"} />
+        ? <MealPlan key={identityKey} menuVersion={menu.version} onMenuChanged={reloadQuietly} menuID={menu.id} title={menu.title} entries={menu.entries} startShopping={planning === "shop"} />
         : <div className="course-actions">
             <button className="button button--green" type="button" onClick={() => setPlanning("cook")}>Cook this meal</button>
             <button className="button button--light" type="button" onClick={() => setPlanning("shop")}>Shopping list</button>
@@ -284,15 +292,15 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
               <h3>{entry.label || (entry.available ? entry.recipe.title : "Unavailable recipe")}</h3>
               {entry.available
                 ? <a className="text-link" href={`/recipe?id=${encodeURIComponent(entry.recipe.id)}`}>{entry.recipe.title}</a>
-                : <p role="status">This recipe is unavailable. Its target and content are private.</p>}
+                : <p role="status">You can’t open this recipe.</p>}
               {entry.note && <p>{entry.note}</p>}
               {entry.serving_note && <p>{entry.serving_note}</p>}
-              <div className="course-actions">
+              {menu.yours && <div className="course-actions">
                 <button className="text-link" type="button" onClick={() => { setEditingEntryID(entry.id); setEntryDraft({ label: entry.label, note: entry.note, servingNote: entry.serving_note }); setError(""); }} disabled={pending}>Edit entry</button>
-                <button className="text-link" type="button" onClick={() => void applyMutation((current) => removePrivateMenuEntry(current.id, entry.id, current.version), "Menu entry removed.")} disabled={pending}>Remove entry</button>
+                <button className="text-link" type="button" onClick={() => void applyMutation((current) => removeMenuEntry(current.id, entry.id, current.version), "Menu entry removed.")} disabled={pending}>Remove entry</button>
                 <button ref={(element) => { if (element) orderButtonsRef.current.set(`${entry.id}:up`, element); else orderButtonsRef.current.delete(`${entry.id}:up`); }} className="text-link" type="button" onClick={() => void moveEntry(entry.id, "up")} disabled={pending || index === 0} aria-label={`Move ${entryLabel} up`}>Move up</button>
                 <button ref={(element) => { if (element) orderButtonsRef.current.set(`${entry.id}:down`, element); else orderButtonsRef.current.delete(`${entry.id}:down`); }} className="text-link" type="button" onClick={() => void moveEntry(entry.id, "down")} disabled={pending || index === menu.entries.length - 1} aria-label={`Move ${entryLabel} down`}>Move down</button>
-              </div>
+              </div>}
               {editingEntryID === entry.id && <form onSubmit={(event) => void saveEntry(event, entry)}>
                 <EntryFields value={entryDraft} onChange={(draft) => { setEntryDraft(draft); setError(""); }} idPrefix={`entry-${entry.id}`} />
                 <button className="button button--green" type="submit" disabled={pending}>{pending ? "Saving…" : "Save entry"}</button>
@@ -302,7 +310,7 @@ export default function MenuDetail({ actorID, menuID, onDeleted }: MenuDetailPro
           })}
         </ol>
       </section>
-      {menu.entries.length < 64 && !addingRecipe && <MenuRecipePicker actorID={actorID} onSelect={(recipe) => { setAddingRecipe(recipe); setAddDraft(EMPTY_DRAFT); setError(""); }} />}
+      {menu.yours && menu.entries.length < 64 && !addingRecipe && <MenuRecipePicker actorID={actorID} onSelect={(recipe) => { setAddingRecipe(recipe); setAddDraft(EMPTY_DRAFT); setError(""); }} />}
       {addingRecipe && <form aria-label={`Add ${addingRecipe.title}`} onSubmit={(event) => void saveNewEntry(event)}>
         <h3>Add {addingRecipe.title}</h3>
         <EntryFields value={addDraft} onChange={(draft) => { setAddDraft(draft); setError(""); }} idPrefix="new-entry" />

@@ -213,6 +213,8 @@ func writeMenuError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusNotFound, "not_found")
 	case errors.Is(err, menus.ErrConflict):
 		writeError(w, http.StatusConflict, "version_conflict")
+	case errors.Is(err, errMealPlanChanged):
+		writeError(w, http.StatusConflict, "meal_plan_changed")
 	case errors.Is(err, menus.ErrLimit):
 		writeError(w, http.StatusConflict, "menu_limit_reached")
 	default:

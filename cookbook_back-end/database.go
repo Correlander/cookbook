@@ -3,17 +3,30 @@ package main
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	_ "embed"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
-	_ "modernc.org/sqlite"
+	"modernc.org/sqlite"
 )
 
 //go:embed schema.sql
 var schema string
+
+// fold is SQLite's lower() for every alphabet. The built-in one changes only A
+// to Z, so a search for "éclair" would miss "Éclair".
+func init() {
+	sqlite.MustRegisterDeterministicScalarFunction("fold", 1, func(_ *sqlite.FunctionContext, args []driver.Value) (driver.Value, error) {
+		if text, ok := args[0].(string); ok {
+			return strings.ToLower(text), nil
+		}
+		return args[0], nil
+	})
+}
 
 func openDatabase(path string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", path)

@@ -30,6 +30,11 @@ export default function RecipeCardContents({
   relationshipLabel,
 }: RecipeCardContentsProps) {
   const minutes = prepMinutes + cookMinutes;
+  const creditRepeatsName = creatorAttributions?.some(
+    (credit) => credit.subject_kind === "local" &&
+      credit.role === "creator" &&
+      credit.profile.public_name === creatorName,
+  );
   const facts = [
     minutes > 0 && formatMinutes(minutes),
     stepCount > 0 && `${stepCount} ${stepCount === 1 ? "step" : "steps"}`,
@@ -45,7 +50,7 @@ export default function RecipeCardContents({
       )}
       <span className="recipe-card__body">
         <strong>{title}</strong>
-        {creatorName && (
+        {creatorName && !creditRepeatsName && (
           <span className="recipe-card__byline">By {creatorName}</span>
         )}
         <CreatorCredits

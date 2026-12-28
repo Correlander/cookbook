@@ -89,24 +89,19 @@ func TestLibraryRecipesSearchFiltersAuthorizedUnionAndBookmarksBeforePaging(t *t
 	}
 }
 
-func TestLibraryRecipeSearchMatchesSQLiteASCIICaseFolding(t *testing.T) {
+func TestLibraryRecipeSearchIgnoresCaseInEveryAlphabet(t *testing.T) {
 	db := testDatabase(t)
 	if _, err := db.Exec(`INSERT INTO users(id,email,display_name,created_at) VALUES('owner','owner@example.test','Owner','now');
 		INSERT INTO recipes(id,owner_id,creator_name,title,description,ingredients_json,steps_json,servings,prep_time_minutes,cook_time_minutes,tags_json,visibility,edit_policy,version,created_at,updated_at) VALUES('umlaut-local','owner','Owner','Äpfel','', '[]','[]',1,0,0,'[]','private','owner_only',1,'created','2026-11-04')`); err != nil {
 		t.Fatal(err)
 	}
 	h := apiHandler{db: db}
-	for _, query := range []string{"äpfel"} {
+	for _, query := range []string{"äpfel", "ÄPFEL", "Äpfel"} {
 		response := doBookmarkRequest(t, h, "owner", http.MethodGet, "/api/library/recipes?q="+url.QueryEscape(query), "")
 		var page LibraryRecipePage
-		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &page) != nil || page.Total != 0 {
-			t.Fatalf("non-ASCII lower-case query %q must follow SQLite lower(): %d %s", query, response.Code, response.Body)
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &page) != nil || page.Total != 1 || page.Items[0].Recipe == nil || page.Items[0].Recipe.ID != "umlaut-local" {
+			t.Fatalf("search for %q missed the recipe: %d %s", query, response.Code, response.Body)
 		}
-	}
-	response := doBookmarkRequest(t, h, "owner", http.MethodGet, "/api/library/recipes?q="+url.QueryEscape("ÄPFEL"), "")
-	var page LibraryRecipePage
-	if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &page) != nil || page.Total != 1 || page.Items[0].Recipe == nil || page.Items[0].Recipe.ID != "umlaut-local" {
-		t.Fatalf("ASCII-only case folding missed the recipe: %d %s", response.Code, response.Body)
 	}
 }
 

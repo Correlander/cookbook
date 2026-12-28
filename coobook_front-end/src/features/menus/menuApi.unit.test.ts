@@ -1,17 +1,17 @@
 import { afterEach, expect, it, vi } from "vitest";
 import {
-  addPrivateMenuEntry,
-  createPrivateMenu,
-  deletePrivateMenu,
-  fetchPrivateMenu,
-  fetchPrivateMenuPage,
+  addMenuEntry,
+  createMenu,
+  deleteMenu,
+  fetchMenu,
+  fetchMenuPage,
   MenuApiError,
-  parsePrivateMenu,
-  parsePrivateMenuPage,
-  removePrivateMenuEntry,
-  reorderPrivateMenuEntries,
-  updatePrivateMenu,
-  updatePrivateMenuEntry,
+  parseMenu,
+  parseMenuPage,
+  removeMenuEntry,
+  reorderMenuEntries,
+  updateMenu,
+  updateMenuEntry,
 } from "./menuApi.ts";
 
 const menuID = "a".repeat(32);
@@ -48,6 +48,7 @@ function menu(entries: unknown[] = [availableEntry()]) {
     title: "Weeknight meals",
     note: "Keep it simple",
     creator_name: "An explicit claim",
+    yours: true,
     version: 3,
     created_at: "2026-11-04T20:00:00Z",
     updated_at: "2026-11-04T21:00:00Z",
@@ -68,7 +69,7 @@ function jsonResponse(value: unknown, status = 200): Response {
 afterEach(() => vi.unstubAllGlobals());
 
 it("parses an ordered page and retains repeated recipe references as distinct entries", () => {
-  const result = parsePrivateMenuPage({
+  const result = parseMenuPage({
     menus: [menu([availableEntry(firstEntryID, 0), availableEntry(secondEntryID, 1)])],
     total: 1,
     limit: 24,
@@ -80,7 +81,7 @@ it("parses an ordered page and retains repeated recipe references as distinct en
 });
 
 it("parses unavailable slots with owner notes and no recipe identity", () => {
-  expect(parsePrivateMenu(menu([unavailableEntry()])).entries[0]).toEqual({
+  expect(parseMenu(menu([unavailableEntry()])).entries[0]).toEqual({
     id: firstEntryID,
     position: 0,
     label: "Optional",
@@ -100,23 +101,23 @@ it.each([
   ["oversized entry list", Array.from({ length: 65 }, (_, position) => availableEntry(position.toString(16).padStart(32, "0"), position))],
 ])("rejects a menu containing %s", (_description, entryOrEntries) => {
   const entries = Array.isArray(entryOrEntries) ? entryOrEntries : [entryOrEntries];
-  expect(() => parsePrivateMenu(menu(entries))).toThrow("Could not load this menu.");
+  expect(() => parseMenu(menu(entries))).toThrow("Could not load this menu.");
 });
 
 it("rejects malformed menu, entry, creator attribution, and page bounds", () => {
-  expect(() => parsePrivateMenu({ ...menu(), version: 0 })).toThrow("Could not load this menu.");
-  expect(() => parsePrivateMenu({ ...menu(), title: "x".repeat(641) })).toThrow("Could not load this menu.");
-  expect(() => parsePrivateMenu({ ...menu(), creator_attributions: [{ subject_kind: "local", role: "creator" }] })).toThrow("Could not load this menu.");
-  expect(() => parsePrivateMenuPage({ menus: [menu()], total: 1, limit: 101, offset: 0 })).toThrow("Could not load your menus Library.");
-  expect(() => parsePrivateMenuPage({ menus: [menu()], total: 1, limit: 24, offset: 1_000_001 })).toThrow("Could not load your menus Library.");
-  expect(() => parsePrivateMenuPage({ menus: [menu()], total: 1, limit: 24, offset: 1 }, 0)).toThrow("Could not load your menus Library.");
-  expect(() => parsePrivateMenuPage({ menus: [], total: 0, limit: 100, offset: 0 }, 0, 24)).toThrow("Could not load your menus Library.");
+  expect(() => parseMenu({ ...menu(), version: 0 })).toThrow("Could not load this menu.");
+  expect(() => parseMenu({ ...menu(), title: "x".repeat(641) })).toThrow("Could not load this menu.");
+  expect(() => parseMenu({ ...menu(), creator_attributions: [{ subject_kind: "local", role: "creator" }] })).toThrow("Could not load this menu.");
+  expect(() => parseMenuPage({ menus: [menu()], total: 1, limit: 101, offset: 0 })).toThrow("Could not load the menus.");
+  expect(() => parseMenuPage({ menus: [menu()], total: 1, limit: 24, offset: 1_000_001 })).toThrow("Could not load the menus.");
+  expect(() => parseMenuPage({ menus: [menu()], total: 1, limit: 24, offset: 1 }, 0)).toThrow("Could not load the menus.");
+  expect(() => parseMenuPage({ menus: [], total: 0, limit: 100, offset: 0 }, 0, 24)).toThrow("Could not load the menus.");
 });
 
 it("reads the owned Library endpoint with same-origin private no-store options", async () => {
   const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ menus: [menu()], total: 1, limit: 24, offset: 0 }));
   vi.stubGlobal("fetch", fetchMock);
-  const result = await fetchPrivateMenuPage();
+  const result = await fetchMenuPage();
   expect(fetchMock).toHaveBeenCalledWith("/api/library/menus?limit=24&offset=0", { cache: "no-store", credentials: "same-origin" });
   expect(result.menus).toHaveLength(1);
 });
@@ -133,14 +134,14 @@ it("encodes the detail path and sends explicit versioned mutations to the publis
     .mockResolvedValueOnce(jsonResponse({ status: "menu_deleted" }));
   vi.stubGlobal("fetch", fetchMock);
 
-  await fetchPrivateMenu(menuID);
-  await createPrivateMenu({ title: "Weeknight meals", note: "Keep it simple", creator_attribution: { kind: "name_claim", name: "A cook" } });
-  await updatePrivateMenu(menuID, { title: "Updated meals", note: "New note", version: 3 });
-  await addPrivateMenuEntry(menuID, { version: 3, recipe_id: recipeID, label: "Main", note: "Tonight" });
-  await updatePrivateMenuEntry(menuID, firstEntryID, { version: 4, note: "Keep target unchanged" });
-  await removePrivateMenuEntry(menuID, firstEntryID, 5);
-  await reorderPrivateMenuEntries(menuID, { version: 6, entry_ids: [firstEntryID, secondEntryID] });
-  await deletePrivateMenu(menuID, 7);
+  await fetchMenu(menuID);
+  await createMenu({ title: "Weeknight meals", note: "Keep it simple", creator_attribution: { kind: "name_claim", name: "A cook" } });
+  await updateMenu(menuID, { title: "Updated meals", note: "New note", version: 3 });
+  await addMenuEntry(menuID, { version: 3, recipe_id: recipeID, label: "Main", note: "Tonight" });
+  await updateMenuEntry(menuID, firstEntryID, { version: 4, note: "Keep target unchanged" });
+  await removeMenuEntry(menuID, firstEntryID, 5);
+  await reorderMenuEntries(menuID, { version: 6, entry_ids: [firstEntryID, secondEntryID] });
+  await deleteMenu(menuID, 7);
 
   expect(fetchMock.mock.calls.map(([url, init]) => [String(url), init?.method ?? "GET"])).toEqual([
     [`/api/menus/${menuID}`, "GET"],
@@ -165,23 +166,23 @@ it("preserves backend status and error codes for conflicts, limits, and unavaila
     .mockResolvedValueOnce(jsonResponse({ error: "recipe_unavailable" }, 422));
   vi.stubGlobal("fetch", fetchMock);
 
-  await expect(updatePrivateMenu(menuID, { title: "Updated", note: "", version: 3 })).rejects.toMatchObject({
+  await expect(updateMenu(menuID, { title: "Updated", note: "", version: 3 })).rejects.toMatchObject({
     name: "MenuApiError", status: 409, code: "version_conflict",
     message: "This menu changed elsewhere. Reload it before saving.",
   } satisfies Partial<MenuApiError>);
-  await expect(createPrivateMenu({ title: "A menu" })).rejects.toMatchObject({ status: 409, code: "menu_limit_reached" });
-  await expect(addPrivateMenuEntry(menuID, { version: 3, recipe_id: recipeID })).rejects.toMatchObject({ status: 422, code: "recipe_unavailable" });
+  await expect(createMenu({ title: "A menu" })).rejects.toMatchObject({ status: 409, code: "menu_limit_reached" });
+  await expect(addMenuEntry(menuID, { version: 3, recipe_id: recipeID })).rejects.toMatchObject({ status: 422, code: "recipe_unavailable" });
 });
 
 it("rejects malformed successful responses and locally invalid inputs without fallback requests", async () => {
   const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ menus: "invalid" }));
   vi.stubGlobal("fetch", fetchMock);
-  await expect(fetchPrivateMenuPage()).rejects.toThrow("Could not load your menus Library.");
-  await expect(createPrivateMenu({ title: "  " })).rejects.toBeInstanceOf(MenuApiError);
-  await expect(updatePrivateMenu(menuID, { title: "x".repeat(161), note: "", version: 1 })).rejects.toBeInstanceOf(MenuApiError);
-  await expect(addPrivateMenuEntry(menuID, { version: 1, recipe_id: "remote://recipe" })).rejects.toBeInstanceOf(MenuApiError);
-  await expect(reorderPrivateMenuEntries(menuID, { version: 1, entry_ids: [firstEntryID, firstEntryID] })).rejects.toBeInstanceOf(MenuApiError);
-  await expect(deletePrivateMenu(menuID, 0)).rejects.toBeInstanceOf(MenuApiError);
-  await expect(fetchPrivateMenuPage(1_000_001)).rejects.toMatchObject({ status: 400, code: "invalid_pagination" });
+  await expect(fetchMenuPage()).rejects.toThrow("Could not load the menus.");
+  await expect(createMenu({ title: "  " })).rejects.toBeInstanceOf(MenuApiError);
+  await expect(updateMenu(menuID, { title: "x".repeat(161), note: "", version: 1 })).rejects.toBeInstanceOf(MenuApiError);
+  await expect(addMenuEntry(menuID, { version: 1, recipe_id: "remote://recipe" })).rejects.toBeInstanceOf(MenuApiError);
+  await expect(reorderMenuEntries(menuID, { version: 1, entry_ids: [firstEntryID, firstEntryID] })).rejects.toBeInstanceOf(MenuApiError);
+  await expect(deleteMenu(menuID, 0)).rejects.toBeInstanceOf(MenuApiError);
+  await expect(fetchMenuPage(1_000_001)).rejects.toMatchObject({ status: 400, code: "invalid_pagination" });
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });

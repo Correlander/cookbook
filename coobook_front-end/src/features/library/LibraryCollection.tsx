@@ -63,11 +63,12 @@ function MenuLibraryCard({ item }: { item: LibraryMenuItem }) {
   return (
     <article className="cookbook-card">
       <a href={`/menu?id=${encodeURIComponent(item.menu.id)}`} aria-label={`Open ${item.menu.title}`}>
-        <span className="eyebrow">Private menu</span>
+        <span className="eyebrow">Menu</span>
         <h3>{item.menu.title}</h3>
         {item.menu.note && <p>{item.menu.note}</p>}
       </a>
-      <p>Owned by you · {item.menu.entries.length} {item.menu.entries.length === 1 ? "recipe" : "recipes"}</p>
+      <CreatorCredits attributions={item.menu.creator_attributions} resourceKind="menu" variant="compact" />
+      <p>{item.menu.yours ? "Yours" : "Made by someone else here"} · {item.menu.entries.length} {item.menu.entries.length === 1 ? "recipe" : "recipes"}</p>
     </article>
   );
 }

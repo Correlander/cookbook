@@ -177,6 +177,8 @@ func apiRoutes(db *sql.DB, auth authHandler, cfg config) []route {
 		{"GET /api/menus/{id}", signedIn, api.mealMenu},
 		{"PUT /api/menus/{id}", signedIn, api.mealMenu},
 		{"DELETE /api/menus/{id}", signedIn, api.mealMenu},
+		{"GET /api/menus/{id}/plan", signedIn, api.mealPlan},
+		{"PATCH /api/menus/{id}/plan", signedIn, api.changeMealPlan},
 		{"POST /api/menus/{id}/entries", signedIn, api.addMealMenuEntry},
 		{"PUT /api/menus/{id}/entries/order", signedIn, api.reorderMealMenu},
 		{"PUT /api/menus/{id}/entries/{entry_id}", signedIn, api.mealMenuEntry},

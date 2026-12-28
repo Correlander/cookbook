@@ -30,7 +30,7 @@ func (Store) Create(ctx context.Context, tx *sql.Tx, in CreateInput) (Menu, erro
 	if count > MaxMenusPerOwner {
 		return Menu{}, ErrLimit
 	}
-	return readMenu(ctx, tx, in.ID, in.OwnerID)
+	return readMenu(ctx, tx, in.ID)
 }
 
 func (Store) Reserve(ctx context.Context, tx *sql.Tx, id, owner string, version int, now string) (int, error) {
@@ -198,19 +198,30 @@ func (Store) Reorder(ctx context.Context, tx *sql.Tx, menuID string, ids []strin
 	return nil
 }
 
-func (Store) Get(ctx context.Context, tx *sql.Tx, id, owner string) (Menu, error) {
-	return readMenu(ctx, tx, id, owner)
+// Get reads any menu on the site. Only changes are limited to its owner.
+func (Store) Get(ctx context.Context, tx *sql.Tx, id string) (Menu, error) {
+	return readMenu(ctx, tx, id)
 }
 
-func (Store) List(ctx context.Context, tx *sql.Tx, owner string, limit, offset int) ([]Menu, int, error) {
+// ListOwned pages through one person's own menus.
+func (Store) ListOwned(ctx context.Context, tx *sql.Tx, owner string, limit, offset int) ([]Menu, int, error) {
+	return listMenus(ctx, tx, `owner_id=?`, []any{owner}, limit, offset)
+}
+
+// ListAll pages through every menu on the site.
+func (Store) ListAll(ctx context.Context, tx *sql.Tx, limit, offset int) ([]Menu, int, error) {
+	return listMenus(ctx, tx, `1=1`, nil, limit, offset)
+}
+
+func listMenus(ctx context.Context, tx *sql.Tx, where string, args []any, limit, offset int) ([]Menu, int, error) {
 	if limit < 1 || limit > 100 || offset < 0 || offset > 1000000 {
 		return nil, 0, ErrInvalid
 	}
 	var total int
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM meal_menus WHERE owner_id=?`, owner).Scan(&total); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM meal_menus WHERE `+where, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count menu page: %w", err)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,owner_id,title,note,creator_name,version,created_at,updated_at FROM meal_menus WHERE owner_id=? ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`, owner, limit, offset)
+	rows, err := tx.QueryContext(ctx, `SELECT id,owner_id,title,note,creator_name,version,created_at,updated_at FROM meal_menus WHERE `+where+` ORDER BY updated_at DESC,id LIMIT ? OFFSET ?`, append(args, limit, offset)...)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list menus: %w", err)
 	}
@@ -241,9 +252,9 @@ func (Store) List(ctx context.Context, tx *sql.Tx, owner string, limit, offset i
 	return items, total, nil
 }
 
-func readMenu(ctx context.Context, tx *sql.Tx, id, owner string) (Menu, error) {
+func readMenu(ctx context.Context, tx *sql.Tx, id string) (Menu, error) {
 	var item Menu
-	err := tx.QueryRowContext(ctx, `SELECT id,owner_id,title,note,creator_name,version,created_at,updated_at FROM meal_menus WHERE id=? AND owner_id=?`, id, owner).Scan(&item.ID, &item.OwnerID, &item.Title, &item.Note, &item.CreatorName, &item.Version, &item.CreatedAt, &item.UpdatedAt)
+	err := tx.QueryRowContext(ctx, `SELECT id,owner_id,title,note,creator_name,version,created_at,updated_at FROM meal_menus WHERE id=?`, id).Scan(&item.ID, &item.OwnerID, &item.Title, &item.Note, &item.CreatorName, &item.Version, &item.CreatedAt, &item.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return Menu{}, ErrNotFound
 	}

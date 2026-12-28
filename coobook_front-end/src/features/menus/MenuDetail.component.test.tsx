@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { MenuEntry, MenuEntryView, PrivateMenu } from "../../apiModels";
+import type { MenuEntry, MenuEntryView, Menu } from "../../apiModels";
 import MenuDetail from "./MenuDetail.tsx";
 import { sampleRecipe } from "../../test/samples.ts";
 
@@ -15,11 +15,12 @@ function entry(id: string, position: number, available = true): MenuEntryView {
     : { id, position, label: "Main", note: "Keep warm", serving_note: "Serve promptly", available: false };
 }
 
-function menu(version = 1, entries: MenuEntryView[] = [entry(entryOneID, 0), entry(entryTwoID, 1)]): PrivateMenu {
+function menu(version = 1, entries: MenuEntryView[] = [entry(entryOneID, 0), entry(entryTwoID, 1)]): Menu {
   return {
     id: menuID,
     title: "Dinner plan",
     note: "For Friday",
+    yours: true,
     version,
     created_at: "2026-11-04T20:00:00Z",
     updated_at: "2026-11-04T21:00:00Z",
@@ -92,7 +93,7 @@ it("keeps unavailable targets redacted and edits only owner text fields", async 
   const updated = menu(10, [{ ...entry(entryOneID, 0, false), label: "Dessert", note: "Chill first" }]);
   const fetchMock = installMenuFetch([response(unresolved), response(updated)]);
   render(<MenuDetail actorID="actor-a" menuID={menuID} onDeleted={vi.fn()} />);
-  await screen.findByText("This recipe is unavailable. Its target and content are private.");
+  await screen.findByText("You can’t open this recipe.");
   expect(screen.queryByRole("link")).toBeNull();
   expect(document.body.textContent).not.toContain(recipeID);
   fireEvent.click(screen.getByRole("button", { name: "Edit entry" }));
@@ -226,4 +227,13 @@ it("does not apply focus from a failed reorder after a later explicit reload", a
   await screen.findByRole("heading", { name: "Dinner plan" });
   const entryMoveButtons = screen.getAllByRole("button", { name: /Move Tomato soup (up|down)/ });
   expect(entryMoveButtons).not.toContain(document.activeElement);
+});
+
+it("lets someone else on the site cook from a menu but not change it", async () => {
+  installMenuFetch([response({ ...menu(), yours: false })]);
+  render(<MenuDetail actorID="actor-b" menuID={menuID} onDeleted={vi.fn()} />);
+  expect(await screen.findByRole("button", { name: "Cook this meal" })).toBeTruthy();
+  for (const name of ["Edit menu", "Delete menu", "Edit entry", "Remove entry", "Move Tomato soup up"])
+    expect(screen.queryByRole("button", { name })).toBeNull();
+  expect(screen.queryByRole("searchbox")).toBeNull();
 });

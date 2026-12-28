@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import useModalFocus from "../../useModalFocus.ts";
-import type { MenuCreatorChoice, PrivateMenu } from "../../apiModels";
+import type { MenuCreatorChoice, Menu } from "../../apiModels";
 import {
-  createPrivateMenu,
-  fetchPrivateMenu,
+  createMenu,
+  fetchMenu,
   MenuApiError,
-  updatePrivateMenu,
+  updateMenu,
 } from "./menuApi.ts";
 import CreatorAttributionFields from "../creator/CreatorAttributionFields.tsx";
 
 interface MenuFormProps {
-  menu: PrivateMenu | null;
+  menu: Menu | null;
   onClose: () => void;
-  onSaved: (menu: PrivateMenu) => void | Promise<void>;
-  onReloadLatest?: () => Promise<PrivateMenu>;
+  onSaved: (menu: Menu) => void | Promise<void>;
+  onReloadLatest?: () => Promise<Menu>;
 }
 
 type CreatorChoice = MenuCreatorChoice["kind"];
@@ -56,8 +56,8 @@ export default function MenuForm({ menu, onClose, onSaved, onReloadLatest }: Men
     setCanReloadLatest(false);
     try {
       const savedMenu = baseMenu
-        ? await updatePrivateMenu(baseMenu.id, { title: normalizedTitle, note, version: baseMenu.version })
-        : await createPrivateMenu({
+        ? await updateMenu(baseMenu.id, { title: normalizedTitle, note, version: baseMenu.version })
+        : await createMenu({
             title: normalizedTitle,
             note,
             creator_attribution: creatorAttribution(creatorChoice, normalizedCreatorName),
@@ -76,7 +76,7 @@ export default function MenuForm({ menu, onClose, onSaved, onReloadLatest }: Men
     setReloading(true);
     setError("");
     try {
-      const latest = await (onReloadLatest ? onReloadLatest() : fetchPrivateMenu(baseMenu.id));
+      const latest = await (onReloadLatest ? onReloadLatest() : fetchMenu(baseMenu.id));
       if (latest.id !== baseMenu.id) throw new Error("The menu service returned a different menu.");
       setBaseMenu(latest);
       setCanReloadLatest(false);
@@ -111,8 +111,8 @@ export default function MenuForm({ menu, onClose, onSaved, onReloadLatest }: Men
         >
           ×
         </button>
-        <span className="eyebrow">Private menus</span>
-        <h2 id="menu-form-title">{baseMenu ? "Edit menu" : "Create a private menu"}</h2>
+        <span className="eyebrow">Menus</span>
+        <h2 id="menu-form-title">{baseMenu ? "Edit menu" : "Create a menu"}</h2>
         <form noValidate onSubmit={(event) => void submit(event)}>
           <label htmlFor="menu-title">Title</label>
           <input
@@ -140,7 +140,7 @@ export default function MenuForm({ menu, onClose, onSaved, onReloadLatest }: Men
               onNameChange={(name) => { setCreatorName(name); setError(""); }}
             />
           )}
-          <p className="dialog-note">Only you can see your menus.</p>
+          <p className="dialog-note">Everyone who has an account on this site can see this menu and its notes, and cook from it. Only you can change its dishes.</p>
           <button className="button button--green" type="submit" disabled={saving || reloading}>
             {saving ? "Saving…" : baseMenu ? "Save menu" : "Create menu"}
           </button>

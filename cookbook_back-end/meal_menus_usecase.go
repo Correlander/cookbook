@@ -23,6 +23,7 @@ type mealMenuResponse struct {
 	ID                  string                   `json:"id"`
 	Title               string                   `json:"title"`
 	Note                string                   `json:"note"`
+	Yours               bool                     `json:"yours"`
 	CreatorName         string                   `json:"creator_name,omitempty"`
 	Version             int                      `json:"version"`
 	CreatedAt           string                   `json:"created_at"`
@@ -73,17 +74,17 @@ func (u mealMenuUsecase) create(ctx context.Context, owner string, input menuCre
 	return response[0], nil
 }
 
-func (u mealMenuUsecase) read(ctx context.Context, owner, id string) (mealMenuResponse, error) {
+func (u mealMenuUsecase) read(ctx context.Context, actor, id string) (mealMenuResponse, error) {
 	tx, err := u.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return mealMenuResponse{}, err
 	}
 	defer tx.Rollback()
-	item, err := u.store.Get(ctx, tx, id, owner)
+	item, err := u.store.Get(ctx, tx, id)
 	if err != nil {
 		return mealMenuResponse{}, err
 	}
-	response, err := u.project(ctx, tx, owner, []menus.Menu{item})
+	response, err := u.project(ctx, tx, actor, []menus.Menu{item})
 	if err != nil {
 		return mealMenuResponse{}, err
 	}
@@ -93,17 +94,17 @@ func (u mealMenuUsecase) read(ctx context.Context, owner, id string) (mealMenuRe
 	return response[0], nil
 }
 
-func (u mealMenuUsecase) list(ctx context.Context, owner string, limit, offset int) (mealMenuPage, error) {
+func (u mealMenuUsecase) list(ctx context.Context, actor string, limit, offset int) (mealMenuPage, error) {
 	tx, err := u.db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return mealMenuPage{}, err
 	}
 	defer tx.Rollback()
-	items, total, err := u.store.List(ctx, tx, owner, limit, offset)
+	items, total, err := u.store.ListAll(ctx, tx, limit, offset)
 	if err != nil {
 		return mealMenuPage{}, err
 	}
-	projected, err := u.project(ctx, tx, owner, items)
+	projected, err := u.project(ctx, tx, actor, items)
 	if err != nil {
 		return mealMenuPage{}, err
 	}
@@ -127,7 +128,7 @@ func (u mealMenuUsecase) update(ctx context.Context, owner, id string, version i
 	if err := u.store.Update(ctx, tx, id, owner, menus.UpdateInput{Title: menus.NormalizeTitle(input.Title), Note: input.Note, Now: now}); err != nil {
 		return mealMenuResponse{}, err
 	}
-	item, err := u.store.Get(ctx, tx, id, owner)
+	item, err := u.store.Get(ctx, tx, id)
 	if err != nil {
 		return mealMenuResponse{}, err
 	}
@@ -182,7 +183,7 @@ func (u mealMenuUsecase) addEntry(ctx context.Context, owner, id string, version
 	if err := u.store.AddEntry(ctx, tx, entry); err != nil {
 		return mealMenuResponse{}, err
 	}
-	item, err := u.store.Get(ctx, tx, id, owner)
+	item, err := u.store.Get(ctx, tx, id)
 	if err != nil {
 		return mealMenuResponse{}, err
 	}
@@ -220,7 +221,7 @@ func (u mealMenuUsecase) updateEntry(ctx context.Context, owner, id, entryID str
 		return mealMenuResponse{}, err
 	}
 	if input.RecipeID == "" {
-		current, getErr := u.store.Get(ctx, tx, id, owner)
+		current, getErr := u.store.Get(ctx, tx, id)
 		if getErr != nil {
 			return mealMenuResponse{}, getErr
 		}
@@ -243,7 +244,7 @@ func (u mealMenuUsecase) updateEntry(ctx context.Context, owner, id, entryID str
 	if err := u.store.UpdateEntry(ctx, tx, id, entryID, entry); err != nil {
 		return mealMenuResponse{}, err
 	}
-	item, err := u.store.Get(ctx, tx, id, owner)
+	item, err := u.store.Get(ctx, tx, id)
 	if err != nil {
 		return mealMenuResponse{}, err
 	}
@@ -272,7 +273,7 @@ func (u mealMenuUsecase) removeEntry(ctx context.Context, owner, id, entryID str
 	if err := u.store.RemoveEntry(ctx, tx, id, entryID); err != nil {
 		return mealMenuResponse{}, err
 	}
-	item, err := u.store.Get(ctx, tx, id, owner)
+	item, err := u.store.Get(ctx, tx, id)
 	if err != nil {
 		return mealMenuResponse{}, err
 	}
@@ -301,7 +302,7 @@ func (u mealMenuUsecase) reorder(ctx context.Context, owner, id string, version 
 	if err := u.store.Reorder(ctx, tx, id, ids); err != nil {
 		return mealMenuResponse{}, err
 	}
-	item, err := u.store.Get(ctx, tx, id, owner)
+	item, err := u.store.Get(ctx, tx, id)
 	if err != nil {
 		return mealMenuResponse{}, err
 	}
@@ -338,7 +339,7 @@ func (u mealMenuUsecase) entryInput(ctx context.Context, tx *sql.Tx, owner, menu
 	return result, nil
 }
 
-func (u mealMenuUsecase) project(ctx context.Context, tx *sql.Tx, owner string, items []menus.Menu) ([]mealMenuResponse, error) {
+func (u mealMenuUsecase) project(ctx context.Context, tx *sql.Tx, actor string, items []menus.Menu) ([]mealMenuResponse, error) {
 	responses := make([]mealMenuResponse, len(items))
 	ids := make([]string, 0, len(items))
 	recipeIDs := make([]string, 0)
@@ -349,9 +350,9 @@ func (u mealMenuUsecase) project(ctx context.Context, tx *sql.Tx, owner string, 
 				recipeIDs = append(recipeIDs, entry.LocalRecipeID)
 			}
 		}
-		responses[i] = mealMenuResponse{ID: item.ID, Title: item.Title, Note: item.Note, Version: item.Version, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt, Entries: make([]menuEntryResponse, 0, len(item.Entries))}
+		responses[i] = mealMenuResponse{ID: item.ID, Title: item.Title, Note: item.Note, Yours: item.OwnerID == actor, Version: item.Version, CreatedAt: item.CreatedAt, UpdatedAt: item.UpdatedAt, Entries: make([]menuEntryResponse, 0, len(item.Entries))}
 	}
-	attrs, err := readCreatorAttributions(ctx, tx, owner, "menu", ids)
+	attrs, err := readCreatorAttributions(ctx, tx, actor, "menu", ids)
 	if err != nil {
 		return nil, err
 	}
@@ -359,7 +360,7 @@ func (u mealMenuUsecase) project(ctx context.Context, tx *sql.Tx, owner string, 
 	if err != nil {
 		return nil, err
 	}
-	summaries, err := readMenuRecipeSummaries(ctx, tx, owner, recipeIDs)
+	summaries, err := readMenuRecipeSummaries(ctx, tx, actor, recipeIDs)
 	if err != nil {
 		return nil, err
 	}

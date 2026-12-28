@@ -344,6 +344,13 @@ WHEN NEW.menu_id<>OLD.menu_id
   AND (SELECT COUNT(*) FROM meal_menu_entries WHERE menu_id=NEW.menu_id)>=64
 BEGIN SELECT RAISE(ABORT, 'meal menu entry limit reached'); END;
 
+-- Cooking one menu: serving time, people, and each dish's step and shopping
+-- ticks. meal_plan.go defines the JSON. Everyone on the site shares it.
+CREATE TABLE meal_plans (
+  menu_id TEXT NOT NULL PRIMARY KEY REFERENCES meal_menus(id) ON DELETE CASCADE,
+  plan_json TEXT NOT NULL CHECK (json_valid(plan_json))
+);
+
 -- Who made what
 
 CREATE TABLE content_attributions (

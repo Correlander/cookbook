@@ -1,6 +1,8 @@
 import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { MealPlanState } from "../../apiModels";
 import useModalFocus from "../../useModalFocus.ts";
+import type { MealPlanChange } from "./mealPlanChanges.ts";
 import { shoppingText } from "./shoppingItems.ts";
 import type { ShoppingItem } from "./shoppingItems.ts";
 
@@ -8,29 +10,29 @@ interface ShoppingListProps {
   title: string;
   people: number | null;
   items: ShoppingItem[];
-  /** Amount already bought, by item key. */
-  bought: Record<string, string>;
+  /** What everyone has bought so far, by dish. */
+  dishes: MealPlanState["dishes"];
   /** Dishes whose ingredients are missing from the list. */
   missing: string[];
   /** Dishes whose recipe doesn't say how many it serves. */
   unscaled: string[];
-  onBought: (bought: Record<string, string>) => void;
+  onChange: (change: MealPlanChange) => void;
+  /** Something to say about saving, or empty. */
+  problem: string;
   onClose: () => void;
 }
 
-export default function ShoppingList({ title, people, items, bought, missing, unscaled, onBought, onClose }: ShoppingListProps) {
+export default function ShoppingList({ title, people, items, dishes, missing, unscaled, onChange, problem, onClose }: ShoppingListProps) {
   const dialogRef = useRef<HTMLElement>(null);
   const [notice, setNotice] = useState("");
   useModalFocus(dialogRef, onClose);
   // A tick stands for the amount bought, so it goes away when the meal needs a different amount.
-  const isBought = (item: ShoppingItem) => bought[item.key] === item.amount;
+  const isBought = (item: ShoppingItem) => item.parts.every(({ dishID, amount }) => dishes[dishID]?.bought[item.key] === amount);
   const left = items.filter((item) => !isBought(item));
 
   function toggle(item: ShoppingItem) {
-    const next = { ...bought };
-    if (isBought(item)) delete next[item.key];
-    else next[item.key] = item.amount;
-    onBought(next);
+    const untick = isBought(item);
+    onChange({ action: "set_bought", items: item.parts.map(({ dishID, amount }) => ({ entry_id: dishID, key: item.key, amount: untick ? null : amount })) });
   }
 
   async function copy() {
@@ -52,6 +54,7 @@ export default function ShoppingList({ title, people, items, bought, missing, un
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="Close shopping list">×</button>
         </header>
+        {problem && <p className="form-message" role="alert">{problem}</p>}
         {missing.length > 0 && <p className="meal-plan__late">Not on this list: {missing.join(", ")}.</p>}
         {unscaled.length > 0 && <p className="meal-plan__late">Amounts for {unscaled.join(", ")} stay as written, because the recipe doesn’t say how many it serves.</p>}
         {items.length === 0 ? <p>These recipes have no ingredients.</p> : (
@@ -72,7 +75,7 @@ export default function ShoppingList({ title, people, items, bought, missing, un
             </ul>
             <div className="course-actions">
               <button className="button button--green" type="button" disabled={left.length === 0} onClick={() => void copy()}>Copy list</button>
-              {left.length < items.length && <button className="text-link" type="button" onClick={() => onBought({})}>Untick all</button>}
+              {left.length < items.length && <button className="text-link" type="button" onClick={() => onChange({ action: "clear_bought" })}>Untick all</button>}
             </div>
           </>
         )}

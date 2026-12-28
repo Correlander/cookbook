@@ -1,20 +1,6 @@
 import type { RecipeStep } from "../../apiModels";
 
-/** A saved plan older than this belongs to a previous meal. */
-const FINISHED_MEAL_AGE_MS = 6 * 60 * 60 * 1000;
 export const MAX_DISH_MINUTES = 2880;
-
-export interface MealPlanState {
-  /** Exact moment to eat, so the plan does not jump to tomorrow while cooking. */
-  serveAt: number | null;
-  people: number | null;
-  /** Minutes entered for dishes whose recipe has no times, by menu entry ID. */
-  minutes: Record<string, number>;
-  /** Current step by menu entry ID. The step count itself means the dish is ready. */
-  steps: Record<string, number>;
-  /** Amount already bought, by shopping list item. */
-  bought: Record<string, string>;
-}
 
 export interface DishTiming {
   id: string;
@@ -25,8 +11,6 @@ export interface PlannedDish extends DishTiming {
   /** Null until the dish has a time. */
   startAt: number | null;
 }
-
-export const EMPTY_PLAN: MealPlanState = { serveAt: null, people: null, minutes: {}, steps: {}, bought: {} };
 
 /** The next time the clock shows the given "HH:MM", or null when it is not a time. */
 export function nextClockTime(value: string, now: number): number | null {
@@ -95,66 +79,4 @@ export function formatClock(at: number, now: number): string {
     minute: "2-digit",
     ...(sameDay ? {} : { weekday: "short" }),
   }).format(at);
-}
-
-export function mealPlanKey(actorID: string, menuID: string): string {
-  return `cookbook:meal-plan:${actorID}:${menuID}`;
-}
-
-function countRecord(value: unknown, minimum: number): Record<string, number> {
-  if (!value || typeof value !== "object") return {};
-  return Object.fromEntries(
-    Object.entries(value).filter((entry): entry is [string, number] => Number.isInteger(entry[1]) && Number(entry[1]) >= minimum),
-  );
-}
-
-function textRecord(value: unknown): Record<string, string> {
-  if (!value || typeof value !== "object") return {};
-  return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === "string"));
-}
-
-export function parseMealPlan(raw: string | null, now: number): MealPlanState {
-  let value: unknown;
-  try {
-    value = JSON.parse(raw ?? "null");
-  } catch {
-    return EMPTY_PLAN;
-  }
-  if (!value || typeof value !== "object") return EMPTY_PLAN;
-  const saved = value as Partial<Record<keyof MealPlanState, unknown>>;
-  const plan = {
-    serveAt: typeof saved.serveAt === "number" && Number.isFinite(saved.serveAt) ? saved.serveAt : null,
-    people: typeof saved.people === "number" && Number.isInteger(saved.people) && saved.people > 0 ? saved.people : null,
-    minutes: countRecord(saved.minutes, 1),
-    steps: countRecord(saved.steps, 0),
-    bought: textRecord(saved.bought),
-  };
-  return plan.serveAt !== null && now - plan.serveAt > FINISHED_MEAL_AGE_MS
-    ? { ...plan, serveAt: null, steps: {}, bought: {} }
-    : plan;
-}
-
-// Storage can be blocked or full. The plan then lasts until the page closes.
-export function loadMealPlan(key: string): MealPlanState {
-  try {
-    return parseMealPlan(window.localStorage.getItem(key), Date.now());
-  } catch {
-    return EMPTY_PLAN;
-  }
-}
-
-export function saveMealPlan(key: string, plan: MealPlanState): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(plan));
-  } catch {
-    // See loadMealPlan.
-  }
-}
-
-export function forgetMealPlan(key: string): void {
-  try {
-    window.localStorage.removeItem(key);
-  } catch {
-    // See loadMealPlan.
-  }
 }

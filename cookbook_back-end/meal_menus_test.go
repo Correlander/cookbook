@@ -42,8 +42,8 @@ func TestMealMenusOwnerACLRedactionAndComposedRoutes(t *testing.T) {
 	}
 	for _, uid := range []string{"other", "admin"} {
 		response := callAPI(handler, http.MethodGet, "/api/menus/"+menu.ID, nil, tokens[uid])
-		if response.Code != http.StatusNotFound {
-			t.Fatalf("%s read owner-private menu status=%d body=%s", uid, response.Code, response.Body)
+		if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"yours":false`) {
+			t.Fatalf("%s open a menu on their own site status=%d body=%s", uid, response.Code, response.Body)
 		}
 	}
 	denied := callAPI(handler, http.MethodPost, "/api/menus/"+menu.ID+"/entries", map[string]any{"version": 1, "recipe_id": privateRecipeID}, tokens["owner"])
